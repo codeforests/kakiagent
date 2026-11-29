@@ -358,6 +358,21 @@ describe('health (CHN-12, AC-6)', () => {
     expect(await health(id)).toMatchObject({ health: 'degraded', health_reason: 'send_rejected' });
   });
 
+  it('a rejected send is not a health check: "Check again" stays available', async () => {
+    const id = await telegram(TENANT_A);
+    const checkedBefore = (await health(id)).health_checked_at;
+    for (let i = 0; i < 3; i += 1)
+      await withTenant(tdb.zone('outbox'), TENANT_A, (tx) =>
+        reportSendFailure(tx, id, { ok: false, failed: 'auth' }),
+      );
+    expect(await health(id)).toMatchObject({
+      health: 'degraded',
+      health_reason: 'send_rejected',
+      health_failures: 3,
+      health_checked_at: checkedBefore,
+    });
+  });
+
   it('runChannelHealth checks only health-checked kinds, across tenants', async () => {
     const a = await telegram(TENANT_A);
     const b = await telegram(TENANT_B, 'revoked');
