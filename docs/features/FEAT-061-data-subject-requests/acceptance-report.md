@@ -8,7 +8,7 @@
 
 ## Audit standard
 
-Each AC was checked against its tests: the assertion has to state the criterion, not just exercise the code. Where a test was indirect, the code was read directly (the `0059` migration's functions and grants, `dsr/erase.ts`, the API routes, the dispatch handler). The test diff was reviewed for weakened or deleted tests, and the change was checked against the `AGENTS.md` invariants.
+Each AC was checked against its tests: the assertion has to state the criterion, not just exercise the code. Where a test was indirect, the code was read directly (the `0060` migration (numbered 0059 when verified; renumbered after #78)'s functions and grants, `dsr/erase.ts`, the API routes, the dispatch handler). The test diff was reviewed for weakened or deleted tests, and the change was checked against the `AGENTS.md` invariants.
 
 ## Audit table
 
