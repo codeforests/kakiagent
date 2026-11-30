@@ -1,5 +1,5 @@
 # Handoff: FEAT-059 — Retention settings and purge job
-Branch: feat/FEAT-059-retention-purge · PR: (see below) · Updated: 2026-11-30 by build (UI)
+Branch: feat/FEAT-059-retention-purge · PR: https://github.com/codeforests/kakiagent/pull/80 (draft) · Updated: 2026-11-30 by build (UI)
 Stage done: build (T1–T7 of 7)
 Next: verify — kickoff: "Verify FEAT-059 on branch feat/FEAT-059-retention-purge. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
