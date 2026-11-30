@@ -44,6 +44,7 @@ export const DSR_STORES: Record<string, DsrStoreEntry> = {
   kb_staged_facts: { action: 'find+erase', why: 'staged facts mentioning the identifier (opt-in)' },
   dsr_requests: { action: 'keep', why: 'the request itself, requester masked after deletion (D3)' },
   tenants: { action: 'keep', why: 'business configuration' },
+  retention_settings: { action: 'keep', why: 'business configuration (FEAT-059)' },
   outbox: { action: 'keep', why: 'IDs-only job rows, short-lived' },
   audit_entries: { action: 'keep', why: 'IDs-only hash chain (ADR-014)' },
   audit_heads: { action: 'keep', why: 'chain head' },

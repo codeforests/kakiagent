@@ -6128,3 +6128,167 @@ describe('data-subject requests (FEAT-061)', () => {
       ).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('retention settings (FEAT-059)', () => {
+  const q = <T extends pg.QueryResultRow = { id: string }>(sql: string, args: unknown[] = []) =>
+    owner.query<T>(sql, args);
+  // 04:00 Singapore time today, and 02:00 (before the window).
+  const at = (hour: number) =>
+    `(date_trunc('day', now() at time zone 'Asia/Singapore') + interval '${hour} hours') at time zone 'Asia/Singapore'`;
+
+  // Like asRole, but commits.
+  const committed = async <T>(tenantId: string | null, fn: (c: pg.Client) => Promise<T>) => {
+    const c = new pg.Client({ connectionString: tdb.urlFor('app_outbox') });
+    await c.connect();
+    try {
+      await c.query('begin');
+      if (tenantId) await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const out = await fn(c);
+      await c.query('commit');
+      return out;
+    } finally {
+      await c.end();
+    }
+  };
+
+  afterAll(async () => {
+    await q(`delete from retention_settings`);
+  });
+
+  it("tenant B can't read or write tenant A's row; the dashboard sets only the periods", async () => {
+    await q(`delete from retention_settings`);
+    await asRole('app_dashboard', TENANT_A, (c) =>
+      c.query(
+        `insert into retention_settings (tenant_id, conversation_months, version) values ($1, 12, 1)`,
+        [TENANT_A],
+      ),
+    );
+    await q(
+      `insert into retention_settings (tenant_id, conversation_months, version) values ($1, 12, 1)`,
+      [TENANT_A],
+    );
+    const seen = await asRole(
+      'app_dashboard',
+      TENANT_B,
+      async (c) => (await c.query(`select * from retention_settings`)).rowCount,
+    );
+    expect(seen).toBe(0);
+    const changed = await asRole(
+      'app_dashboard',
+      TENANT_B,
+      async (c) => (await c.query(`update retention_settings set lead_months = 6`)).rowCount,
+    );
+    expect(changed).toBe(0);
+    await expect(
+      asRole('app_dashboard', TENANT_B, (c) =>
+        c.query(`insert into retention_settings (tenant_id) values ($1)`, [TENANT_A]),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      asRole('app_dashboard', TENANT_A, (c) =>
+        c.query(`update retention_settings set run_complete = true, last_run_on = current_date`),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      asRole('app_dashboard', TENANT_B, (c) =>
+        c.query(
+          `insert into retention_settings (tenant_id, last_run_on) values ($1, current_date)`,
+          [TENANT_B],
+        ),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      asRole('app_dashboard', TENANT_A, (c) =>
+        c.query(`update retention_settings set conversation_months = 25`),
+      ),
+    ).rejects.toThrow(/retention_settings_months_ck/);
+  });
+
+  it('only the scheduler runs the purge functions; the dashboard only previews', async () => {
+    for (const role of ['app_dashboard', 'app_agent_visitor'] as const) {
+      await expect(
+        asRole(role, TENANT_A, (c) => c.query(`select retention_purge_batch($1, 10)`, [TENANT_A])),
+      ).rejects.toThrow(/permission denied/);
+      await expect(
+        asRole(role, TENANT_A, (c) => c.query(`select * from retention_claim_due(now())`)),
+      ).rejects.toThrow(/permission denied/);
+      await expect(
+        asRole(role, TENANT_A, (c) =>
+          c.query(`select retention_finish_run($1, current_date, '{}', true)`, [TENANT_A]),
+        ),
+      ).rejects.toThrow(/permission denied/);
+    }
+    await expect(
+      asRole('app_agent_visitor', TENANT_A, (c) => c.query(`select retention_preview(24, 24, 10)`)),
+    ).rejects.toThrow(/permission denied/);
+    const preview = await asRole(
+      'app_dashboard',
+      TENANT_A,
+      async (c) => (await c.query(`select retention_preview(24, 24, 10) as p`)).rows[0].p,
+    );
+    expect(preview).toEqual({ conversations: 0, leads: 0, capped: false });
+    // The outbox zone runs a batch only for the tenant it set.
+    const out = await asRole(
+      'app_outbox',
+      TENANT_A,
+      async (c) =>
+        (await c.query(`select retention_purge_batch($1, 10) as r`, [TENANT_A])).rows[0].r,
+    );
+    expect(out).toMatchObject({ objectKeys: [], more: false });
+    await expect(
+      asRole('app_outbox', TENANT_B, (c) =>
+        c.query(`select retention_purge_batch($1, 10)`, [TENANT_A]),
+      ),
+    ).rejects.toThrow(/tenant mismatch/);
+    await expect(
+      asRole('app_outbox', null, (c) =>
+        c.query(`select retention_purge_batch($1, 10)`, [TENANT_A]),
+      ),
+    ).rejects.toThrow(/tenant mismatch/);
+  });
+
+  it('retention_claim_due() waits for 03:00 SGT, creates default rows and skips finished runs', async () => {
+    await q(`delete from retention_settings`);
+    const early = await asRole(
+      'app_outbox',
+      null,
+      async (c) => (await c.query(`select * from retention_claim_due(${at(2)})`)).rowCount,
+    );
+    expect(early).toBe(0);
+    expect((await q(`select 1 from retention_settings`)).rowCount).toBe(0);
+    const claimed = await committed(
+      null,
+      async (c) =>
+        (
+          await c.query<{ tenant_id: string; conversation_months: number }>(
+            `select * from retention_claim_due(${at(4)})`,
+          )
+        ).rows,
+    );
+    expect(claimed.map((r) => r.tenant_id).sort()).toEqual([TENANT_A, TENANT_B].sort());
+    expect(claimed[0]!.conversation_months).toBe(24);
+    // Tenant A's run finishes; B's stops incomplete, so only B is claimed again.
+    for (const [t, complete] of [
+      [TENANT_A, true],
+      [TENANT_B, false],
+    ] as const)
+      await committed(t, (c) =>
+        c.query(
+          `select retention_finish_run($1, (${at(4)} at time zone 'Asia/Singapore')::date, '{"conversations": 2}', $2)`,
+          [t, complete],
+        ),
+      );
+    const again = await asRole(
+      'app_outbox',
+      null,
+      async (c) =>
+        (await c.query<{ tenant_id: string }>(`select * from retention_claim_due(${at(4)})`)).rows,
+    );
+    expect(again.map((r) => r.tenant_id)).toEqual([TENANT_B]);
+    const row = await q<{ last_counts: Record<string, number>; run_complete: boolean }>(
+      `select last_counts, run_complete from retention_settings where tenant_id = $1`,
+      [TENANT_A],
+    );
+    expect(row.rows[0]).toEqual({ last_counts: { conversations: 2 }, run_complete: true });
+  });
+});
