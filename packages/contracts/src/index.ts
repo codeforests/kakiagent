@@ -2175,9 +2175,22 @@ export const DsrObjectsJob = z.object({
   keys: z.array(z.string().min(1).max(1024)).max(10_000),
 });
 export type DsrObjectsJob = z.infer<typeof DsrObjectsJob>;
-/** Everything on `conversation-turns`: an auto-close, escalation reminder, approval timer, delivery-failed, handoff-email, summarise or DSR-objects job, or a visitor turn. */
+/** Object keys per `retention_objects` job (FEAT-059 §3). */
+export const RETENTION_OBJECTS_PER_JOB = 1_000;
+/**
+ * After a retention purge batch (GOV-06; FEAT-059 §3, D7): the purged email attachments' S3
+ * keys, removed by the agent-worker. Own FIFO group `retention:<tenantId>`.
+ */
+export const RetentionObjectsJob = z.object({
+  kind: z.literal('retention_objects'),
+  tenantId: z.uuid(),
+  keys: z.array(z.string().min(1).max(1024)).min(1).max(RETENTION_OBJECTS_PER_JOB),
+});
+export type RetentionObjectsJob = z.infer<typeof RetentionObjectsJob>;
+/** Everything on `conversation-turns`: an auto-close, escalation reminder, approval timer, delivery-failed, handoff-email, summarise, DSR-objects or retention-objects job, or a visitor turn. */
 export const TurnQueueJob = z.union([
   DsrObjectsJob,
+  RetentionObjectsJob,
   AutoCloseJob,
   EscalationReminderJob,
   ApprovalTimerJob,
@@ -4594,8 +4607,6 @@ export type RetentionMonths = (typeof RETENTION_MONTHS)[number];
 export const RETENTION_DEFAULT_MONTHS = 24 satisfies RetentionMonths;
 /** Preview counts stop here (§3). */
 export const RETENTION_PREVIEW_CAP = 10_000;
-/** Object keys per `retention_objects` job (§3). */
-export const RETENTION_OBJECTS_PER_JOB = 1_000;
 export const RETENTION_ERRORS = ['state_changed', 'invalid_period'] as const;
 export type RetentionErrorCode = (typeof RETENTION_ERRORS)[number];
 
@@ -4655,11 +4666,3 @@ export const RetentionPreview = z.object({
   capped: z.boolean(),
 });
 export type RetentionPreview = z.infer<typeof RetentionPreview>;
-
-/** Outbox job (not HTTP): the agent-worker deletes purged attachment files (§3, D7). */
-export const RetentionObjectsJob = z.object({
-  kind: z.literal('retention_objects'),
-  tenantId: z.uuid(),
-  keys: z.array(z.string().min(1).max(1024)).min(1).max(RETENTION_OBJECTS_PER_JOB),
-});
-export type RetentionObjectsJob = z.infer<typeof RetentionObjectsJob>;
