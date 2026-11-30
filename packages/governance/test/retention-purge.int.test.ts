@@ -246,6 +246,45 @@ describe('runRetentionPurge (FEAT-059 §5.3)', () => {
     expect(day).toMatchObject({ run_complete: true, last_counts: { conversations: 4 } });
     expect((await verifyChain(tdb.zone('dashboard'), TENANT_A)).ok).toBe(true);
   });
+
+  // Added by the verify stage: AC-4's last clause had no test.
+  it('a surviving lead superseded by a deleted one becomes unsuperseded, and keeps its contact (AC-4, AC-5)', async () => {
+    const contact = randomUUID();
+    const consent = randomUUID();
+    const [oldLead, liveLead] = [randomUUID(), randomUUID()];
+    await q(`insert into contacts (tenant_id, id, name) values ($1, $2, 'Two leads')`, [
+      TENANT_A,
+      contact,
+    ]);
+    const wording = randomUUID();
+    await q(
+      `insert into wording_versions (tenant_id, id, kind, seq, content) values ($1, $2, 'marketing_consent', 98, '{}')`,
+      [TENANT_A, wording],
+    );
+    await q(
+      `insert into consents (tenant_id, id, contact_id, purpose, decision, wording_id, channel)
+       values ($1, $2, $3, 'enquiry', 'agreed', $4, 'widget')`,
+      [TENANT_A, consent, contact, wording],
+    );
+    for (const [id, need] of [
+      [oldLead, 'Old cake'],
+      [liveLead, 'New cake'],
+    ] as const)
+      await q(
+        `insert into leads (tenant_id, id, contact_id, consent_id, need) values ($1, $2, $3, $4, $5)`,
+        [TENANT_A, id, contact, consent, need],
+      );
+    await q(`update leads set superseded_by = $2 where id = $1`, [liveLead, oldLead]);
+    await ageTenant(owner, TENANT_A, 25, { leads: [oldLead], contacts: [contact] });
+
+    const r = await forTenant(at(4, 4));
+    expect(r!.counts.leads).toBe(1);
+    expect(await q(`select id from leads where id = $1`, [oldLead])).toHaveLength(0);
+    const [live] = await q(`select superseded_by from leads where id = $1`, [liveLead]);
+    expect(live).toEqual({ superseded_by: null });
+    expect(await q(`select id from contacts where id = $1`, [contact])).toHaveLength(1);
+    expect((await verifyChain(tdb.zone('dashboard'), TENANT_A)).ok).toBe(true);
+  });
 });
 
 describe('removeRetentionObjects (AC-3)', () => {
