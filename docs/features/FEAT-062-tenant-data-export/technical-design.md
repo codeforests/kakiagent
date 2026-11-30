@@ -122,6 +122,7 @@ Routes under `/api/v1/exports`, session auth, capability `settings.manage` (Owne
 - **D12 — Expired files are deleted by an `export_delete` job from the 5-minute sweep, with a 2-day bucket lifecycle as backstop;** rows are kept (metadata only) for the history the page and audit need.
 - **D13 — The page lives at `/settings/export` under Settings › Privacy and data** (row "Export all data", managers only); FEAT-010's delete-business flow links to it.
 - **D14 — Mockup not reviewed by Ken** (autonomous run); committed at `mockup/export-mockup.html`; the UI build follows ui-design.md.
+- **D15 (build) — The team list comes from NOLOGIN `kaki_export_team`'s `export_team()`,** so `app_export` gets no grant on `users` (§4's "identity's member names" read); the sweep function inserts the `export_delete` outbox row itself, and export alerts go only to a requester who is still an active member. Rejected: an `app_export` policy on `users`; INSERT on `outbox` for `app_outbox`. Revisit: cheap. (M5 decision log row 45.)
 
 ## 8. Escalations and open items
 

@@ -144,6 +144,7 @@ import { contactsErrorReply, registerContactRoutes } from './contacts.js';
 import { leadSettingsErrorReply, registerLeadRoutes, registerLeadSettingsRoutes } from './leads.js';
 import { auditErrorReply, registerAuditRoutes } from './audit.js';
 import { dsrErrorReply, registerDataRequestRoutes } from './data-requests.js';
+import { exportErrorReply, registerExportRoutes } from './exports.js';
 import {
   AttestationRequiredError,
   FileTooLargeError,
@@ -415,7 +416,7 @@ export async function buildApp(deps: Deps) {
     if (channel) return reply.code(channel.status).send(channel.body);
     const leads = leadsErrorReply(err) ?? leadSettingsErrorReply(err) ?? contactsErrorReply(err);
     if (leads) return reply.code(leads.status).send(leads.body);
-    const dsr = dsrErrorReply(err) ?? retentionErrorReply(err);
+    const dsr = dsrErrorReply(err) ?? retentionErrorReply(err) ?? exportErrorReply(err);
     if (dsr) return reply.code(dsr.status).send(dsr.body);
     const auditErr = auditErrorReply(err);
     if (auditErr) {
@@ -736,6 +737,7 @@ export async function buildApp(deps: Deps) {
   registerContactRoutes(app, deps, sessionFrom);
   registerAuditRoutes(app, deps, sessionFrom);
   registerDataRequestRoutes(app, deps, sessionFrom);
+  registerExportRoutes(app, deps, sessionFrom);
 
   return app;
 }

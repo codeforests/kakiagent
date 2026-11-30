@@ -1,24 +1,27 @@
 # Handoff: FEAT-062 — Tenant data export
-Branch: feat/FEAT-062-tenant-data-export · PR: none · Updated: 2026-11-30 by design
-Stage done: design
-Next: build (backend, T1–T5) — kickoff: "Build FEAT-062 (backend) on branch feat/FEAT-062-tenant-data-export. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
+Branch: feat/FEAT-062-tenant-data-export · PR: none · Updated: 2026-11-30 by build (backend)
+Stage done: build (T1–T5 of 7)
+Next: build (UI, T6–T7) — kickoff: "Build FEAT-062 (UI) on branch feat/FEAT-062-tenant-data-export. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
 
-## What the next stage needs
-- Decisions D1–D14 were taken without Ken (M5 run) and logged as rows 36–44 of `docs/build/m5-decision-log.md`.
-- New trust zone `export` (role `app_export`): touches `db/src/client.ts` `TrustZone`, `db/scripts/setup.ts`, `db/src/testing.ts`, `scripts/gen-local-env.mjs` (keeps old .env files and adds new vars), prod `main.tf` secrets/env, and CI env if `ci.yml` lists zone URLs. Grep `app_ingest`/`INGEST_DATABASE_URL` for every place a zone is wired.
-- Migration is `0062_tenant_export.sql` (0061 is FEAT-059's). `tenant_exports` must also go into `DSR_STORES` and `RETENTION_STORES` (`keep`), or their tests fail.
-- The builder reuses FEAT-060's `csvCell`/`AUDIT_CSV_HEADER` for `audit/audit-log.csv` and FEAT-061's `governance/test/dsr-seed.ts` (`seedSubject`) for fixtures.
-- `fflate` 0.8.3 (same pin as `@kaki/kb`) goes into governance's package.json; check its streaming `Zip` + `ZipDeflate`/`ZipPassThrough` API there. No `@aws-sdk/lib-storage`: multipart via `@aws-sdk/client-s3` commands in the ingest-worker's `s3-exports.ts`.
-- `QueueMessage.extendVisibility` is new in `platform/queue.ts` (needs the SQS receipt handle carried into the message object).
-- Notification kinds `export_ready`/`export_failed`: append to `schema.NOTIFICATION_KINDS` and re-create `notifications_kind_ck` (see 0060 for the pattern), plus `templates.ts`, `links.ts`, `muteEvent`.
+## What the UI session needs
+- Routes (session cookie, `settings.manage`: Owner/Admin; Agent 403): `GET /api/v1/exports` → `ExportOverview`; `POST /api/v1/exports` `{}` → 202 `TenantExport` (re-auth: 403 `reauth_required`); `POST /api/v1/exports/:id/download` `{}` → `{ url, fileName }` (re-auth). Errors `{ error, message[, nextRequestAt] }`: `export_running` 409, `too_many_exports` 429 (+`nextRequestAt`), `not_ready` 409, `expired` 410, `not_found` 404.
+- Contracts in `@kaki/contracts` section "Dashboard API: tenant export": `EXPORT_STATUSES`, `EXPORT_STEPS`, `EXPORT_FAILURES`, `EXPORT_REQUESTS_PER_DAY` (3), `EXPORT_TTL_HOURS` (24), `TenantExport`, `ExportOverview`, `ExportDownload`, `ExportErrorBody`.
+- `TenantExport.step`/`progress` are null unless queued/running; a ready row past `expiresAt` already comes back `expired` (the UI's `statusOf` should still handle the clock passing while the page is open). `requestedBy.name` is "Former member" when gone. `counts` and `bytes` are set when ready.
+- Audit event codes for `lib/audit.ts`: `export.requested` (user), `export.downloaded` (user, `{ exportId }`), `export.completed` (system, counts + `bytes`), `export.failed` (system, `{ failure }`), `export.expired` (system). Subject type `export`.
+- Alerts `export_ready`/`export_failed` link to `/settings/export` (the route the page must use).
+- Local stack: rerun `node scripts/gen-local-env.mjs` (adds `APP_EXPORT_PASSWORD`, `EXPORT_DATABASE_URL`, `EXPORTS_BUCKET`) and `pnpm stack:reset && pnpm db:setup` (new login role, new LocalStack bucket `kaki-local-exports`). The ingest-worker builds the ZIP; E2E can wait for `ready` by polling the GET route.
+- E2E "too many" state: insert 3 failed rows through the API path or the owner DB (the spec seeds its own data, STATE.md CI notes).
+
+## Build notes (deviations, all recorded)
+- D15 (design §7, decision log row 45): `export_team()` instead of a `users` grant; the sweep SQL queues the delete job; alerts only to still-active members. FEAT-005's identity-zone RLS test now lists `kaki_export_team` on `users`.
+- `auditCsvRow` was factored out of FEAT-060's `auditCsv` (same output); `audit-read.ts` exports `toRecord`.
+- Scale run here: 82,000 rows in 2.4 s (34,805 rows/s; A1 12-month estimate 0.5 min). See it with `vitest run --project integration test/export-scale.int.test.ts --silent=false --reporter=verbose` in governance.
 
 ## Left to CI or later
-- E2E (`e2e/export.e2e.ts`), screen renders and axe run in the verify stage's GitHub CI (no Docker here). `terraform validate`/`test` in CI if the registry is unreachable.
-- AC-9's scale test duration is recorded by verify.
+- `terraform validate`/`test` (registry unreachable here; `fmt -check` passes with 1.16.6). LocalStack suites (`governance/anchors.int`, `api/uploads.int` presigner) need Docker. E2E, renders and axe are T7/verify.
 
 ## Pending for Ken
-- Nothing blocks the build. Review rows 36–44 of the M5 decision log (D4 and D5 are the customer-visible ones). `/mnt/project-files` was missing in this session, so token notes are below instead of in `reviews/feat-062-token-use.md`.
+- Nothing blocks. Review decision log rows 36–45 (D4, D5 customer-visible; D15 build). `/mnt/project-files` is missing, so token notes are below.
 
-## Token use (design session, 2026-11-30)
-- About 40 tool calls; new context roughly 95k on top of the ~85k start (code-map read whole once by mistake: ~11k; FEAT-059 design and ui-design by section: ~12k). Output ~14k (the four documents and mockup). Modern Web Guidance: skill listed, but the pinned `pnpx` search was refused by the sandbox, so no guide was read (0 tokens).
-- Would save more: read only the code-map sections by `sed -n` range instead of `cat`; FEAT-059's design was a close enough template that one section would have sufficed.
+## Token use (backend build session, 2026-11-30)
+- About 120 tool calls, 5 tasks. Most context went on reading the schema/migration patterns (T1), fflate/audit/DSR seed shapes (T3) and test failures fixed one at a time. Would save more: a one-shot query of every table's columns and policies at the start (I did it once, worth doing first), and running the new integration file alone before the full suite.

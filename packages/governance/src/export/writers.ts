@@ -61,9 +61,12 @@ export const utf8 = (s: string) => enc.encode(s);
 
 /** A safe ZIP path segment for an uploaded name: no separators or control characters. */
 export function safeName(name: string | null | undefined): string {
-  const s = (name ?? '')
-    .normalize('NFC')
-    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, '_')
+  const s = [...(name ?? '').normalize('NFC')]
+    .map((ch) =>
+      ch.charCodeAt(0) < 0x20 || ch === '\u007f' || '/\\:*?"<>|'.includes(ch) ? '_' : ch,
+    )
+    .join('')
+    .replace(/_+/g, '_')
     .replace(/^\.+/, '_')
     .trim()
     .slice(0, 100);
