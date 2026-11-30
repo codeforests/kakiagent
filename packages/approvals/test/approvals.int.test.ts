@@ -326,7 +326,9 @@ describe('deciding and delivery (AC-5, AC-6, AC-7, AC-9, AC-10, AC-12)', () => {
     expect(rejected.message).toMatchObject({ noticeKind: 'approval_rejected', card: null });
     const all = JSON.stringify(await audits(two.id));
     expect(all).not.toContain('Sold out');
-    expect(all).not.toMatch(/700|595|350/);
+    // The amounts must not appear as numbers; random UUIDs in the JSON can hold the same digit
+    // runs inside hex, so a run with a hex digit on either side isn't an amount.
+    expect(all).not.toMatch(/(?<![0-9a-f])(700|595|350)(?![0-9a-f])/i);
   });
 
   it('a closed conversation gets the quote and stays closed; with no email or phone it is undeliverable', async () => {
