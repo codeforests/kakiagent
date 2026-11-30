@@ -19,6 +19,7 @@ Each layer has its own section below, so read only the ones a task touches: `gre
 | Evals | `evals/cases/feat-NNN-<topic>.json`, `evals/thresholds.json` |
 
 ### Schema
+- FEAT-059 adds `0061_retention.sql` (design §4): `retention_settings` (periods from a fixed list, run state), `retention_claim_due()` (`kaki_retention_timer`) and `retention_purge_batch()`/`retention_finish_run()`/`retention_preview()` (`kaki_retention_purge`; same delete order as `dsr_erase()`, which stays separate, D8). A new tenant table must also be classified in governance `RETENTION_STORES`.
 - FEAT-061 adds `0060_data_subject_requests.sql` (design §4): `dsr_requests` (`due_on` generated = received + 30; one live request per conversation), notification kind `dsr_due_soon` (never muted), `dsr_erase()` (`kaki_dsr_erase`: the only cross-store delete, children before parents), `dsr_search_hits()` (`kaki_dsr_search`), `dsr_queue_due_alerts()` (`kaki_dsr_timer`, run by `app_outbox`), and (build, D15) `dsr_correct()` (`kaki_dsr_correct`): the dashboard still has no direct write on contacts, leads or identities, nor any read of `handoff_links`. A new tenant table must be classified in governance `DSR_STORES` (its test fails otherwise). Integration fixtures: governance `test/dsr-seed.ts` (`seedSubject`, `rowsLeft`) seeds one subject across every store.
 
 - Latest migrations: `0043`, FEAT-043's takeover: `conversation_owners`, `messages.author_user_id`/`author_name`, the dashboard's restrictive insert policy on `messages`; `0042` is FEAT-042's inbox lifecycle: status check, `version`, close columns, `messages.task_kinds`, `inbox_queue_auto_close()` owned by `kaki_inbox_timer`.
@@ -78,6 +79,7 @@ A new logical model goes in `LogicalModel` and both registries, and the fake pro
 - Handoff links (FEAT-038): scheduler `handoff-purge.ts` (`HANDOFF_PURGE_MS`, daily) calls channels `purgeHandoffLinks` (`handoff_links_purge()` 0056, outbox zone only).
 - Approval timers (FEAT-055): scheduler `approval-timers.ts` (`APPROVAL_SWEEP_MS`) calls approvals `queueApprovalTimers` (`approvals_queue_due()`); agent-worker runs each `approval_timer` job with `runApprovalTimer` and publishes the notice, the conversation and (on expiry) an `approval` event. Turns publish `TurnResult.approvalMessage` before the reply, `approvalNotice` after it, and an `approval` event on `channels.inbox`.
 - Data requests (FEAT-061): scheduler `dsr-due.ts` (`DSR_DUE_SWEEP_MS`) → `dsr_queue_due_alerts()` → `notify` `dsr_due_soon`; agent-worker `dsr_objects` branch on `conversation-turns` deletes S3 attachment keys after an erase.
+- Retention (FEAT-059): scheduler `retention-purge.ts` (`RETENTION_SWEEP_MS`, hourly; runs from 03:00 SGT once a day per tenant) → governance `runRetentionPurge` in the outbox zone; agent-worker `retention_objects` branch deletes the S3 keys.
 
 ### API
 
