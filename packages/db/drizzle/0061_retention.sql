@@ -21,6 +21,8 @@ CREATE POLICY tenant_isolation ON retention_settings USING (tenant_id = app_curr
 -- Owners and Admins set the periods (§3); the run columns are written only by the functions below.
 GRANT SELECT, INSERT ON retention_settings TO app_dashboard;--> statement-breakpoint
 GRANT UPDATE (conversation_months, lead_months, version, updated_by, updated_at) ON retention_settings TO app_dashboard;--> statement-breakpoint
+-- The hosted privacy notice states the periods in force (D10).
+GRANT SELECT (tenant_id, conversation_months, lead_months) ON retention_settings TO app_agent_visitor;--> statement-breakpoint
 CREATE POLICY retention_dashboard_insert ON retention_settings AS RESTRICTIVE FOR INSERT TO app_dashboard
   WITH CHECK (last_run_on IS NULL AND last_run_at IS NULL AND last_counts IS NULL AND NOT run_complete);--> statement-breakpoint
 

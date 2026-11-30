@@ -65,6 +65,7 @@ export {
   formatSgDate,
   NOTICE_CSS,
   noticeSections,
+  periodText,
   renderNoticeHtml,
   type NoticeDocument,
   type NoticeParagraph,
@@ -148,6 +149,7 @@ export { queueDsrDueAlerts, removeDsrObjects, type DsrObjectStore } from './dsr/
 export {
   previewRetention,
   RetentionError,
+  retentionPeriods,
   retentionSettings,
   saveRetention,
   ZERO_RETENTION_COUNTS,

@@ -113,7 +113,7 @@ import { FactNotFound, ForbiddenError, registerFactRoutes } from './facts.js';
 import { movedReply, registerHandoffRoutes, registerWidgetHandoffRoute } from './handoff.js';
 import { handoffOptions } from '@kaki/channels/handoff';
 import { visitorTrackingMode } from '@kaki/channels/tracking';
-import { registerPrivacyRoutes } from './privacy.js';
+import { registerPrivacyRoutes, retentionErrorReply } from './privacy.js';
 import { registerRuleRoutes, rulesErrorReply } from './rules.js';
 import { createServer, type Deps } from './server.js';
 import { registerUploadRoutes } from './uploads.js';
@@ -415,7 +415,7 @@ export async function buildApp(deps: Deps) {
     if (channel) return reply.code(channel.status).send(channel.body);
     const leads = leadsErrorReply(err) ?? leadSettingsErrorReply(err) ?? contactsErrorReply(err);
     if (leads) return reply.code(leads.status).send(leads.body);
-    const dsr = dsrErrorReply(err);
+    const dsr = dsrErrorReply(err) ?? retentionErrorReply(err);
     if (dsr) return reply.code(dsr.status).send(dsr.body);
     const auditErr = auditErrorReply(err);
     if (auditErr) {

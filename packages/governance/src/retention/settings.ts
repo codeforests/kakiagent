@@ -123,3 +123,18 @@ export async function previewRetention(
   );
   return rows[0]!.p;
 }
+
+/** The periods in force, for the hosted notice (D10); readable from the visitor zone. */
+export async function retentionPeriods(
+  tx: Tx,
+  tenantId: string,
+): Promise<{ conversationMonths: RetentionMonths; leadMonths: RetentionMonths }> {
+  const [row] = await tx
+    .select({ c: rs.conversationMonths, l: rs.leadMonths })
+    .from(rs)
+    .where(eq(rs.tenantId, tenantId));
+  return {
+    conversationMonths: (row?.c ?? RETENTION_DEFAULT_MONTHS) as RetentionMonths,
+    leadMonths: (row?.l ?? RETENTION_DEFAULT_MONTHS) as RetentionMonths,
+  };
+}
