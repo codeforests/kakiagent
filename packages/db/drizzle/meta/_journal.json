@@ -435,6 +435,13 @@
       "when": 1796061221793,
       "tag": "0061_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796079226434,
+      "tag": "0062_tenant_export",
+      "breakpoints": true
     }
   ]
 }

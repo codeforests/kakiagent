@@ -15,7 +15,13 @@ let tdb: TestDatabase;
 let owner: pg.Client;
 
 async function asRole<T>(
-  role: 'app_dashboard' | 'app_agent_visitor' | 'app_outbox' | 'app_identity' | 'app_ingest',
+  role:
+    | 'app_dashboard'
+    | 'app_agent_visitor'
+    | 'app_outbox'
+    | 'app_identity'
+    | 'app_ingest'
+    | 'app_export',
   tenantId: string | null,
   fn: (c: pg.Client) => Promise<T>,
 ) {
@@ -78,12 +84,12 @@ describe('schema guard', () => {
 
   it('application roles neither own tables nor bypass RLS', async () => {
     const { rows } = await owner.query(
-      `select rolname, rolsuper, rolbypassrls from pg_roles where rolname in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest')`,
+      `select rolname, rolsuper, rolbypassrls from pg_roles where rolname in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest','app_export')`,
     );
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     for (const r of rows) expect(r).toMatchObject({ rolsuper: false, rolbypassrls: false });
     const owned = await owner.query(
-      `select tablename from pg_tables where schemaname = 'public' and tableowner in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest')`,
+      `select tablename from pg_tables where schemaname = 'public' and tableowner in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest','app_export')`,
     );
     expect(owned.rows).toEqual([]);
   });
@@ -1062,7 +1068,9 @@ describe('identity zone', () => {
     expect(rows).toEqual([
       { table: 'magic_links', forced: true, roles: ['app_identity'] },
       { table: 'sessions', forced: true, roles: ['app_identity'] },
-      { table: 'users', forced: true, roles: ['app_identity'] },
+      // FEAT-062: export_team() reads this tenant's members' names and emails through the
+      // NOLOGIN owner of that function; no other login role reads users directly.
+      { table: 'users', forced: true, roles: ['app_identity', 'kaki_export_team'] },
     ]);
   });
 
@@ -6290,5 +6298,257 @@ describe('retention settings (FEAT-059)', () => {
       [TENANT_A],
     );
     expect(row.rows[0]).toEqual({ last_counts: { conversations: 2 }, run_complete: true });
+  });
+});
+
+describe('tenant exports and the export zone (FEAT-062)', () => {
+  const q = <T extends pg.QueryResultRow = { id: string }>(sql: string, args: unknown[] = []) =>
+    owner.query<T>(sql, args);
+  const ownerOf = async (t: string) =>
+    (
+      await q<{ user_id: string }>(`select user_id from memberships where tenant_id = $1 limit 1`, [
+        t,
+      ])
+    ).rows[0]!.user_id;
+
+  afterAll(async () => {
+    await q(`delete from outbox where payload->>'kind' = 'export_delete'`);
+    await q(`delete from tenant_exports`);
+  });
+
+  it("tenant B can't see A's export; the dashboard inserts requests and counts downloads only", async () => {
+    await q(`delete from tenant_exports`);
+    const userA = await ownerOf(TENANT_A);
+    await asRole('app_dashboard', TENANT_A, async (c) => {
+      await c.query(`insert into tenant_exports (tenant_id, requested_by) values ($1, $2)`, [
+        TENANT_A,
+        userA,
+      ]);
+      expect((await c.query(`update tenant_exports set downloads = downloads + 1`)).rowCount).toBe(
+        1,
+      );
+    });
+    await q(`insert into tenant_exports (tenant_id, requested_by) values ($1, $2)`, [
+      TENANT_A,
+      userA,
+    ]);
+    for (const role of ['app_dashboard', 'app_export'] as const) {
+      const seen = await asRole(
+        role,
+        TENANT_B,
+        async (c) => (await c.query(`select * from tenant_exports`)).rowCount,
+      );
+      expect(seen, role).toBe(0);
+    }
+    await expect(
+      asRole('app_dashboard', TENANT_B, (c) =>
+        c.query(`insert into tenant_exports (tenant_id, requested_by) values ($1, $2)`, [
+          TENANT_A,
+          userA,
+        ]),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    for (const stmt of [
+      `update tenant_exports set status = 'running'`,
+      `update tenant_exports set object_key = 'x'`,
+      `insert into tenant_exports (tenant_id, requested_by, status) values ('${TENANT_A}', '${userA}', 'ready')`,
+      `delete from tenant_exports`,
+    ])
+      await expect(
+        asRole('app_dashboard', TENANT_A, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+  });
+
+  it('allows one live export per tenant and keeps ready and failed rows consistent', async () => {
+    await q(`delete from tenant_exports`);
+    const userA = await ownerOf(TENANT_A);
+    await q(`insert into tenant_exports (tenant_id, requested_by) values ($1, $2)`, [
+      TENANT_A,
+      userA,
+    ]);
+    await expect(
+      q(`insert into tenant_exports (tenant_id, requested_by, status) values ($1, $2, 'running')`, [
+        TENANT_A,
+        userA,
+      ]),
+    ).rejects.toThrow(/tenant_exports_live_uq/);
+    // Tenant B has its own live export; finished ones don't count.
+    await q(`insert into tenant_exports (tenant_id, requested_by) values ($1, gen_random_uuid())`, [
+      TENANT_B,
+    ]);
+    await q(
+      `insert into tenant_exports (tenant_id, requested_by, status, failure) values ($1, $2, 'failed', 'internal')`,
+      [TENANT_A, userA],
+    );
+    await expect(
+      q(`insert into tenant_exports (tenant_id, requested_by, status) values ($1, $2, 'ready')`, [
+        TENANT_A,
+        userA,
+      ]),
+    ).rejects.toThrow(/tenant_exports_ready_ck/);
+    await expect(
+      q(`insert into tenant_exports (tenant_id, requested_by, status) values ($1, $2, 'failed')`, [
+        TENANT_A,
+        userA,
+      ]),
+    ).rejects.toThrow(/tenant_exports_failed_ck/);
+  });
+
+  it('app_export reads only its tenant, never omitted columns, and writes only progress, audit and alerts', async () => {
+    await q(`delete from tenant_exports`);
+    const userA = await ownerOf(TENANT_A);
+    const { rows } = await q(
+      `insert into tenant_exports (tenant_id, requested_by) values ($1, $2) returning id`,
+      [TENANT_A, userA],
+    );
+    const id = rows[0]!.id;
+    await asRole('app_export', TENANT_A, async (c) => {
+      expect((await c.query(`select body from messages`)).rows.length).toBeGreaterThan(0);
+      expect(
+        (await c.query(`select tenant_id from messages where tenant_id = $1`, [TENANT_B])).rowCount,
+      ).toBe(0);
+      const team = await c.query<{ email: string; role: string }>(
+        `select email, role from export_team()`,
+      );
+      expect(team.rows).toEqual([{ email: 'owner@kaki-bakery.test', role: 'owner' }]);
+      const upd = await c.query(
+        `update tenant_exports set status = 'running', attempt = attempt + 1, step = 'kb', progress_done = 0, progress_total = 10 where id = $1`,
+        [id],
+      );
+      expect(upd.rowCount).toBe(1);
+    });
+    for (const stmt of [
+      `select gap_embedding from messages`,
+      `select upload_key from kb_sources`,
+      `select credential_ciphertext from channel_connections`,
+      `select cost_governor_step from tenants`,
+      `select * from audit_pii`,
+      `select * from kb_chunks`,
+      `select * from telegram_settings`,
+      `select * from email_settings`,
+      `select * from invitations`,
+      `select email from users`,
+      `update tenant_exports set downloads = 5`,
+      `update tenant_exports set requested_by = gen_random_uuid()`,
+      `insert into tenant_exports (tenant_id, requested_by) values ('${TENANT_A}', '${userA}')`,
+      `delete from tenant_exports`,
+      `delete from messages`,
+      `delete from audit_entries`,
+      `update contacts set name = 'x'`,
+      `update conversations set status = 'closed'`,
+      `insert into contacts (tenant_id, name) values ('${TENANT_A}', 'x')`,
+    ])
+      await expect(
+        asRole('app_export', TENANT_A, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+    // B's context can't touch A's export.
+    const touched = await asRole(
+      'app_export',
+      TENANT_B,
+      async (c) =>
+        (await c.query(`update tenant_exports set step = 'kb' where id = $1`, [id])).rowCount,
+    );
+    expect(touched).toBe(0);
+    // The alert and outbox inserts it needs work under its tenant.
+    await asRole('app_export', TENANT_A, async (c) => {
+      await c.query(
+        `insert into notifications (tenant_id, user_id, channel, kind, subject_type, subject_id, dedupe_key)
+         select $1, $2, ch, 'export_ready', 'export', $3::uuid, 'export_ready:' || $3::text from unnest(alert_channels()) ch
+         on conflict (tenant_id, user_id, channel, dedupe_key) do nothing`,
+        [TENANT_A, userA, id],
+      );
+      await c.query(
+        `insert into outbox (tenant_id, id, topic, group_key, payload) values ($1, gen_random_uuid(), 'ingest', 'x', '{}')`,
+        [TENANT_A],
+      );
+      await c.query(`select * from audit_head_lock()`);
+    });
+  });
+
+  it('tenant_exports_sweep() expires ready exports (queueing deletion) and times out stale ones, across tenants', async () => {
+    await q(`delete from tenant_exports`);
+    const userA = await ownerOf(TENANT_A);
+    const ins = async (t: string, cols: string, vals: string) =>
+      (
+        await q(
+          `insert into tenant_exports (tenant_id, requested_by, ${cols}) values ($1, $2, ${vals}) returning id`,
+          [t, userA],
+        )
+      ).rows[0]!.id;
+    const expired = await ins(
+      TENANT_A,
+      'status, object_key, ready_at, expires_at, requested_at',
+      `'ready', 'exports/a/1.zip', now() - interval '25 hours', now() - interval '1 hour', now() - interval '26 hours'`,
+    );
+    const fresh = await ins(
+      TENANT_A,
+      'status, object_key, ready_at, expires_at',
+      `'ready', 'exports/a/2.zip', now(), now() + interval '24 hours'`,
+    );
+    const stale = await ins(
+      TENANT_B,
+      'status, requested_at',
+      `'running', now() - interval '3 hours'`,
+    );
+    const queued = await ins(TENANT_B, 'requested_at', `now() - interval '1 hour'`).catch(
+      () => null,
+    );
+    expect(queued).toBeNull(); // B already has a live (running) export
+    const out = await asRole(
+      'app_outbox',
+      null,
+      async (c) =>
+        (
+          await c.query<{ export_id: string; action: string; object_key: string | null }>(
+            `select export_id, action, object_key from tenant_exports_sweep(now()) order by action`,
+          )
+        ).rows,
+    );
+    expect(out).toEqual([
+      { export_id: expired, action: 'expired', object_key: 'exports/a/1.zip' },
+      { export_id: stale, action: 'timed_out', object_key: null },
+    ]);
+    // Committed run: statuses change and one delete job is queued on the tenant's group.
+    const c = new pg.Client({ connectionString: tdb.urlFor('app_outbox') });
+    await c.connect();
+    await c.query(`select * from tenant_exports_sweep(now())`);
+    await c.end();
+    const st = await q<{ id: string; status: string; failure: string | null }>(
+      `select id, status, failure from tenant_exports order by requested_at`,
+    );
+    expect(Object.fromEntries(st.rows.map((r) => [r.id, [r.status, r.failure]]))).toEqual({
+      [expired]: ['expired', null],
+      [fresh]: ['ready', null],
+      [stale]: ['failed', 'timed_out'],
+    });
+    const jobs = await q<{ tenant_id: string; group_key: string; payload: unknown }>(
+      `select tenant_id, group_key, payload from outbox where payload->>'kind' = 'export_delete'`,
+    );
+    expect(jobs.rows).toEqual([
+      {
+        tenant_id: TENANT_A,
+        group_key: `export:${TENANT_A}`,
+        payload: {
+          kind: 'export_delete',
+          tenantId: TENANT_A,
+          exportId: expired,
+          key: 'exports/a/1.zip',
+        },
+      },
+    ]);
+    // Nothing is due twice; other roles can't run it.
+    const again = await asRole(
+      'app_outbox',
+      null,
+      async (c2) => (await c2.query(`select * from tenant_exports_sweep(now())`)).rowCount,
+    );
+    expect(again).toBe(0);
+    for (const role of ['app_dashboard', 'app_export', 'app_ingest'] as const)
+      await expect(
+        asRole(role, TENANT_A, (c2) => c2.query(`select * from tenant_exports_sweep(now())`)),
+        role,
+      ).rejects.toThrow(/permission denied/);
   });
 });

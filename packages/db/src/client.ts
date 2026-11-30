@@ -14,9 +14,11 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
  * - `outbox`: the outbox dispatcher, which reads pending rows across tenants;
  * - `identity`: sign-in, sessions and workspace creation, before any tenant context
  *   exists (FEAT-005 D2);
- * - `ingest`: the ingest worker's crawl, extract and promote stages (FEAT-012).
+ * - `ingest`: the ingest worker's crawl, extract and promote stages (FEAT-012);
+ * - `export`: the ingest worker's tenant data export, read-only on the exported tables
+ *   (FEAT-062 D2).
  */
-export type TrustZone = 'dashboard' | 'visitor' | 'outbox' | 'identity' | 'ingest';
+export type TrustZone = 'dashboard' | 'visitor' | 'outbox' | 'identity' | 'ingest' | 'export';
 
 export interface ZoneDb {
   zone: TrustZone;

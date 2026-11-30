@@ -45,6 +45,7 @@ export const DSR_STORES: Record<string, DsrStoreEntry> = {
   dsr_requests: { action: 'keep', why: 'the request itself, requester masked after deletion (D3)' },
   tenants: { action: 'keep', why: 'business configuration' },
   retention_settings: { action: 'keep', why: 'business configuration (FEAT-059)' },
+  tenant_exports: { action: 'keep', why: 'export job metadata: a member ID and counts (FEAT-062)' },
   outbox: { action: 'keep', why: 'IDs-only job rows, short-lived' },
   audit_entries: { action: 'keep', why: 'IDs-only hash chain (ADR-014)' },
   audit_heads: { action: 'keep', why: 'chain head' },
