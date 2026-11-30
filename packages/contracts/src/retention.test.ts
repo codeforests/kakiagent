@@ -19,8 +19,7 @@ describe('retention contracts (FEAT-059 §3)', () => {
         RetentionBody.safeParse({ version: 1, conversationMonths: m, leadMonths: 24 }).success,
       ).toBe(false);
     expect(
-      RetentionBody.safeParse({ version: 1, conversationMonths: 24, leadMonths: 24, x: 1 })
-        .success,
+      RetentionBody.safeParse({ version: 1, conversationMonths: 24, leadMonths: 24, x: 1 }).success,
     ).toBe(false);
   });
   it('the preview query takes the periods as text', () => {
