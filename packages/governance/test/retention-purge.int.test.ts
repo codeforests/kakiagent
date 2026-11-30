@@ -247,16 +247,24 @@ describe('runRetentionPurge (FEAT-059 §5.3)', () => {
     expect((await verifyChain(tdb.zone('dashboard'), TENANT_A)).ok).toBe(true);
   });
 
-  // Added by the verify stage: AC-4's last clause had no test.
+  // Added by the verify stage: AC-4's last clause had no test. Supersession comes from
+  // contact_merge(): the merged contact's open lead is superseded by the survivor's.
   it('a surviving lead superseded by a deleted one becomes unsuperseded, and keeps its contact (AC-4, AC-5)', async () => {
-    const contact = randomUUID();
-    const consent = randomUUID();
+    const [survivor, merged, consent, wording] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
     const [oldLead, liveLead] = [randomUUID(), randomUUID()];
-    await q(`insert into contacts (tenant_id, id, name) values ($1, $2, 'Two leads')`, [
+    await q(`insert into contacts (tenant_id, id, name) values ($1, $2, 'Survivor')`, [
       TENANT_A,
-      contact,
+      survivor,
     ]);
-    const wording = randomUUID();
+    await q(
+      `insert into contacts (tenant_id, id, name, merged_into, merged_at) values ($1, $2, 'Merged', $3, now())`,
+      [TENANT_A, merged, survivor],
+    );
     await q(
       `insert into wording_versions (tenant_id, id, kind, seq, content) values ($1, $2, 'marketing_consent', 98, '{}')`,
       [TENANT_A, wording],
@@ -264,25 +272,27 @@ describe('runRetentionPurge (FEAT-059 §5.3)', () => {
     await q(
       `insert into consents (tenant_id, id, contact_id, purpose, decision, wording_id, channel)
        values ($1, $2, $3, 'enquiry', 'agreed', $4, 'widget')`,
-      [TENANT_A, consent, contact, wording],
+      [TENANT_A, consent, survivor, wording],
     );
-    for (const [id, need] of [
-      [oldLead, 'Old cake'],
-      [liveLead, 'New cake'],
-    ] as const)
-      await q(
-        `insert into leads (tenant_id, id, contact_id, consent_id, need) values ($1, $2, $3, $4, $5)`,
-        [TENANT_A, id, contact, consent, need],
-      );
-    await q(`update leads set superseded_by = $2 where id = $1`, [liveLead, oldLead]);
-    await ageTenant(owner, TENANT_A, 25, { leads: [oldLead], contacts: [contact] });
+    await q(
+      `insert into leads (tenant_id, id, contact_id, consent_id, need) values ($1, $2, $3, $4, 'Old cake')`,
+      [TENANT_A, oldLead, survivor, consent],
+    );
+    await q(
+      `insert into leads (tenant_id, id, contact_id, consent_id, need, superseded_by)
+       values ($1, $2, $3, $4, 'New cake', $5)`,
+      [TENANT_A, liveLead, merged, consent, oldLead],
+    );
+    await ageTenant(owner, TENANT_A, 25, { leads: [oldLead], contacts: [survivor, merged] });
 
     const r = await forTenant(at(4, 4));
     expect(r!.counts.leads).toBe(1);
     expect(await q(`select id from leads where id = $1`, [oldLead])).toHaveLength(0);
     const [live] = await q(`select superseded_by from leads where id = $1`, [liveLead]);
     expect(live).toEqual({ superseded_by: null });
-    expect(await q(`select id from contacts where id = $1`, [contact])).toHaveLength(1);
+    expect(
+      await q(`select id from contacts where id = any($1)`, [[survivor, merged]]),
+    ).toHaveLength(2);
     expect((await verifyChain(tdb.zone('dashboard'), TENANT_A)).ok).toBe(true);
   });
 });
