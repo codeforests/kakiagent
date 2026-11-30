@@ -160,3 +160,5 @@ export {
   type RetentionAction,
   type RetentionStoreEntry,
 } from './retention/stores.js';
+export { runRetentionPurge, summaryCounts, type TenantPurge } from './retention/purge.js';
+export { removeRetentionObjects } from './retention/objects.js';

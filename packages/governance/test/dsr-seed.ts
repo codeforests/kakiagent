@@ -53,12 +53,18 @@ export async function seedSubject(owner: pg.Client, t: string): Promise<Seeded> 
   const conn = (
     await q(`select id from channel_connections where tenant_id = $1 and kind = 'widget'`, [t])
   )[0]!.id as string;
-  const wording = id();
   await q(
     `insert into wording_versions (tenant_id, id, kind, seq, content) values ($1, $2, 'marketing_consent', 1, '{}')
      on conflict do nothing`,
-    [t, wording],
+    [t, id()],
   );
+  // Seeding twice in one tenant (FEAT-059) reuses the first wording.
+  const wording = (
+    await q(
+      `select id from wording_versions where tenant_id = $1 and kind = 'marketing_consent' and seq = 1`,
+      [t],
+    )
+  )[0]!.id as string;
 
   await q(
     `insert into contacts (tenant_id, id, name, email, phone, telegram_id) values
@@ -208,7 +214,7 @@ export async function seedSubject(owner: pg.Client, t: string): Promise<Seeded> 
   const page = id();
   await q(
     `insert into kb_sources (tenant_id, id, kind, created_by, name, upload_key, file_size, file_type)
-     values ($1, $2, 'file', 'user', 'menu.pdf', 'k', 10, 'pdf')`,
+     values ($1, $2, 'file', 'user', 'menu.pdf', 'k/' || gen_random_uuid(), 10, 'pdf')`,
     [t, source],
   );
   await q(

@@ -79,8 +79,8 @@ GRANT SELECT (tenant_id, id, contact_id, last_message_at), DELETE ON conversatio
 GRANT SELECT (tenant_id, id, conversation_id), DELETE ON messages TO kaki_retention_purge;--> statement-breakpoint
 GRANT SELECT (tenant_id, id, conversation_id, object_key), DELETE ON email_attachments TO kaki_retention_purge;--> statement-breakpoint
 GRANT SELECT (tenant_id, id, contact_id, conversation_id), UPDATE (conversation_id), DELETE ON consents TO kaki_retention_purge;--> statement-breakpoint
-GRANT SELECT (tenant_id, id, contact_id, consent_id, superseded_by, created_at, updated_at, status_changed_at),
-  UPDATE (superseded_by), DELETE ON leads TO kaki_retention_purge;--> statement-breakpoint
+GRANT SELECT (tenant_id, id, contact_id, consent_id, conversation_id, superseded_by, created_at, updated_at, status_changed_at),
+  UPDATE (superseded_by, conversation_id), DELETE ON leads TO kaki_retention_purge;--> statement-breakpoint
 GRANT SELECT (tenant_id, id, conversation_ref, source_type), DELETE ON corrections TO kaki_retention_purge;--> statement-breakpoint
 GRANT SELECT (tenant_id, id, correction_id), DELETE ON coaching_sessions TO kaki_retention_purge;--> statement-breakpoint
 GRANT SELECT (tenant_id, id, session_id), DELETE ON coaching_messages TO kaki_retention_purge;--> statement-breakpoint
@@ -98,6 +98,8 @@ GRANT SELECT (tenant_id, chat_id, contact_id), DELETE ON telegram_chats TO kaki_
 GRANT SELECT (tenant_id, id, contact_id, value), DELETE ON contact_identities TO kaki_retention_purge;--> statement-breakpoint
 GRANT SELECT (tenant_id, id, survivor_id, merged_id), DELETE ON contact_merges TO kaki_retention_purge;--> statement-breakpoint
 GRANT SELECT (tenant_id, id, contact_id), DELETE ON audit_pii TO kaki_retention_purge;--> statement-breakpoint
+-- The attachment-file jobs go out in the batch's transaction (D7), as the timers' jobs do.
+GRANT INSERT ON outbox TO kaki_retention_purge;--> statement-breakpoint
 
 -- The hold set (D4): contacts matching a live (open or verified) data request by exact
 -- identifier or by the request's contact, with their whole merge clusters.
@@ -246,6 +248,9 @@ CREATE FUNCTION retention_purge_batch(t uuid, max_rows integer)
              OR EXISTS (SELECT 1 FROM leads l WHERE l.tenant_id = t AND l.consent_id = c.id));
     DELETE FROM consents WHERE tenant_id = t AND conversation_id = ANY (convs);
     GET DIAGNOSTICS n = ROW_COUNT; counts := counts || jsonb_build_object('consents', n);
+    -- A lead outlives its conversation (D2); leads_conversation_fk's SET NULL would also null
+    -- tenant_id, so the link is cleared here first.
+    UPDATE leads SET conversation_id = NULL WHERE tenant_id = t AND conversation_id = ANY (convs);
     DELETE FROM messages WHERE tenant_id = t AND conversation_id = ANY (convs);
     GET DIAGNOSTICS n = ROW_COUNT; counts := counts || jsonb_build_object('messages', n);
     DELETE FROM conversations WHERE tenant_id = t AND id = ANY (convs);
@@ -298,6 +303,12 @@ CREATE FUNCTION retention_purge_batch(t uuid, max_rows integer)
     DELETE FROM contacts WHERE tenant_id = t AND id = ANY (cids);
     GET DIAGNOSTICS n = ROW_COUNT; counts := counts || jsonb_build_object('contacts', n);
 
+    -- One `retention_objects` job per 1,000 keys (contracts RetentionObjectsJob).
+    INSERT INTO outbox (tenant_id, topic, group_key, payload)
+      SELECT t, 'conversation-turns', 'retention:' || t::text,
+             jsonb_build_object('kind', 'retention_objects', 'tenantId', t,
+                                'keys', to_jsonb(keys[i:least(i + 999, cardinality(keys))]))
+        FROM generate_series(1, cardinality(keys), 1000) AS i;
     RETURN jsonb_build_object('counts', counts, 'objectKeys', to_jsonb(keys), 'more', more);
   END
   $$;--> statement-breakpoint
