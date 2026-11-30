@@ -1,23 +1,22 @@
 # Handoff: FEAT-059 — Retention settings and purge job
-Branch: feat/FEAT-059-retention-purge · PR: none · Updated: 2026-11-30 by build (backend)
-Stage done: build (T1–T5 of 7)
-Next: build (UI) — kickoff: "Build FEAT-059 (UI) on branch feat/FEAT-059-retention-purge. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
+Branch: feat/FEAT-059-retention-purge · PR: (see below) · Updated: 2026-11-30 by build (UI)
+Stage done: build (T1–T7 of 7)
+Next: verify — kickoff: "Verify FEAT-059 on branch feat/FEAT-059-retention-purge. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
 ## What the next stage needs
-- Routes (session auth, `settings.manage`): `GET /api/v1/settings/privacy/retention` → `RetentionSettings`; `GET …/retention/preview?conversationMonths=&leadMonths=` → `RetentionPreview` (`{ conversations, leads, capped }`, cap `RETENTION_PREVIEW_CAP` 10,000); `PUT …/retention` `RetentionBody` `{ version, conversationMonths, leadMonths }` → `RetentionSettings`. Errors: 400 `invalid_period`, 409 `state_changed` ("These settings were changed by someone else"), 403 `reauth_required` (`ReauthRequired`) only when a period gets shorter, 403 `forbidden` for Agents.
-- Contracts (`@kaki/contracts`): `RETENTION_MONTHS`, `RETENTION_DEFAULT_MONTHS`, `RetentionMonths`, `RetentionCounts`, `RetentionSettings` (`version` 0 = never saved → "Default" chip; `lastRun: { on, at, counts, complete } | null`; `nextRunAt` = now while today's run is unfinished after 03:00 SGT, else next 03:00 SGT).
-- Governance exports for texts: `periodText(months)` ("6 months", "1 year", "2 years"…) is what the hosted notice uses; reuse it or match it in `lib/retention.ts` `periodLabel`.
-- Audit events for `lib/audit.ts`: `retention.updated` (actor user, subject `tenant`; payload `conversationMonths, leadMonths, previousConversationMonths, previousLeadMonths`), `retention.purged` (actor system; payload `conversations, messages, attachments, leads, contacts`, one per batch), `retention.objects_removed` (actor system; `count`).
-- Save flow per ui-design.md: compare with the loaded values (`isShorter`), fetch the preview for the confirm dialog, then `useReauthGuard().guard` around the PUT when shorter.
-- Backend deviations (implementation only) are listed in tasks.md "Backend notes".
+- UI: `apps/dashboard/src/pages/retention-parts.tsx` `RetentionCard` (between Data requests and Documents on `/settings/privacy`, `id="retention"`), `lib/retention.ts` (+ test), API methods `retentionSettings`/`retentionPreview`/`saveRetention` in `lib/api.ts`, audit words in `lib/audit.ts`, CSS block "FEAT-059" in `app.css`.
+- Save flow: equal/longer → PUT; shorter → `ConfirmDialog` with preview counts → `useReauthGuard().guard(PUT)`. 409 `state_changed` → "Someone else changed this" + Reload; other errors → "We couldn't save…". Re-auth cancelled → nothing shown.
+- Backend: routes, contracts and audit events as in the design §3; backend deviations in tasks.md "Backend notes"; UI details in "UI notes".
+- Full local checks passed at the T7 commit (format, lint incl. RTM, typecheck, test 2011/2011). `node scripts/check-rtm.mjs FEAT-059` passes.
 
 ## Left to CI or later
-- E2E (`e2e/retention.e2e.ts`), screen renders and axe: verify stage's GitHub CI (no Docker/local stack here).
-- Governance `anchors.int.test.ts` (needs S3) and terraform fmt/validate: CI.
+- E2E `e2e/tests/retention.e2e.ts` (defaults, lengthen, shorten with confirm + re-auth, hosted notice periods, audit row, Agent no-access; axe 1440 and 375 × 5000): never run locally (no stack). First CI run may need selector fixes.
+- Governance `anchors.int.test.ts` (S3) and terraform fmt/validate: CI.
+- Coverage runs (`pnpm --filter <pkg> test:coverage`) for db, governance, api, scheduler-worker, agent-worker, dashboard: verify stage.
 
 ## Pending for Ken
-- None blocking (design decisions D1–D12 in the M5 decision log).
+- None blocking (D1–D12 in the M5 decision log; the mockup was not reviewed, D11).
 
-## Token use (build, backend; /mnt/project-files missing, so noted here)
-- About 75 tool calls. New context roughly 150k beyond the start: `dsr_erase()` and its grants (~15k), schema/FK lookups (~12k), writing the migration and the three integration suites (~45k), four debug rounds on the purge test (composite SET NULL FK, `app_outbox` lacking outbox INSERT, seeding twice; ~25k), API/notice (~20k).
-- Compared with FEAT-061's backend build: similar size; the reused fixture saved most of the seeding work, the FK surprise cost the most. Saving more: grep for `ON DELETE set null` on composite keys before writing delete functions.
+## Token use (/mnt/project-files missing, so noted here)
+- Build (backend): ~75 tool calls, ~150k new context (details in git history of this file).
+- Build (UI): ~40 tool calls, roughly 70k new context: reading the privacy page, DSR card and `ConfirmDialog`/reauth patterns (~20k), the E2E patterns from `data-requests.e2e.ts`/`privacy.e2e.ts` (~12k), writing card, lib, tests and spec (~20k), checks (~5k). One fix round (draft type `RetentionMonths`; design-tokens needed a build in a fresh clone). Smaller than FEAT-061's UI build (one card, no new pages). Modern Web Guidance: skill listed, but the pinned `pnpx` search was refused by the command sandbox; no guides read, ~0 tokens.

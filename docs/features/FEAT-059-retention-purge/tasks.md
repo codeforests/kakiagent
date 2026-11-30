@@ -1,7 +1,7 @@
 # Tasks: FEAT-059 — Retention settings and purge job
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: in-progress (backend done) · Last updated: 2026-11-30 (build, backend)
+> Status: developer-done · Last updated: 2026-11-30 (build, UI)
 
 - [x] T1 — Schema: `0061_retention.sql` + Drizzle `retentionSettings`, `TENANT_SCOPED_TABLES`, RLS case; grants; roles `kaki_retention_timer`, `kaki_retention_purge` with `retention_claim_due()`, `retention_due_conversations()`, `retention_due_leads()`, `retention_purge_batch()`, `retention_finish_run()`, `retention_preview()`; `DSR_STORES` entry `retention_settings: keep` (design §4; AC-1, AC-3–AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes, including the RLS case (tenant B can't read or write tenant A's row), a check that `app_dashboard` can't execute `retention_purge_batch` and can't update the run columns, and that `app_outbox` can execute the purge functions.
@@ -25,5 +25,13 @@
 
 - [x] T6 — Retention card on Privacy and data (SCR-APP-047 p): `pages/retention-parts.tsx` `RetentionCard`, `lib/retention.ts` (`periodLabel`, `lastRunText`, `nextRunText`, `isShorter`), confirm with preview, re-auth on shortening, `lib/audit.ts` texts for `retention.*` (ui-design.md; AC-11)
       Done when: `pnpm --filter @kaki/dashboard test` passes (`periodLabel` for 6…120, `lastRunText` for counts / nothing / never, `nextRunText` tonight / in progress / a date, `isShorter`) and dashboard typecheck and build pass.
-- [ ] T7 — E2E and verify task: `e2e/retention.e2e.ts` (view defaults, lengthen saves directly, shorten shows the confirm with counts then re-auth, notice page shows the periods; axe at 1440 and 375 × 5000) (ui-design.md; AC-10, AC-11)
+- [x] T7 — E2E and verify task: `e2e/retention.e2e.ts` (view defaults, lengthen saves directly, shorten shows the confirm with counts then re-auth, notice page shows the periods; axe at 1440 and 375 × 5000) (ui-design.md; AC-10, AC-11)
       Done when: the spec typechecks and passes in CI (no local stack in cloud sessions: record in notes); full `pnpm lint`, `pnpm typecheck`, `pnpm test` pass; status `developer-done`; draft PR open.
+
+### UI notes (build session 2, 2026-11-30)
+
+- Evidence: `pnpm --filter @kaki/dashboard test` 362/362 (`lib/retention.test.ts`: period labels 6…120, `lastRunText` counts / nothing / never, `nextRunText` tonight / in progress / a date, `isShorter`, `confirmText` counts / capped / nothing / failed, `saveFailureOf`); dashboard typecheck and build pass; e2e typecheck and eslint pass on `e2e/tests/retention.e2e.ts`. Full local checks: `pnpm format:check`, `pnpm lint` (incl. RTM), `pnpm typecheck`, `pnpm test` (182 files, 2011 tests) all PASS.
+- E2E (`retention.e2e.ts`), renders and axe at 1440 and 375 × 5000 were not run here (no Docker or local stack in cloud sessions): the verify stage's GitHub CI runs them. The spec deletes the bakery's `retention_settings` row first ("never saved") and restores it in `afterAll`; it reads the hosted notice at `/privacy/wk_dev_bakery` (the seed's template notice; `privacy.e2e.ts` restores it after its own tests).
+- Implementation details within ui-design.md: while the preview loads, the confirm says "Counting what would be deleted…" with "Shorten and delete" disabled (Cancel works); "Next clean-up" says "Tonight at 3:00 am" whenever the next run is within 24 hours, "In progress" when `lastRun.complete` is false or `nextRunAt` has passed; the card is `aria-busy` while loading (no `aria-label` on skeleton divs, STATE.md); the period words are copied into `lib/retention.ts` `periodText` (the dashboard can't import `@kaki/governance`), same output as the notice's.
+- Audit words added to `lib/audit.ts`: `retention.updated` "Retention periods changed", `retention.purged` "Old data deleted by the nightly clean-up", `retention.objects_removed` "Old files removed from storage".
+- Modern Web Guidance: `pnpx modern-web-guidance@1.0.1 search` was refused by the session's command sandbox (as in the design session), so no guide was read; built from design.md §4 and existing `@kaki/ui` components.
