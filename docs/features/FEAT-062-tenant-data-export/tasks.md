@@ -1,7 +1,7 @@
 # Tasks: FEAT-062 — Tenant data export
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: in build (backend T1–T5 done) · Last updated: 2026-11-30 (build, backend)
+> Status: in build (T1–T6 done) · Last updated: 2026-11-30 (build, UI)
 
 - [x] T1 — Schema and zone: `0062_tenant_export.sql` + Drizzle `tenantExports`, `TENANT_SCOPED_TABLES`, RLS case; role `app_export` (setup.ts `APP_EXPORT_PASSWORD`, `gen-local-env.mjs` `EXPORT_DATABASE_URL`, `TrustZone` `'export'`, `db/testing` zone URL) with its grants; NOLOGIN `kaki_export_timer` with `tenant_exports_sweep()`; notification kinds `export_ready`, `export_failed` and `notifications_kind_ck`; `DSR_STORES` and `RETENTION_STORES` entries `tenant_exports: keep` (design §4; AC-1, AC-2, AC-4, AC-10)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes, including the RLS case (tenant B can't read A's export), the one-live-export unique index, `app_dashboard` can't update `status`/`object_key`, `app_export` can't DELETE or write any other table and can't read B's rows under A's context, and `app_outbox` can execute the sweep.
@@ -21,7 +21,8 @@
 
 ## Build session 2 (UI)
 
-- [ ] T6 — Export page (SCR-APP-051): `pages/export.tsx` at `/settings/export`, router entry, Settings row "Export all data" (managers), `lib/export.ts` (`stepLabel`, `sizeText`, `expiryText`, `statusOf`), polling every 5 s while queued/running, request and download through `useReauthGuard`, `lib/audit.ts` texts for `export.*` (ui-design.md; AC-11)
+- [x] T6 — Export page (SCR-APP-051): `pages/export.tsx` at `/settings/export`, router entry, Settings row "Export all data" (managers), `lib/export.ts` (`stepLabel`, `sizeText`, `expiryText`, `statusOf`), polling every 5 s while queued/running, request and download through `useReauthGuard`, `lib/audit.ts` texts for `export.*` (ui-design.md; AC-11)
       Done when: `pnpm --filter @kaki/dashboard test` passes (`stepLabel` for every step, `sizeText` B/KB/MB/GB, `expiryText` hours/minutes left and expired, `statusOf` turns a `ready` past `expiresAt` into expired) and dashboard typecheck and build pass.
+      Evidence (build UI, 2026-11-30): `lib/export.test.ts` 11 tests; dashboard unit 32 files / 373 tests, typecheck and build pass. A stubbed-API Playwright run against `vite preview` checked idle → request (toast) → queued → polled step "Conversations: 30 of 120" (live region "Exporting: Conversations", `aria-valuetext`) → ready (chip, expiry, counts, focus moved to "Download ZIP", "Your export is ready.") → failed `timed_out` with 0 requests left (button disabled, hint via `aria-describedby`), no horizontal scroll at 375 px, Agent no-access. Notes: `export.completed` reads "Data export ready" without the file count, because `eventText` takes the event code only (the detail slide-over shows the payload); audit subject `export` labelled "Data export". Modern Web Guidance search was refused by the command sandbox again. The progress bar is the existing `.progress` `role=progressbar` pattern (add-files), not a native `<progress>`.
 - [ ] T7 — E2E and verify task: `e2e/export.e2e.ts` (request with re-auth, progress to ready with the local ingest-worker, download returns a ZIP with `manifest.json`, too-many state via API-seeded rows, Agent no-access; axe at 1440 and 375 × 5000, waiting for no `main [aria-busy="true"]`) (ui-design.md; AC-5, AC-11)
       Done when: the spec typechecks and passes in CI (no local stack in cloud sessions: record in notes); full `pnpm lint`, `pnpm typecheck`, `pnpm test` pass; status `developer-done`; draft PR open.
