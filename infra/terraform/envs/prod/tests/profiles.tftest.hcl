@@ -34,6 +34,14 @@ run "launch_profile" {
   command = plan
 
   assert {
+    condition     = module.service["ingest-worker"].environment.EXPORTS_BUCKET == module.storage.bucket_names["exports"] && module.service["api"].environment.EXPORTS_BUCKET == module.storage.bucket_names["exports"] && contains(module.service["ingest-worker"].task_policy_names, "exports") && contains(module.service["api"].task_policy_names, "exports") && contains(module.service["ingest-worker"].secret_names, "EXPORT_DATABASE_URL")
+    error_message = "The ingest worker builds exports with its own zone's URL and the api signs downloads, both on the exports bucket (FEAT-062)."
+  }
+  assert {
+    condition     = module.storage.exports_lifecycle.expiration_days == 2 && module.storage.exports_lifecycle.abort_days == 1
+    error_message = "Export files expire after 2 days as the sweep's backstop, unfinished uploads after 1 (FEAT-062 D12)."
+  }
+  assert {
     condition     = contains(keys(module.queues.queue_urls), "ingest") && contains(keys(module.queues.queue_urls), "conversation-turns")
     error_message = "Each outbox topic has its queue: conversation-turns and ingest (FEAT-012)."
   }

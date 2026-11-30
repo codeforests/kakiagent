@@ -202,3 +202,4 @@ export {
   type ExportUpload,
   type ObjectReader,
 } from './export/build.js';
+export { sweepExports } from './export/sweep.js';

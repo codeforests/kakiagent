@@ -476,6 +476,14 @@ function countsOf(c: Ctx, files: number): ExportCounts {
   };
 }
 
+/** The requester, if still a member (an alert row needs a membership). */
+async function stillMember(tx: Tx, userId: string): Promise<string[]> {
+  const { rows } = await tx.execute(
+    sql`select 1 from memberships where user_id = ${userId} and status = 'active'`,
+  );
+  return rows.length > 0 ? [userId] : [];
+}
+
 /** Marks the export failed, alerts the requester and audits it, in one transaction (D8). */
 async function failExport(
   deps: ExportDeps,
@@ -493,7 +501,7 @@ async function failExport(
     await notify(tx, {
       tenantId: job.tenantId,
       kind: 'export_failed',
-      recipients: [rows[0].requested_by],
+      recipients: await stillMember(tx, rows[0].requested_by),
       subject: { type: 'export', id: job.exportId },
       dedupeKey: `export_failed:${job.exportId}`,
     });
@@ -647,7 +655,7 @@ export async function runTenantExport(
     await notify(tx, {
       tenantId: job.tenantId,
       kind: 'export_ready',
-      recipients: [rows[0].requested_by],
+      recipients: await stillMember(tx, rows[0].requested_by),
       subject: { type: 'export', id: job.exportId },
       dedupeKey: `export_ready:${job.exportId}`,
     });

@@ -4,7 +4,9 @@
 #   default retention (1 day locally; production uses audit_anchor_retention_days);
 # - quarantine (FEAT-015 §5.3): browsers PUT uploads to it through presigned URLs (CORS
 #   for the dashboard), and anything left there is deleted after a day;
-# - sources: the clean files the ingest worker copies out of quarantine.
+# - sources: the clean files the ingest worker copies out of quarantine;
+# - exports (FEAT-062): versioned tenant data exports, deleted 24 hours after they are ready
+#   (a 2-day lifecycle backstop, as in production).
 set -eu
 if ! awslocal s3api head-bucket --bucket kaki-local-audit-anchors >/dev/null 2>&1; then
   awslocal s3api create-bucket --bucket kaki-local-audit-anchors \
@@ -20,6 +22,14 @@ for bucket in kaki-local-quarantine kaki-local-sources kaki-local-inbound-mail k
       --create-bucket-configuration LocationConstraint=ap-southeast-1 >/dev/null
   fi
 done
+if ! awslocal s3api head-bucket --bucket kaki-local-exports >/dev/null 2>&1; then
+  awslocal s3api create-bucket --bucket kaki-local-exports \
+    --create-bucket-configuration LocationConstraint=ap-southeast-1 >/dev/null
+fi
+awslocal s3api put-bucket-versioning --bucket kaki-local-exports \
+  --versioning-configuration Status=Enabled
+awslocal s3api put-bucket-lifecycle-configuration --bucket kaki-local-exports \
+  --lifecycle-configuration '{"Rules":[{"ID":"expire-exports","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":2},"NoncurrentVersionExpiration":{"NoncurrentDays":1},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}'
 awslocal s3api put-bucket-lifecycle-configuration --bucket kaki-local-quarantine \
   --lifecycle-configuration '{"Rules":[{"ID":"expire-uploads","Status":"Enabled","Filter":{"Prefix":"uploads/"},"Expiration":{"Days":1}}]}'
 awslocal s3api put-bucket-lifecycle-configuration --bucket kaki-local-inbound-mail \

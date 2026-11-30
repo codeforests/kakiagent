@@ -62,6 +62,26 @@ resource "aws_s3_bucket_object_lock_configuration" "audit_anchors" {
   }
 }
 
+# Tenant data exports (FEAT-062 §5.7, D12): the scheduler's sweep deletes each file 24 hours
+# after it is ready; this rule is the backstop, and clears unfinished multipart uploads.
+resource "aws_s3_bucket_lifecycle_configuration" "exports" {
+  bucket = aws_s3_bucket.this["exports"].id
+  rule {
+    id     = "expire-exports"
+    status = "Enabled"
+    filter {}
+    expiration {
+      days = 2
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+}
+
 # Uploads land in quarantine until the malware check passes (ADR-018); the worker
 # deletes each one once scanned, and anything left (an upload never added as a source,
 # FEAT-015 §5.3) expires after a day.

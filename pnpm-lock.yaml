@@ -290,6 +290,9 @@ importers:
       '@kaki/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@kaki/governance':
+        specifier: workspace:*
+        version: link:../../packages/governance
       '@kaki/kb':
         specifier: workspace:*
         version: link:../../packages/kb

@@ -110,6 +110,7 @@ resource "aws_secretsmanager_secret" "app" {
   for_each = toset([
     "dashboard-database-url", "visitor-database-url", "outbox-database-url", "identity-database-url",
     "ingest-database-url",
+    "export-database-url", # the tenant export's read-only zone (FEAT-062 D2)
     "visitor-token-secret", "session-secret", "magic-link-secret", "smtp-url",
     "mfa-secret-key",
     "channel-secret-key", # seals channel credentials (FEAT-037 §5.2) until the KMS sealer at MD
@@ -271,6 +272,43 @@ data "aws_iam_policy_document" "attachment_scanner" {
   }
 }
 
+# Tenant data exports (FEAT-062 §5.4, §5.7): the ingest worker uploads each export in parts,
+# aborts an earlier attempt's upload, deletes expired files (every version), and reads the
+# clean attachments it packs; KB files come through the file-store policy.
+data "aws_iam_policy_document" "export_builder" {
+  statement {
+    actions = [
+      "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts",
+      "s3:DeleteObject", "s3:DeleteObjectVersion",
+    ]
+    resources = ["${module.storage.bucket_arns["exports"]}/exports/*"]
+  }
+  statement {
+    actions   = ["s3:ListBucketMultipartUploads", "s3:ListBucketVersions"]
+    resources = [module.storage.bucket_arns["exports"]]
+  }
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${module.storage.bucket_arns["attachments"]}/email/*"]
+  }
+  statement {
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [module.data.kms_key_arn]
+  }
+}
+
+# The api signs 5-minute export downloads for a re-authenticated Owner or Admin (FEAT-062 D5).
+data "aws_iam_policy_document" "export_signer" {
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${module.storage.bucket_arns["exports"]}/exports/*"]
+  }
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = [module.data.kms_key_arn]
+  }
+}
+
 # A data-subject deletion's attachment files (FEAT-061 §5.6): the agent-worker's `dsr_objects`
 # job batch-deletes the erased conversations' attachments.
 data "aws_iam_policy_document" "dsr_object_remover" {
@@ -308,6 +346,7 @@ module "service" {
       identities  = data.aws_iam_policy_document.email_identities.json
       attachments = data.aws_iam_policy_document.attachment_reader.json
       audit       = data.aws_iam_policy_document.audit_anchor_reader.json
+      exports     = data.aws_iam_policy_document.export_signer.json
     }
     agent-worker = {
       sqs  = data.aws_iam_policy_document.turns_consumer.json
@@ -318,6 +357,7 @@ module "service" {
       sqs         = data.aws_iam_policy_document.ingest_consumer.json
       files       = data.aws_iam_policy_document.file_store.json
       attachments = data.aws_iam_policy_document.attachment_scanner.json
+      exports     = data.aws_iam_policy_document.export_builder.json
     }
     scheduler-worker = {
       sqs        = data.aws_iam_policy_document.turns_producer.json
@@ -351,6 +391,8 @@ module "service" {
         AUDIT_ANCHOR_BUCKET = module.storage.bucket_names["audit-anchors"]
         # A completed deletion shows when backups age out (FEAT-061 D12): the database's retention.
         BACKUP_RETENTION_DAYS = tostring(module.data.database_summary.backup_days)
+        # Tenant data export downloads (FEAT-062 §5.5).
+        EXPORTS_BUCKET = module.storage.bucket_names["exports"]
       }
       realtime = { PORT = "3001", VALKEY_URL = local.valkey }
       agent-worker = {
@@ -380,7 +422,8 @@ module "service" {
         QUARANTINE_BUCKET    = module.storage.bucket_names["quarantine"]
         SOURCES_BUCKET       = module.storage.bucket_names["sources"]
         ATTACHMENTS_BUCKET   = module.storage.bucket_names["attachments"]
-        MALWARE_SCANNER      = "guardduty" # FEAT-015 §5.3; ClamAV is the local stand-in
+        MALWARE_SCANNER      = "guardduty"                            # FEAT-015 §5.3; ClamAV is the local stand-in
+        EXPORTS_BUCKET       = module.storage.bucket_names["exports"] # FEAT-062
       }
       scheduler-worker = {
         HEALTH_PORT          = "3004"
@@ -402,6 +445,8 @@ module "service" {
         RETENTION_SWEEP_MS    = "3600000"
         RETENTION_BATCH       = "200"
         RETENTION_MAX_BATCHES = "25"
+        # FEAT-062: tenant exports expire after 24 hours; stuck builds fail after 2.
+        EXPORT_SWEEP_MS = "300000"
       }
     }[each.key] : k => v },
   )
@@ -429,7 +474,10 @@ module "service" {
       SMTP_URL             = local.secret["smtp-url"]           # email channel replies (FEAT-036 §5.3)
       CHANNEL_SECRET_KEY   = local.secret["channel-secret-key"] # Telegram sends (FEAT-037)
     }
-    ingest-worker = { INGEST_DATABASE_URL = local.secret["ingest-database-url"] }
+    ingest-worker = {
+      INGEST_DATABASE_URL = local.secret["ingest-database-url"]
+      EXPORT_DATABASE_URL = local.secret["export-database-url"]
+    }
     scheduler-worker = {
       OUTBOX_DATABASE_URL   = local.secret["outbox-database-url"]
       IDENTITY_DATABASE_URL = local.secret["identity-database-url"]
