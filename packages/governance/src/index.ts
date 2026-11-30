@@ -145,3 +145,18 @@ export { correctSubject } from './dsr/correct.js';
 export { eraseSubject, type EraseOutcome } from './dsr/erase.js';
 export { openFromConversation } from './dsr/conversation.js';
 export { queueDsrDueAlerts, removeDsrObjects, type DsrObjectStore } from './dsr/workers.js';
+export {
+  previewRetention,
+  RetentionError,
+  retentionSettings,
+  saveRetention,
+  ZERO_RETENTION_COUNTS,
+} from './retention/settings.js';
+export { nextRunAt, RETENTION_RUN_HOUR_SGT, sgDay, wouldShorten } from './retention/schedule.js';
+export {
+  RETENTION_KEEP_REASONS,
+  RETENTION_STORES,
+  retentionStoresWith,
+  type RetentionAction,
+  type RetentionStoreEntry,
+} from './retention/stores.js';
