@@ -1,20 +1,9 @@
 import { EXPORT_STEPS } from '@kaki/contracts';
-import { getTableColumns, schema, TENANT_SCOPED_TABLES } from '@kaki/db';
+import { TENANT_SCOPED_TABLES } from '@kaki/db';
 import { describe, expect, it } from 'vitest';
-import { EXPORT_STORES, exportedStores } from './stores.js';
+import { EXPORT_STORES, exportedStores, SCHEMA_COLUMNS } from './stores.js';
 
-const NAME = Symbol.for('drizzle:Name');
-/** Column names per table, from the Drizzle schema. */
-const columnsOf = new Map<string, Set<string>>();
-for (const v of Object.values(schema) as unknown[]) {
-  if (v && typeof v === 'object' && NAME in v) {
-    const table = v as Parameters<typeof getTableColumns>[0] & { [NAME]: string };
-    columnsOf.set(
-      table[NAME],
-      new Set(Object.values(getTableColumns(table)).map((c) => (c as { name: string }).name)),
-    );
-  }
-}
+const columnsOf = new Map([...SCHEMA_COLUMNS].map(([t, c]) => [t, new Set(c)]));
 
 describe('EXPORT_STORES (FEAT-062 §5.2, AC-10)', () => {
   it('classifies every tenant-scoped table and names no other', () => {

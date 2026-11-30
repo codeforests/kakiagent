@@ -91,27 +91,34 @@ export const AUDIT_CSV_HEADER = [
 const nameOf = (r: AuditRecord, names: ReadonlyMap<string, string>) =>
   r.actorType === 'user' && r.actorRef ? (names.get(r.actorRef) ?? null) : null;
 
+/** One entry's cells in `AUDIT_CSV_HEADER` order (also the tenant export's audit file, FEAT-062). */
+export function auditCsvRow(
+  r: AuditRecord,
+  names: ReadonlyMap<string, string> = new Map(),
+): (string | number | null)[] {
+  return [
+    r.seq,
+    sgtTimestamp(r.ts),
+    r.ts,
+    r.actorType,
+    r.actorRef,
+    nameOf(r, names),
+    r.eventType,
+    r.subjectRefs.join(' '),
+    canonicalJson(r.payload),
+    r.pii,
+    r.prevHash,
+    r.hash,
+  ];
+}
+
 /** The CSV (§5.3): UTF-8 with a BOM, CRLF, one row per entry; payload as canonical JSON. */
 export function auditCsv(
   records: readonly AuditRecord[],
   names: ReadonlyMap<string, string> = new Map(),
 ): string {
   const lines: (string | number | null)[][] = [[...AUDIT_CSV_HEADER]];
-  for (const r of records)
-    lines.push([
-      r.seq,
-      sgtTimestamp(r.ts),
-      r.ts,
-      r.actorType,
-      r.actorRef,
-      nameOf(r, names),
-      r.eventType,
-      r.subjectRefs.join(' '),
-      canonicalJson(r.payload),
-      r.pii,
-      r.prevHash,
-      r.hash,
-    ]);
+  for (const r of records) lines.push(auditCsvRow(r, names));
   return `\uFEFF${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 

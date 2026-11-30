@@ -1,4 +1,5 @@
 import type { ExportStep } from '@kaki/contracts';
+import { getTableColumns, schema } from '@kaki/db';
 
 /**
  * What the tenant data export writes for each tenant-scoped table (GOV-12; FEAT-062 §5.2,
@@ -178,3 +179,25 @@ export const exportedStores = (): [string, ExportedStore][] =>
 /** The tables nested into a parent's lines, by parent. */
 export const nestedInto = (parent: string): [string, ExportedStore][] =>
   exportedStores().filter(([, s]) => s.nestIn?.table === parent);
+
+const NAME = Symbol.for('drizzle:Name');
+/** Column names per table, in schema order, from the Drizzle schema. */
+export const SCHEMA_COLUMNS: ReadonlyMap<string, readonly string[]> = new Map(
+  (Object.values(schema) as unknown[])
+    .filter((v): v is Parameters<typeof getTableColumns>[0] & { [NAME]: string } =>
+      Boolean(v && typeof v === 'object' && NAME in v),
+    )
+    .map((t) => [
+      t[NAME],
+      Object.values(getTableColumns(t)).map((c) => (c as { name: string }).name),
+    ]),
+);
+
+/** The columns the export reads from a table: all but its `omit` list. */
+export function exportColumns(table: string): string[] {
+  const s = EXPORT_STORES[table];
+  const cols = SCHEMA_COLUMNS.get(table);
+  if (!s || !cols) throw new Error(`export: unknown table ${table}`);
+  if (s.kind === 'omit') return [...(s.columns ?? [])];
+  return cols.filter((c) => !(s.omit ?? []).includes(c));
+}
