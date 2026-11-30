@@ -11,7 +11,7 @@ import {
   type DeliverDeps,
   type DeliveryRow,
 } from '@kaki/channels';
-import { removeDsrObjects, visitorPrivacy } from '@kaki/governance';
+import { removeDsrObjects, removeRetentionObjects, visitorPrivacy } from '@kaki/governance';
 import { usageSink } from '@kaki/analytics';
 import { runApprovalTimer } from '@kaki/approvals';
 import { ChannelQueueJob, TurnQueueJob, type RealtimeEvent } from '@kaki/contracts';
@@ -324,6 +324,16 @@ const consuming = queue.consume<unknown>(
       logger.info(
         { outboxId: msg.id, tenantId: t, conversationId: parsed.conversationId, ...r },
         `memory ${r.outcome}`,
+      );
+      return;
+    }
+    // A retention purge's attachment files (GOV-06; FEAT-059 §5.4): deleted from S3 (no new IAM:
+    // the same attachments prefix), then the count audited; a redelivered job deletes again.
+    if ('kind' in parsed && parsed.kind === 'retention_objects') {
+      await removeRetentionObjects(visitorDb, dsrObjects, parsed);
+      logger.info(
+        { outboxId: msg.id, tenantId: parsed.tenantId, keys: parsed.keys.length },
+        'retention objects',
       );
       return;
     }

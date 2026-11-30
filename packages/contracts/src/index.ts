@@ -2175,9 +2175,22 @@ export const DsrObjectsJob = z.object({
   keys: z.array(z.string().min(1).max(1024)).max(10_000),
 });
 export type DsrObjectsJob = z.infer<typeof DsrObjectsJob>;
-/** Everything on `conversation-turns`: an auto-close, escalation reminder, approval timer, delivery-failed, handoff-email, summarise or DSR-objects job, or a visitor turn. */
+/** Object keys per `retention_objects` job (FEAT-059 §3). */
+export const RETENTION_OBJECTS_PER_JOB = 1_000;
+/**
+ * After a retention purge batch (GOV-06; FEAT-059 §3, D7): the purged email attachments' S3
+ * keys, removed by the agent-worker. Own FIFO group `retention:<tenantId>`.
+ */
+export const RetentionObjectsJob = z.object({
+  kind: z.literal('retention_objects'),
+  tenantId: z.uuid(),
+  keys: z.array(z.string().min(1).max(1024)).min(1).max(RETENTION_OBJECTS_PER_JOB),
+});
+export type RetentionObjectsJob = z.infer<typeof RetentionObjectsJob>;
+/** Everything on `conversation-turns`: an auto-close, escalation reminder, approval timer, delivery-failed, handoff-email, summarise, DSR-objects or retention-objects job, or a visitor turn. */
 export const TurnQueueJob = z.union([
   DsrObjectsJob,
+  RetentionObjectsJob,
   AutoCloseJob,
   EscalationReminderJob,
   ApprovalTimerJob,
@@ -4585,3 +4598,71 @@ export type DsrEraseResult = z.infer<typeof DsrEraseResult>;
 
 export const DsrError = z.object({ error: z.enum(DSR_ERRORS), message: z.string().optional() });
 export type DsrError = z.infer<typeof DsrError>;
+
+// ---- Dashboard API: retention (GOV-06; FEAT-059 §3) -------------------------------------------
+
+/** The periods an Owner or Admin can choose, in months (D5); the purge reads the same list. */
+export const RETENTION_MONTHS = [6, 12, 18, 24, 36, 60, 84, 120] as const;
+export type RetentionMonths = (typeof RETENTION_MONTHS)[number];
+export const RETENTION_DEFAULT_MONTHS = 24 satisfies RetentionMonths;
+/** Preview counts stop here (§3). */
+export const RETENTION_PREVIEW_CAP = 10_000;
+export const RETENTION_ERRORS = ['state_changed', 'invalid_period'] as const;
+export type RetentionErrorCode = (typeof RETENTION_ERRORS)[number];
+
+const RetentionPeriod = z.literal(RETENTION_MONTHS);
+/** A period from a query string, as text. */
+const RetentionPeriodText = z
+  .string()
+  .regex(/^[0-9]{1,3}$/)
+  .transform(Number)
+  .pipe(RetentionPeriod);
+
+const Count = z.number().int().nonnegative();
+export const RetentionCounts = z.object({
+  conversations: Count,
+  messages: Count,
+  attachments: Count,
+  leads: Count,
+  contacts: Count,
+});
+export type RetentionCounts = z.infer<typeof RetentionCounts>;
+
+export const RetentionSettings = z.object({
+  /** 0: never saved, the defaults are in force. */
+  version: z.number().int().nonnegative(),
+  conversationMonths: RetentionPeriod,
+  leadMonths: RetentionPeriod,
+  lastRun: z
+    .object({
+      on: SgDate,
+      at: z.iso.datetime({ offset: true }),
+      counts: RetentionCounts,
+      complete: z.boolean(),
+    })
+    .nullable(),
+  /** The next 03:00 Singapore time, or now when today's run is unfinished. */
+  nextRunAt: z.iso.datetime({ offset: true }),
+});
+export type RetentionSettings = z.infer<typeof RetentionSettings>;
+
+export const RetentionBody = z.strictObject({
+  version: z.number().int().nonnegative(),
+  conversationMonths: RetentionPeriod,
+  leadMonths: RetentionPeriod,
+});
+export type RetentionBody = z.infer<typeof RetentionBody>;
+
+export const RetentionPreviewQuery = z.strictObject({
+  conversationMonths: RetentionPeriodText,
+  leadMonths: RetentionPeriodText,
+});
+export type RetentionPreviewQuery = z.infer<typeof RetentionPreviewQuery>;
+
+export const RetentionPreview = z.object({
+  conversations: Count,
+  leads: Count,
+  /** A count reached `RETENTION_PREVIEW_CAP`. */
+  capped: z.boolean(),
+});
+export type RetentionPreview = z.infer<typeof RetentionPreview>;

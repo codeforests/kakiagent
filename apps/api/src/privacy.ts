@@ -4,7 +4,10 @@ import {
   PrivacyNoticeBody,
   PrivacySettingsResponse,
   PurposeStatementBody,
+  RetentionBody,
+  RetentionPreviewQuery,
   type PrivacyDocuments,
+  type RetentionErrorCode,
 } from '@kaki/contracts';
 import { desc, eq, schema, withTenant, type Tx } from '@kaki/db';
 import {
@@ -16,8 +19,13 @@ import {
   NOTICE_CSS,
   noticeSections,
   privacyNoticeUrl,
+  previewRetention,
   privacyReadiness,
   renderNoticeHtml,
+  RetentionError,
+  retentionPeriods,
+  retentionSettings,
+  saveRetention,
   savePrivacyNotice,
   savePurposeStatement,
   SUB_PROCESSORS,
@@ -25,8 +33,9 @@ import {
   visitorPrivacy,
   type PrivacySettings,
   type WordingRef,
+  wouldShorten,
 } from '@kaki/governance';
-import { can, CURRENT_TERMS, TERMS_DOCUMENTS } from '@kaki/identity';
+import { can, CURRENT_TERMS, requireReauth, TERMS_DOCUMENTS } from '@kaki/identity';
 import { getBusinessProfile, resolveWidgetKey, sgDay } from '@kaki/tenancy';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -55,6 +64,26 @@ const PDFS = {
   'dpa.pdf': () => dpaPdf({ dpaVersion: CURRENT_TERMS.dpa.version }),
 } as const;
 const DocParams = z.object({ doc: z.enum(['data-flow.pdf', 'dpa.pdf']) });
+
+const RETENTION_STATUS: Record<RetentionErrorCode, number> = {
+  state_changed: 409,
+  invalid_period: 400,
+};
+const RETENTION_MESSAGE: Record<RetentionErrorCode, string> = {
+  state_changed: 'These settings were changed by someone else',
+  invalid_period: 'Choose a period from the list',
+};
+/** `RetentionError` → its status and `{ error, message }` (FEAT-059 §3). */
+export function retentionErrorReply(
+  err: unknown,
+): { status: number; body: { error: RetentionErrorCode; message: string } } | null {
+  if (!(err instanceof RetentionError)) return null;
+  return {
+    status: RETENTION_STATUS[err.code],
+    body: { error: err.code, message: RETENTION_MESSAGE[err.code] },
+  };
+}
+const PERIOD_KEYS = new Set<PropertyKey>(['conversationMonths', 'leadMonths']);
 
 /** The token stylesheet plus the page's own rules, read once at start-up (D7). */
 export function noticeCss(): string {
@@ -200,6 +229,41 @@ export function registerPrivacyRoutes(
       .send(Buffer.from(bytes));
   });
 
+  // ---- Retention (GOV-06; FEAT-059 §3, §5.5) -------------------------------------------------
+
+  app.get('/api/v1/settings/privacy/retention', async (req) => {
+    const s = await manager(req);
+    return withTenant(dashboardDb, s.tenantId, (tx) => retentionSettings(tx, s.tenantId));
+  });
+
+  app.get('/api/v1/settings/privacy/retention/preview', async (req) => {
+    const s = await manager(req);
+    const q = RetentionPreviewQuery.safeParse(req.query);
+    if (!q.success) throw new RetentionError('invalid_period');
+    return withTenant(dashboardDb, s.tenantId, (tx) => previewRetention(tx, q.data));
+  });
+
+  app.put('/api/v1/settings/privacy/retention', async (req) => {
+    const s = await manager(req);
+    const parsed = RetentionBody.safeParse(req.body);
+    if (!parsed.success) {
+      if (parsed.error.issues.some((i) => PERIOD_KEYS.has(i.path[0] as PropertyKey)))
+        throw new RetentionError('invalid_period');
+      throw parsed.error;
+    }
+    const body = parsed.data;
+    // Shortening a period is a mass deletion: fresh re-auth first (D6). Lengthening isn't.
+    const current = await withTenant(dashboardDb, s.tenantId, (tx) =>
+      retentionSettings(tx, s.tenantId),
+    );
+    if (wouldShorten(current, body)) requireReauth(s);
+    return withTenant(
+      dashboardDb,
+      s.tenantId,
+      async (tx) => (await saveRetention(tx, s.tenantId, body, s.userId)).settings,
+    );
+  });
+
   const notAvailable = (reply: FastifyReply) =>
     reply
       .code(404)
@@ -225,7 +289,12 @@ export function registerPrivacyRoutes(
     const { key } = req.params as { key: string };
     const install = await resolveWidgetKey(visitorDb, key);
     if (!install || install.status !== 'active') return notAvailable(reply);
-    const v = await withTenant(visitorDb, install.tenantId, (tx) => visitorPrivacy(tx));
+    const [v, retention] = await withTenant(
+      visitorDb,
+      install.tenantId,
+      async (tx) =>
+        [await visitorPrivacy(tx), await retentionPeriods(tx, install.tenantId)] as const,
+    );
     if (!v || v.notice?.mode !== 'template' || !v.noticeSavedAt) return notAvailable(reply);
     const html = renderNoticeHtml(
       noticeSections({
@@ -234,6 +303,7 @@ export function registerPrivacyRoutes(
         fields: v.notice.fields,
         purpose: v.purpose?.purpose.en ?? DEFAULT_PURPOSE.en,
         savedAt: v.noticeSavedAt,
+        retention,
       }),
       css,
     );

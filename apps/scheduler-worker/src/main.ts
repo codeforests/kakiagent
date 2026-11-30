@@ -37,6 +37,7 @@ import { approvalTimersOnce } from './approval-timers.js';
 import { channelDeliveriesOnce } from './channel-deliveries.js';
 import { autoCloseOnce } from './auto-close.js';
 import { dsrDueOnce } from './dsr-due.js';
+import { retentionPurgeOnce } from './retention-purge.js';
 import { handoffPurgeOnce } from './handoff-purge.js';
 import { trackingPurgeOnce } from './tracking-purge.js';
 import { escalationRemindersOnce } from './escalation-reminders.js';
@@ -112,6 +113,11 @@ const config = loadConfig(
       TRACKING_PURGE_MS: z.coerce.number().int().positive().default(86_400_000),
       /** Data-request due alerts at 7 days before the legal deadline (FEAT-061 §5.6): hourly. */
       DSR_DUE_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
+      /** The retention purge (FEAT-059 §5.4): hourly ticks; each tenant runs once a day from 03:00 SGT. */
+      RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
+      /** Rows per stage per batch transaction, and batches per tenant per tick (D7). */
+      RETENTION_BATCH: z.coerce.number().int().positive().max(1000).default(200),
+      RETENTION_MAX_BATCHES: z.coerce.number().int().positive().default(25),
       /** The custom sending domain's checks (FEAT-036 §5.1): SES v2, or `fixture` locally. */
       EMAIL_IDENTITY_PROVIDER: z.enum(['ses', 'fixture']).default('ses'),
       SES_CONFIGURATION_SET: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
@@ -322,6 +328,15 @@ const trackingPurgeTimer = setInterval(
 const dsrDueRun = dsrDueOnce(outboxDb, logger);
 const dsrDueTimer = setInterval(() => void dsrDueOnce(outboxDb, logger), config.DSR_DUE_SWEEP_MS);
 
+// Retention purge (GOV-06; FEAT-059 §5.4): from 03:00 Singapore time, each tenant's conversations,
+// leads and left-over contacts past its periods are deleted in audited batches.
+const retentionOpts = { batch: config.RETENTION_BATCH, maxBatches: config.RETENTION_MAX_BATCHES };
+const retentionRun = retentionPurgeOnce(outboxDb, logger, retentionOpts);
+const retentionTimer = setInterval(
+  () => void retentionPurgeOnce(outboxDb, logger, retentionOpts),
+  config.RETENTION_SWEEP_MS,
+);
+
 // Escalation reminders (FEAT-044 §5.5): queues a reminder job for each open escalation whose
 // time has come; the agent-worker reminds the assignee (and from the third, owners and admins).
 const escalationRun = escalationRemindersOnce(outboxDb, logger);
@@ -359,6 +374,7 @@ async function shutdown() {
   clearInterval(handoffPurgeTimer);
   clearInterval(trackingPurgeTimer);
   clearInterval(dsrDueTimer);
+  clearInterval(retentionTimer);
   clearInterval(escalationTimer);
   clearInterval(approvalTimer);
   clearInterval(deliveryTimer);
@@ -375,6 +391,7 @@ async function shutdown() {
     handoffPurgeRun,
     trackingPurgeRun,
     dsrDueRun,
+    retentionRun,
     escalationRun,
     approvalRun,
     deliveryRun,

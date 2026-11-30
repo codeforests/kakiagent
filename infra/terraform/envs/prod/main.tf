@@ -398,6 +398,10 @@ module "service" {
         PUBLIC_HOOKS_URL = local.public_url
         # FEAT-061: data-request due alerts, hourly.
         DSR_DUE_SWEEP_MS = "3600000"
+        # FEAT-059: the retention purge, hourly ticks, once a day per tenant from 03:00 SGT.
+        RETENTION_SWEEP_MS    = "3600000"
+        RETENTION_BATCH       = "200"
+        RETENTION_MAX_BATCHES = "25"
       }
     }[each.key] : k => v },
   )

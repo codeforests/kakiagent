@@ -144,6 +144,9 @@ import {
   type UpdateFactBody,
   type UploadRequestBody,
   DsrDetail,
+  RetentionPreview,
+  RetentionSettings,
+  type RetentionBody,
   DsrEraseResult,
   DsrFindResult,
   DsrList,
@@ -533,6 +536,14 @@ export const api = {
   /** A clean email attachment, downloaded with the session cookie. */
   attachmentUrl: (id: string) => `/api/v1/attachments/${encodeURIComponent(id)}`,
   /** A plain link: the browser downloads it with the session cookie. */
+  retentionSettings: () => getJson('/api/v1/settings/privacy/retention', RetentionSettings),
+  retentionPreview: (conversationMonths: number, leadMonths: number) =>
+    getJson(
+      `/api/v1/settings/privacy/retention/preview${query({ conversationMonths, leadMonths })}`,
+      RetentionPreview,
+    ),
+  saveRetention: (body: RetentionBody) =>
+    request('PUT', '/api/v1/settings/privacy/retention', RetentionSettings, body),
   documentUrl: (doc: 'data-flow' | 'dpa') => `/api/v1/settings/privacy/documents/${doc}.pdf`,
   /** FEAT-012 §3: SCR-APP-023, SCR-APP-024 and the website form. */
   sources: () => getJson('/api/v1/kb/sources', SourceList),

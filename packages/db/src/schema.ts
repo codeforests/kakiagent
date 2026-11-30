@@ -3127,6 +3127,39 @@ export const dsrRequests = pgTable(
   ],
 );
 
+/** GOV-06 periods (FEAT-059 D5): a fixed list, months. */
+export const RETENTION_PERIOD_MONTHS = [6, 12, 18, 24, 36, 60, 84, 120] as const;
+
+/**
+ * Retention periods and the daily purge's run state (GOV-06; FEAT-059 §4). The dashboard
+ * writes the periods (compare-and-set on `version`, 0 = never saved); the run columns are
+ * written only by the `retention_*` functions owned by `kaki_retention_purge`.
+ */
+export const retentionSettings = pgTable(
+  'retention_settings',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    conversationMonths: integer('conversation_months').notNull().default(24),
+    leadMonths: integer('lead_months').notNull().default(24),
+    version: integer('version').notNull().default(0),
+    updatedBy: uuid('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    lastRunOn: date('last_run_on', { mode: 'string' }),
+    lastRunAt: timestamp('last_run_at', { withTimezone: true }),
+    lastCounts: jsonb('last_counts').$type<Record<string, number>>(),
+    runComplete: boolean('run_complete').notNull().default(false),
+  },
+  (t) => [
+    check(
+      'retention_settings_months_ck',
+      sql`${t.conversationMonths} in (6, 12, 18, 24, 36, 60, 84, 120) and ${t.leadMonths} in (6, 12, 18, 24, 36, 60, 84, 120)`,
+    ),
+    check('retention_settings_version_ck', sql`${t.version} >= 0`),
+  ],
+);
+
 export const TENANT_SCOPED_TABLES = [
   'tenants',
   'conversations',
@@ -3185,4 +3218,5 @@ export const TENANT_SCOPED_TABLES = [
   'visitor_events',
   'visitor_tracking_choices',
   'dsr_requests',
+  'retention_settings',
 ] as const;

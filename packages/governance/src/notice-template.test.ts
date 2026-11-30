@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSgDate, noticeSections, renderNoticeHtml } from './notice-template.js';
+import { formatSgDate, noticeSections, periodText, renderNoticeHtml } from './notice-template.js';
 import { TRANSFERS } from './registry.js';
 
 const FIELDS = {
@@ -91,5 +91,28 @@ describe('hosted privacy notice (GOV-14 template)', () => {
     const html = renderNoticeHtml(noticeSections(input()), 'body{}');
     expect(html).toContain('<p><a href="mailto:dpo@kakibakery.test">dpo@kakibakery.test</a></p>');
     expect(html.match(/<a /g)).toHaveLength(1);
+  });
+});
+
+describe('retention periods in the notice (FEAT-059 D10, AC-10)', () => {
+  it('states the periods in force before the general sentence', () => {
+    const doc = noticeSections(input({ retention: { conversationMonths: 18, leadMonths: 24 } }));
+    const keep = doc.sections.find((s) => s.heading === 'How long we keep it')!;
+    expect(keep.paragraphs).toEqual([
+      'We delete chat conversations and their attachments 18 months after the last message, and enquiry details 2 years after your last contact with us, unless the law requires us to keep them longer.',
+      'We keep your data only as long as we need it for the purpose above, or as the law requires, and then delete it.',
+    ]);
+  });
+  it('names periods in months or years', () => {
+    expect([6, 12, 18, 24, 36, 60, 84, 120].map(periodText)).toEqual([
+      '6 months',
+      '1 year',
+      '18 months',
+      '2 years',
+      '3 years',
+      '5 years',
+      '7 years',
+      '10 years',
+    ]);
   });
 });

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retention settings mockup</title>
+<!-- FEAT-059 mockup (not reviewed by Ken, D11). Tokens and components from the anchors; layout-only CSS below uses tokens only. -->
+<link rel="stylesheet" href="../../../02-design/anchors/tokens.css">
+<link rel="stylesheet" href="../../../02-design/anchors/components.css">
+<style>
+  .page { max-width: 760px; margin: 0 auto; padding: var(--space-7) var(--space-5); display: grid; gap: var(--space-6); }
+  .stack { display: grid; gap: var(--space-4); }
+  .row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  .fields { display: grid; gap: var(--space-5); grid-template-columns: 1fr; }
+  @media (min-width: 768px) { .fields { grid-template-columns: 1fr 1fr; } }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-6); margin: 0; }
+  dt { color: var(--color-text-secondary); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .hint { color: var(--color-text-secondary); margin: var(--space-1) 0 0; }
+  .dialog-demo { max-width: 480px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <p class="caption">Settings › Privacy and data</p>
+  <h1>Privacy and data</h1>
+  <p class="caption">… Privacy notice, Purpose statement and Data requests cards (FEAT-058, FEAT-061) …</p>
+
+  <section class="card stack" id="retention" aria-labelledby="h-ret">
+    <div class="row"><h2 id="h-ret">How long we keep data</h2><span class="chip chip-neutral">Default</span></div>
+    <p>We delete old data automatically every night. Choose how long to keep it.</p>
+    <div class="fields">
+      <div class="field">
+        <label class="label" for="conv">Conversations and attachments</label>
+        <select class="select" id="conv" aria-describedby="conv-h">
+          <option>6 months</option><option>1 year</option><option>18 months</option><option selected>2 years (default)</option><option>3 years</option><option>5 years</option><option>7 years</option><option>10 years</option>
+        </select>
+        <p class="hint body-sm" id="conv-h">Deleted this long after the last message.</p>
+      </div>
+      <div class="field">
+        <label class="label" for="leads">Leads</label>
+        <select class="select" id="leads" aria-describedby="leads-h">
+          <option>6 months</option><option selected>1 year</option><option>18 months</option><option>2 years (default)</option><option>3 years</option><option>5 years</option><option>7 years</option><option>10 years</option>
+        </select>
+        <p class="hint body-sm" id="leads-h">Deleted this long after the last activity on the lead or a chat with the person.</p>
+      </div>
+    </div>
+    <dl>
+      <dt>Last clean-up</dt><dd>29 Nov 2026: 12 conversations, 3 leads, 2 contacts deleted</dd>
+      <dt>Next clean-up</dt><dd>Tonight at 3:00 am</dd>
+    </dl>
+    <p class="caption">People with an open data request are kept until the request is closed. Backups clear within 35 days.</p>
+    <div class="row"><button class="btn btn-primary">Save</button></div>
+  </section>
+
+  <p class="caption">… Documents and Terms cards …</p>
+
+  <h2>Confirm dialog (shortening a period)</h2>
+  <div class="dialog dialog-demo stack" role="alertdialog" aria-labelledby="d-t" aria-describedby="d-b">
+    <h2 id="d-t">Delete older data tonight?</h2>
+    <p id="d-b">At tonight's clean-up we'll delete 214 conversations and 37 leads older than the new periods, and contacts left with no conversations or leads. Deleted data can't be recovered.</p>
+    <div class="dialog-actions row"><button class="btn btn-secondary">Cancel</button><button class="btn btn-danger">Shorten and delete</button></div>
+  </div>
+
+  <h2>Other states</h2>
+  <div class="alert alert-danger" role="alert">Someone else changed this. Reload to see their version. <button class="btn btn-sm btn-secondary">Reload</button></div>
+  <div class="toast" role="status">Retention saved. Older data will be deleted tonight.</div>
+</main>
+</body>
+</html>

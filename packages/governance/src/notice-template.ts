@@ -37,6 +37,14 @@ export interface NoticeInput {
   purpose: string;
   /** When the notice wording was saved. */
   savedAt: Date;
+  /** The retention periods in force, in months (GOV-06; FEAT-059 D10). */
+  retention?: { conversationMonths: number; leadMonths: number };
+}
+
+/** "6 months", "18 months", "1 year", "2 years" (FEAT-059 D10). */
+export function periodText(months: number): string {
+  if (months % 12 === 0) return months === 12 ? '1 year' : `${months / 12} years`;
+  return `${months} months`;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -97,6 +105,11 @@ export function noticeSections(input: NoticeInput): NoticeDocument {
     {
       heading: 'How long we keep it',
       paragraphs: [
+        ...(input.retention
+          ? [
+              `We delete chat conversations and their attachments ${periodText(input.retention.conversationMonths)} after the last message, and enquiry details ${periodText(input.retention.leadMonths)} after your last contact with us, unless the law requires us to keep them longer.`,
+            ]
+          : []),
         'We keep your data only as long as we need it for the purpose above, or as the law requires, and then delete it.',
       ],
     },

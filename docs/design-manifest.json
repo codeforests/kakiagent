@@ -1773,7 +1773,6 @@
           "permission"
         ],
         "gaps": [
-          "Retention periods (FEAT-059)",
           "Terms re-acceptance flow (FEAT-073)"
         ],
         "supplements": [
@@ -1781,6 +1780,11 @@
             "feature": "FEAT-061",
             "spec": "features/FEAT-061-data-subject-requests/ui-design.md#scr-app-047--privacy-and-data-partial",
             "adds": "Data requests row with open and due-soon counts"
+          },
+          {
+            "feature": "FEAT-059",
+            "spec": "features/FEAT-059-retention-purge/ui-design.md#scr-app-047--privacy-and-data-partial",
+            "adds": "\"How long we keep data\" card: retention periods, last and next clean-up, confirm and re-auth when shortening"
           }
         ]
       },
@@ -1790,7 +1794,10 @@
         "PUT /api/v1/settings/privacy/purpose",
         "GET /api/v1/settings/privacy/documents/data-flow.pdf",
         "GET /api/v1/settings/privacy/documents/dpa.pdf",
-        "GET /api/v1/data-requests?view=open (counts)"
+        "GET /api/v1/data-requests?view=open (counts)",
+        "GET /api/v1/settings/privacy/retention",
+        "GET /api/v1/settings/privacy/retention/preview",
+        "PUT /api/v1/settings/privacy/retention"
       ],
       "conformance": {
         "result": "pass",
