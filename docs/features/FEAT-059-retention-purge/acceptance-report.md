@@ -54,6 +54,7 @@ Fresh `pnpm install`, then `scripts/test-env.sh scripts/check-summary.sh …` at
 1. **Follow-up (ops, not blocking):** `runRetentionPurge` catches a tenant's failure and returns `error: true` without the cause, so the scheduler logs "retention purge failed for a tenant" with no reason. A tenant that fails on every tick (for example on a data shape no test covers) would show the same message each hour and nothing else. Logging the error's code and message (no PII) would make it diagnosable. Recorded in the M5 decision log for Ken.
 2. AC-8's advisory-lock serialisation is verified by reading the code, not by a test (see the table).
 3. The UI mockup was not reviewed by Ken (D11). The card follows `ui-design.md`, and E2E with axe passed in all three browsers.
+5. **Not this feature's (flaky test, pre-existing):** `packages/approvals/test/approvals.int.test.ts:329` checks that no price is in the audit JSON with `/700|595|350/`, but the JSON holds random UUIDs, which contain one of those digit runs now and then (run 151, attempt 1). Matching the prices as whole numbers (e.g. `/\b(700|595|350)\b/` or the formatted amounts) would make it deterministic without weakening it. Left unchanged here (out of scope; never touch another feature's test in a verify), recorded for a fix PR.
 4. Modern Web Guidance was not used in the UI build (the pinned `pnpx` search was refused by that session's sandbox, as `tasks.md` notes). Verify stages don't use it.
 
 ## RTM
@@ -65,4 +66,4 @@ Test ref appended to GOV-06. GOV-01 is not in the design's `> Implements:` line.
 ## CI
 
 - Run 150 at `8136851` (the build head), 2026-11-30: **all 11 jobs green on attempt 1**. That includes E2E on Chromium, Firefox and WebKit (`retention.e2e.ts` both tests; Chromium 108 passed), integration tests and coverage (with the S3 suites), terraform validate/test/tflint, build and widget size, and the eval.
-- Run 151 at `2337983` (the final code head: build head plus the verify stage's added test): see the PR body and the M5 decision log merge row.
+- Run 151 at `2337983` (the final code head: build head plus the verify stage's added test), 2026-11-30: 10 of 11 jobs green on attempt 1. The integration job failed once, in FEAT-055's `approvals.int.test.ts`, which this branch doesn't touch: it asserts the audit JSON doesn't match `/700|595|350/`, and that run's random approval UUID (`…326c86a27006`) contains "700" (Findings 5). Re-run once (failed jobs only): **attempt 2 all green, all 11 jobs.**
