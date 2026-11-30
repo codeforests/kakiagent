@@ -71,4 +71,5 @@ Test refs appended to GOV-05, LED-07 (partial: the chat's deletion request opens
 
 - Run 145 at `29f2659`: 8 of 11 jobs green, including integration tests and coverage (Testcontainers: the S3 and Valkey suites the session could not run), terraform validate/test, build and widget size, and eval. E2E failed in Chromium, Firefox and WebKit on one check only, the phone-width card-link axe rule (Findings 1); 105 of 106 specs passed in each browser.
 - Run 146 at `f6f1b7e` (the fix), attempt 1: 9 of 11 jobs green. Firefox E2E passed all 106 specs, including both data-requests specs and their axe checks. Chromium and WebKit passed `data-requests.e2e.ts` and failed only `telegram-channel.e2e.ts` (Findings 5).
-- Run 146, attempt 2 (failed jobs re-run): pending.
+- Run 146, attempt 2 (failed jobs re-run): Chromium and WebKit failed again on `telegram-channel.e2e.ts` only (the "Check again" 429, Findings 5). That cause was fixed in its own PR, codeforests/kakiagent#78 (rejected sends no longer reset the channel's health-check time), merged first as Ken asked.
+- Run 148 at `808f6a3` (this branch after merging main with #78; migration renumbered 0059 → 0060, no SQL change), 2026-11-29: **all 11 jobs green on attempt 1**, including E2E on Chromium, Firefox and WebKit. Merged as `efb17b6`.
