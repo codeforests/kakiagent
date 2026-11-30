@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export all data mockup</title>
+<!-- FEAT-062 mockup (not reviewed by Ken, D14). Tokens and components from the anchors; layout-only CSS below uses tokens only. -->
+<link rel="stylesheet" href="../../../02-design/anchors/tokens.css">
+<link rel="stylesheet" href="../../../02-design/anchors/components.css">
+<style>
+  .page { max-width: 760px; margin: 0 auto; padding: var(--space-7) var(--space-5); display: grid; gap: var(--space-6); }
+  .stack { display: grid; gap: var(--space-4); }
+  .row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; }
+  dt { color: var(--color-text-secondary); text-transform: uppercase; font-size: 12px; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  progress { width: 100%; accent-color: var(--color-accent-default); }
+  .hint { color: var(--color-text-secondary); margin: 0; }
+  .state-label { color: var(--color-text-secondary); margin: 0; }
+  ul { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); }
+  @media (max-width: 639px) { .row .btn { width: 100%; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <p class="caption">Settings › Privacy and data</p>
+  <h1>Export all data</h1>
+
+  <p class="state-label caption">State: idle</p>
+  <section class="card stack" aria-labelledby="h1">
+    <h2 id="h1">Your data export</h2>
+    <p>We'll put all your business data in one ZIP file. It usually takes a few minutes, and we'll email you when it's ready. The download works for 24 hours.</p>
+    <div class="row"><button class="btn btn-primary">Export all data</button></div>
+  </section>
+
+  <p class="state-label caption">State: running</p>
+  <section class="card stack" aria-labelledby="h2">
+    <div class="row"><h2 id="h2">Your data export</h2><span class="chip" style="background: var(--color-info-soft); color: var(--color-text-primary)">Preparing</span></div>
+    <label for="p1" class="body-sm">Conversations: 3,200 of 5,140</label>
+    <progress id="p1" max="5140" value="3200" aria-valuetext="Conversations: 3,200 of 5,140">62%</progress>
+    <p class="hint">You can leave this page. We'll email Mei Ling Tan when it's ready.</p>
+    <dl><div><dt>Requested</dt><dd>30 Nov 2026, 2:14 pm by Mei Ling Tan</dd></div></dl>
+    <div role="status" class="sr-only">Exporting conversations</div>
+  </section>
+
+  <p class="state-label caption">State: ready</p>
+  <section class="card stack" aria-labelledby="h3">
+    <div class="row"><h2 id="h3">Your data export</h2><span class="chip chip-success">Ready</span></div>
+    <dl>
+      <div><dt>Created</dt><dd>30 Nov 2026, 2:21 pm</dd></div>
+      <div><dt>Size</dt><dd>184 MB</dd></div>
+      <div><dt>Expires</dt><dd>in 23 hours</dd></div>
+      <div><dt>Downloads</dt><dd>0</dd></div>
+    </dl>
+    <p class="hint body-sm">5,140 conversations · 48,902 messages · 3,877 contacts · 612 leads · 214 files</p>
+    <div class="row"><button class="btn btn-primary">Download ZIP</button><button class="btn btn-secondary">Export again</button></div>
+  </section>
+
+  <p class="state-label caption">State: expired</p>
+  <section class="card stack" aria-labelledby="h4">
+    <div class="row"><h2 id="h4">Your data export</h2><span class="chip chip-neutral">Expired</span></div>
+    <p>This export expired on 1 Dec, 2:21 pm and its file was deleted.</p>
+    <div class="row"><button class="btn btn-primary">Export all data</button></div>
+  </section>
+
+  <p class="state-label caption">State: failed</p>
+  <section class="card stack" aria-labelledby="h5">
+    <h2 id="h5">Your data export</h2>
+    <div class="alert alert-danger" role="alert"><strong>The export didn't finish.</strong> Something went wrong while building it. Try again; if it keeps failing, contact support.</div>
+    <div class="row"><button class="btn btn-primary">Try again</button></div>
+  </section>
+
+  <p class="state-label caption">State: too many requests</p>
+  <section class="card stack" aria-labelledby="h6">
+    <h2 id="h6">Your data export</h2>
+    <div class="row"><button class="btn btn-primary" disabled aria-describedby="lim">Export all data</button></div>
+    <p class="hint body-sm" id="lim">You can request up to 3 exports a day. Next one from 9:40 am, 1 Dec.</p>
+  </section>
+
+  <section class="card stack" aria-labelledby="h7">
+    <h2 id="h7">What's in the export</h2>
+    <ul>
+      <li>Knowledge base: facts with their history, sources and uploaded files</li>
+      <li>Conversations with every message and attachment</li>
+      <li>Contacts, leads and consent records, including withdrawn consent</li>
+      <li>Website visit records and data requests</li>
+      <li>The audit log</li>
+      <li>Your settings and team list</li>
+    </ul>
+    <p class="hint">Files are CSV and JSON in one ZIP file, with a README that explains each one. Passwords, channel tokens and connection secrets are not included.</p>
+  </section>
+
+  <div class="toast" role="status">Export started. We'll email you when it's ready.</div>
+</main>
+</body>
+</html>

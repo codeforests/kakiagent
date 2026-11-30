@@ -2724,6 +2724,51 @@
       },
       "status": "designed",
       "designed_at": "2026-11-20"
+    },
+    "SCR-APP-051": {
+      "name": "Export all data",
+      "surface": "APP",
+      "feature": "FEAT-062",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-062-tenant-data-export/ui-design.md#scr-app-051--export-all-data",
+        "mockup": "features/FEAT-062-tenant-data-export/mockup/export-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "idle",
+          "requesting",
+          "queued",
+          "running",
+          "ready",
+          "downloading",
+          "expired",
+          "failed",
+          "failed (too large)",
+          "too many requests",
+          "already running (409)",
+          "download error",
+          "permission (Agent)"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /api/v1/exports",
+        "POST /api/v1/exports",
+        "POST /api/v1/exports/:id/download"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-062 D14, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-11-30"
     }
   }
 }
