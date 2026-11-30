@@ -164,3 +164,13 @@ export {
 } from './retention/stores.js';
 export { runRetentionPurge, summaryCounts, type TenantPurge } from './retention/purge.js';
 export { removeRetentionObjects } from './retention/objects.js';
+export {
+  EXPORT_STORES,
+  exportedStores,
+  nestedInto,
+  type ExportedStore,
+  type ExportFormat,
+  type ExportStoreEntry,
+  type OmittedStore,
+} from './export/stores.js';
+export { EXPORT_FORMAT_VERSION, EXPORT_README } from './export/readme.js';

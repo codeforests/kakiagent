@@ -33,6 +33,9 @@ export function linkFor(kind: NotificationKind, subject: Subject, appUrl: string
       return `${base}${SETTINGS_PATH}`;
     case 'dsr_due_soon':
       return `${base}/settings/privacy/requests/${subject.id}`;
+    case 'export_ready':
+    case 'export_failed':
+      return `${base}/settings/export`;
   }
 }
 

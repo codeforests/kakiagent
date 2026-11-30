@@ -60,6 +60,8 @@ GRANT SELECT (tenant_id, id, kind, status, stage, attempt, version, url, domain,
 GRANT SELECT (tenant_id, id, conversation_id, seq, author, body, client_message_id, in_reply_to,
   created_at, fact_ids, disclosure, notice, notice_kind, gap_reason, gap_correction_id, language,
   task_kinds, author_user_id, author_name, card, page_path) ON messages TO app_export;--> statement-breakpoint
+-- audit/audit-log.csv says whether an entry's personal data is kept or erased: IDs only.
+GRANT SELECT (tenant_id, id) ON audit_pii TO app_export;--> statement-breakpoint
 -- settings/channels.json: which channels are connected, never their credentials (§5.2).
 GRANT SELECT (tenant_id, id, kind, state, health, created_at) ON channel_connections TO app_export;--> statement-breakpoint
 -- settings/team.csv: the current tenant's members with their names and emails, through a

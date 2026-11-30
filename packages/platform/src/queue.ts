@@ -1,4 +1,5 @@
 import {
+  ChangeMessageVisibilityCommand,
   DeleteMessageCommand,
   ReceiveMessageCommand,
   SendMessageCommand,
@@ -12,6 +13,11 @@ export interface QueueMessage<T> {
   id: string;
   body: T;
   receiveCount: number;
+  /**
+   * Resets the message's visibility timeout to `seconds` from now, so a long job isn't
+   * redelivered mid-run (FEAT-062 §5.3). Set by `consume`; absent on hand-built messages.
+   */
+  extendVisibility?: (seconds: number) => Promise<void>;
 }
 
 export interface ConsumeOptions {
@@ -96,6 +102,15 @@ export function createQueueClient(cfg: {
                 id,
                 body: JSON.parse(raw.Body ?? 'null') as T,
                 receiveCount: Number(raw.Attributes?.ApproximateReceiveCount ?? '1'),
+                extendVisibility: async (seconds: number) => {
+                  await sqs.send(
+                    new ChangeMessageVisibilityCommand({
+                      QueueUrl: opts.queueUrl,
+                      ReceiptHandle: raw.ReceiptHandle,
+                      VisibilityTimeout: seconds,
+                    }),
+                  );
+                },
               }),
             );
             await sqs.send(
