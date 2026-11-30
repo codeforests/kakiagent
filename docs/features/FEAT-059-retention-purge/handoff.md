@@ -1,22 +1,19 @@
 # Handoff: FEAT-059 — Retention settings and purge job
-Branch: feat/FEAT-059-retention-purge · PR: https://github.com/codeforests/kakiagent/pull/80 (draft) · Updated: 2026-11-30 by build (UI)
-Stage done: build (T1–T7 of 7)
-Next: verify — kickoff: "Verify FEAT-059 on branch feat/FEAT-059-retention-purge. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
+Branch: feat/FEAT-059-retention-purge · PR: https://github.com/codeforests/kakiagent/pull/80 · Updated: 2026-11-30 by verify
+Stage done: verify (accepted)
+Next: design FEAT-062, which the orchestrating session starts (M5 run). This feature needs no further stage.
 
 ## What the next stage needs
-- UI: `apps/dashboard/src/pages/retention-parts.tsx` `RetentionCard` (between Data requests and Documents on `/settings/privacy`, `id="retention"`), `lib/retention.ts` (+ test), API methods `retentionSettings`/`retentionPreview`/`saveRetention` in `lib/api.ts`, audit words in `lib/audit.ts`, CSS block "FEAT-059" in `app.css`.
-- Save flow: equal/longer → PUT; shorter → `ConfirmDialog` with preview counts → `useReauthGuard().guard(PUT)`. 409 `state_changed` → "Someone else changed this" + Reload; other errors → "We couldn't save…". Re-auth cancelled → nothing shown.
-- Backend: routes, contracts and audit events as in the design §3; backend deviations in tasks.md "Backend notes"; UI details in "UI notes".
-- Full local checks passed at the T7 commit (format, lint incl. RTM, typecheck, test 2011/2011). `node scripts/check-rtm.mjs FEAT-059` passes.
+- Report: `acceptance-report.md` (all 11 ACs pass; verify added one AC-4 test for the superseded-lead clause, in the `contact_merge()` shape).
+- New tenant tables must be classified in both `DSR_STORES` and `RETENTION_STORES` (each registry's test fails otherwise).
+- Supersession only happens between leads of different contacts in one merge cluster (`leads_one_open_uq`); fixtures must follow that shape.
 
 ## Left to CI or later
-- E2E `e2e/tests/retention.e2e.ts` (defaults, lengthen, shorten with confirm + re-auth, hosted notice periods, audit row, Agent no-access; axe 1440 and 375 × 5000): never run locally (no stack). First CI run may need selector fixes.
-- Governance `anchors.int.test.ts` (S3) and terraform fmt/validate: CI.
-- Coverage runs (`pnpm --filter <pkg> test:coverage`) for db, governance, api, scheduler-worker, agent-worker, dashboard: verify stage.
+- Nothing for this feature. CI run 150 (build head) was green, including E2E in all three browsers; run 151 ran on the final code head (see the report and the PR).
 
 ## Pending for Ken
-- None blocking (D1–D12 in the M5 decision log; the mockup was not reviewed, D11).
+- Findings 1: the purge runner logs a failing tenant without the cause (ops follow-up, M5 decision log).
+- D11: the mockup wasn't reviewed (autonomous run).
 
 ## Token use (/mnt/project-files missing, so noted here)
-- Build (backend): ~75 tool calls, ~150k new context (details in git history of this file).
-- Build (UI): ~40 tool calls, roughly 70k new context: reading the privacy page, DSR card and `ConfirmDialog`/reauth patterns (~20k), the E2E patterns from `data-requests.e2e.ts`/`privacy.e2e.ts` (~12k), writing card, lib, tests and spec (~20k), checks (~5k). One fix round (draft type `RetentionMonths`; design-tokens needed a build in a fresh clone). Smaller than FEAT-061's UI build (one card, no new pages). Modern Web Guidance: skill listed, but the pinned `pnpx` search was refused by the command sandbox; no guides read, ~0 tokens.
+- Verify: ~45 tool calls, roughly 110k new context: design and tasks (~30k), the migration (~25k), runner, API and UI code (~20k), test reading and the added test (~15k), checks and CI (~10k), documents (~10k). One wrong first test shape cost one extra integration run. About the same as FEAT-061's verify.

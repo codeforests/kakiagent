@@ -1,7 +1,7 @@
 # Tasks: FEAT-059 — Retention settings and purge job
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-11-30 (build, UI)
+> Status: accepted · Last updated: 2026-11-30 (verify)
 
 - [x] T1 — Schema: `0061_retention.sql` + Drizzle `retentionSettings`, `TENANT_SCOPED_TABLES`, RLS case; grants; roles `kaki_retention_timer`, `kaki_retention_purge` with `retention_claim_due()`, `retention_due_conversations()`, `retention_due_leads()`, `retention_purge_batch()`, `retention_finish_run()`, `retention_preview()`; `DSR_STORES` entry `retention_settings: keep` (design §4; AC-1, AC-3–AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes, including the RLS case (tenant B can't read or write tenant A's row), a check that `app_dashboard` can't execute `retention_purge_batch` and can't update the run columns, and that `app_outbox` can execute the purge functions.
