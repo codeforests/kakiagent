@@ -4604,6 +4604,30 @@ a.settings-row:hover {
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-border-default);
 }
+/* FEAT-059: "How long we keep data" (SCR-APP-047): two periods side by side from 768 px. */
+.retention-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.retention-head .chip {
+  margin-left: 0;
+}
+.retention-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+.retention-fields > .field,
+.retention-fields > .skeleton-field {
+  margin-bottom: 0;
+}
+@media (min-width: 768px) {
+  .retention-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .privacy-preview-link {
   display: flex;
   flex-wrap: wrap;

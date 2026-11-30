@@ -23,7 +23,7 @@
 
 ## Build session 2 (UI)
 
-- [ ] T6 — Retention card on Privacy and data (SCR-APP-047 p): `pages/retention-parts.tsx` `RetentionCard`, `lib/retention.ts` (`periodLabel`, `lastRunText`, `nextRunText`, `isShorter`), confirm with preview, re-auth on shortening, `lib/audit.ts` texts for `retention.*` (ui-design.md; AC-11)
+- [x] T6 — Retention card on Privacy and data (SCR-APP-047 p): `pages/retention-parts.tsx` `RetentionCard`, `lib/retention.ts` (`periodLabel`, `lastRunText`, `nextRunText`, `isShorter`), confirm with preview, re-auth on shortening, `lib/audit.ts` texts for `retention.*` (ui-design.md; AC-11)
       Done when: `pnpm --filter @kaki/dashboard test` passes (`periodLabel` for 6…120, `lastRunText` for counts / nothing / never, `nextRunText` tonight / in progress / a date, `isShorter`) and dashboard typecheck and build pass.
 - [ ] T7 — E2E and verify task: `e2e/retention.e2e.ts` (view defaults, lengthen saves directly, shorten shows the confirm with counts then re-auth, notice page shows the periods; axe at 1440 and 375 × 5000) (ui-design.md; AC-10, AC-11)
       Done when: the spec typechecks and passes in CI (no local stack in cloud sessions: record in notes); full `pnpm lint`, `pnpm typecheck`, `pnpm test` pass; status `developer-done`; draft PR open.

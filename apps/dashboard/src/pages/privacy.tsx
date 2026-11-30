@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useToast } from '../lib/form.ts';
 import { DataRequestsCard } from './data-request-parts.tsx';
+import { RetentionCard } from './retention-parts.tsx';
 import {
   DocumentsSection,
   NoticeForm,
@@ -10,7 +11,7 @@ import {
   TermsSection,
 } from './privacy-parts.tsx';
 
-/** SCR-APP-047 Privacy and data (GOV-14, GOV-07, GOV-11; FEAT-058 ui-design). */
+/** SCR-APP-047 Privacy and data (GOV-14, GOV-07, GOV-11; FEAT-058 ui-design; GOV-06 FEAT-059). */
 export function PrivacyPage() {
   const [toast, setToast] = useToast();
   const head = (
@@ -32,6 +33,7 @@ export function PrivacyPage() {
           <NoticeForm key={`n${generation}`} data={data} onReload={reload} onToast={setToast} />
           <PurposeForm key={`p${generation}`} data={data} onReload={reload} onToast={setToast} />
           <DataRequestsCard />
+          <RetentionCard onToast={setToast} />
           <DocumentsSection data={data} onToast={setToast} />
           <TermsSection data={data} />
           {toast && (
