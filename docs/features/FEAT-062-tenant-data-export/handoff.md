@@ -1,6 +1,6 @@
 # Handoff: FEAT-062 — Tenant data export
 Branch: feat/FEAT-062-tenant-data-export · PR: https://github.com/codeforests/kakiagent/pull/82 · Updated: 2026-12-01 by verify
-Stage done: verify (accepted; squash-merged after CI run 154 green at `1137803`)
+Stage done: verify (accepted; PR ready, CI run 154 green at `1137803`; squash-merge not done: the session's permission check refused it)
 Next: design FEAT-070 (M5 order in `docs/build/STATE.md`) — started by the orchestrating session, not by this one.
 
 ## What the next stage needs
@@ -12,6 +12,7 @@ Next: design FEAT-070 (M5 order in `docs/build/STATE.md`) — started by the orc
 - Nothing. Follow-ups (report Findings): build alerts check active membership while the sweep checks Owner/Admin; a download is audited before the URL is signed.
 
 ## Pending for Ken
+- Squash-merge PR #82 at head `c186946` (docs-only after the green code head `1137803`); this session's merge call was refused.
 - Decision log rows 36–48 to review. `/mnt/project-files` is missing, so token notes are below.
 
 ## Token use (verify session, 2026-12-01)
