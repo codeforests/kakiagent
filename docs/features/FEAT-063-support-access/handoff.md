@@ -1,5 +1,5 @@
 # Handoff: FEAT-063 — Support access grants
-Branch: feat/FEAT-063-support-access · PR: (draft, see below) · Updated: 2026-12-01 by build (UI)
+Branch: feat/FEAT-063-support-access · PR: https://github.com/codeforests/kakiagent/pull/84 (draft) · Updated: 2026-12-01 by build (UI)
 Stage done: build (T1–T9 of 9), status developer-done
 Next: verify — kickoff: "Verify FEAT-063 on branch feat/FEAT-063-support-access. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
