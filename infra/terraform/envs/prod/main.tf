@@ -299,6 +299,47 @@ data "aws_iam_policy_document" "export_builder" {
   }
 }
 
+# Tenant deletion's purge (FEAT-010 §5.3): the ingest worker archives the chain under
+# `archive/` in the Object Lock bucket (compliance retention set per object; HEAD to skip a
+# done archive, ListBucket so a missing key reads 404), then lists and deletes every object
+# under the tenant's prefixes in the four data buckets.
+data "aws_iam_policy_document" "tenant_purger" {
+  statement {
+    actions   = ["s3:PutObject", "s3:PutObjectRetention", "s3:GetObject"]
+    resources = ["${module.storage.bucket_arns["audit-anchors"]}/archive/*"]
+  }
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [module.storage.bucket_arns["audit-anchors"]]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["archive/*"]
+    }
+  }
+  statement {
+    actions = ["s3:DeleteObject"]
+    resources = [
+      "${module.storage.bucket_arns["quarantine"]}/uploads/*",
+      "${module.storage.bucket_arns["quarantine"]}/email/*",
+      "${module.storage.bucket_arns["sources"]}/files/*",
+      "${module.storage.bucket_arns["attachments"]}/email/*",
+      "${module.storage.bucket_arns["exports"]}/exports/*",
+    ]
+  }
+  statement {
+    actions = ["s3:ListBucket"]
+    resources = [
+      module.storage.bucket_arns["quarantine"], module.storage.bucket_arns["sources"],
+      module.storage.bucket_arns["attachments"], module.storage.bucket_arns["exports"],
+    ]
+  }
+  statement {
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [module.data.kms_key_arn]
+  }
+}
+
 # The api signs 5-minute export downloads for a re-authenticated Owner or Admin (FEAT-062 D5).
 data "aws_iam_policy_document" "export_signer" {
   statement {
@@ -360,6 +401,7 @@ module "service" {
       files       = data.aws_iam_policy_document.file_store.json
       attachments = data.aws_iam_policy_document.attachment_scanner.json
       exports     = data.aws_iam_policy_document.export_builder.json
+      purge       = data.aws_iam_policy_document.tenant_purger.json
     }
     scheduler-worker = {
       sqs        = data.aws_iam_policy_document.turns_producer.json
@@ -427,8 +469,9 @@ module "service" {
         QUARANTINE_BUCKET    = module.storage.bucket_names["quarantine"]
         SOURCES_BUCKET       = module.storage.bucket_names["sources"]
         ATTACHMENTS_BUCKET   = module.storage.bucket_names["attachments"]
-        MALWARE_SCANNER      = "guardduty"                            # FEAT-015 §5.3; ClamAV is the local stand-in
-        EXPORTS_BUCKET       = module.storage.bucket_names["exports"] # FEAT-062
+        MALWARE_SCANNER      = "guardduty"                                  # FEAT-015 §5.3; ClamAV is the local stand-in
+        EXPORTS_BUCKET       = module.storage.bucket_names["exports"]       # FEAT-062
+        AUDIT_ANCHOR_BUCKET  = module.storage.bucket_names["audit-anchors"] # FEAT-010 purge archive
       }
       scheduler-worker = {
         HEALTH_PORT          = "3004"

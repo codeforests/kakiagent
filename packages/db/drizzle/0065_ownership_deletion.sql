@@ -443,7 +443,7 @@ CREATE FUNCTION tenant_purge_chain(p_tenant uuid, p_after_seq bigint, p_limit in
   END $$;--> statement-breakpoint
 ALTER FUNCTION tenant_purge_chain(uuid, bigint, integer) OWNER TO kaki_tenant_purge;--> statement-breakpoint
 REVOKE ALL ON FUNCTION tenant_purge_chain(uuid, bigint, integer) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION tenant_purge_chain(uuid, bigint, integer) TO app_outbox;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION tenant_purge_chain(uuid, bigint, integer) TO app_ingest;--> statement-breakpoint
 
 CREATE FUNCTION tenant_purge(p_tenant uuid, p_expect_seq bigint, p_expect_hash text,
                              p_archive_key text, p_objects jsonb, p_chain_ok boolean)
@@ -513,7 +513,7 @@ CREATE FUNCTION tenant_purge(p_tenant uuid, p_expect_seq bigint, p_expect_hash t
   END $$;--> statement-breakpoint
 ALTER FUNCTION tenant_purge(uuid, bigint, text, text, jsonb, boolean) OWNER TO kaki_tenant_purge;--> statement-breakpoint
 REVOKE ALL ON FUNCTION tenant_purge(uuid, bigint, text, text, jsonb, boolean) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION tenant_purge(uuid, bigint, text, text, jsonb, boolean) TO app_outbox;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION tenant_purge(uuid, bigint, text, text, jsonb, boolean) TO app_ingest;--> statement-breakpoint
 
 -- The audit log stays append-only (ADR-014 decision 4) with one exception (AC-9): DELETE by
 -- kaki_tenant_purge (inside tenant_purge) of a tenant the timer has claimed. UPDATE and

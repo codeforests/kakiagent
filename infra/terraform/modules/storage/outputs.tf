@@ -30,3 +30,12 @@ output "exports_lifecycle" {
     abort_days      = one(aws_s3_bucket_lifecycle_configuration.exports.rule).abort_incomplete_multipart_upload[0].days_after_initiation
   }
 }
+
+output "purge_lifecycle" {
+  description = "Noncurrent-version expiry on sources and attachments, and the chain archive's expiry (FEAT-010 §5.3)."
+  value = {
+    noncurrent_days = { for k, v in aws_s3_bucket_lifecycle_configuration.noncurrent : k => one(v.rule).noncurrent_version_expiration[0].noncurrent_days }
+    archive_prefix  = one(aws_s3_bucket_lifecycle_configuration.audit_archive.rule).filter[0].prefix
+    archive_days    = one(aws_s3_bucket_lifecycle_configuration.audit_archive.rule).expiration[0].days
+  }
+}

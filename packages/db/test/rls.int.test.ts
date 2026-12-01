@@ -7624,12 +7624,12 @@ describe('ownership and deletion (FEAT-010)', () => {
 
     it('tenant_purge_chain and tenant_purge refuse an unclaimed tenant (KT000)', async () => {
       await expect(
-        asRole('app_outbox', null, (c) =>
+        asRole('app_ingest', null, (c) =>
           c.query(`select * from tenant_purge_chain($1, 0, 10)`, [t]),
         ),
       ).rejects.toMatchObject({ code: 'KT000' });
       await expect(
-        asRole('app_outbox', null, (c) =>
+        asRole('app_ingest', null, (c) =>
           c.query(`select tenant_purge($1, 1, $2, 'k', '{}', true)`, [t, 'a'.repeat(64)]),
         ),
       ).rejects.toMatchObject({ code: 'KT000' });
@@ -7642,18 +7642,18 @@ describe('ownership and deletion (FEAT-010)', () => {
         [t],
       );
       const chain = await asRole(
-        'app_outbox',
+        'app_ingest',
         null,
         async (c) =>
           (await c.query(`select seq, hash from tenant_purge_chain($1, 0, 10)`, [t])).rows,
       );
       expect(chain).toEqual([{ seq: '1', hash: 'a'.repeat(64) }]);
       await expect(
-        asRole('app_outbox', null, (c) =>
+        asRole('app_ingest', null, (c) =>
           c.query(`select tenant_purge($1, 1, $2, 'k', '{}', true)`, [t, 'b'.repeat(64)]),
         ),
       ).rejects.toMatchObject({ code: 'KT001' });
-      const c = new pg.Client({ connectionString: tdb.urlFor('app_outbox') });
+      const c = new pg.Client({ connectionString: tdb.urlFor('app_ingest') });
       await c.connect();
       try {
         const counts = (

@@ -5291,6 +5291,16 @@ export const RestoreDeletionResponse = z.object({
 });
 export type RestoreDeletionResponse = z.infer<typeof RestoreDeletionResponse>;
 
+/**
+ * The purge job (FEAT-010 §5.3): queued by `tenant_deletion_due()` on the `ingest` topic,
+ * group `purge:<tenantId>`, once the 30 days are over.
+ */
+export const TenantPurgeJob = z.object({
+  kind: z.literal('tenant_purge'),
+  tenantId: z.uuid(),
+});
+export type TenantPurgeJob = z.infer<typeof TenantPurgeJob>;
+
 /** Whether a typed confirmation matches the business name (trimmed, case-insensitive; D8). */
 export function namesMatch(typed: string, name: string): boolean {
   const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
