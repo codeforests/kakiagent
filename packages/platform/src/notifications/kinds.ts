@@ -20,7 +20,14 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * undeliverable approval its approval's (FEAT-055 §4), so there is no separate preference. Null: never muted (the test alert; a data request's legal deadline, FEAT-061 D8).
  */
 export function muteEvent(kind: NotificationKind): AlertEvent | null {
-  if (kind === 'test' || kind === 'dsr_due_soon') return null;
+  // FEAT-062 §5.6: the person asked for the export, so its outcome is never muted.
+  if (
+    kind === 'test' ||
+    kind === 'dsr_due_soon' ||
+    kind === 'export_ready' ||
+    kind === 'export_failed'
+  )
+    return null;
   if (kind === 'escalation_reminder') return 'escalation';
   if (kind === 'approval_undeliverable') return 'approval_pending';
   return kind;

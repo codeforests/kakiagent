@@ -21,6 +21,7 @@ await setupDatabase({
     app_outbox: need('APP_OUTBOX_PASSWORD'),
     app_identity: need('APP_IDENTITY_PASSWORD'),
     app_ingest: need('APP_INGEST_PASSWORD'),
+    app_export: need('APP_EXPORT_PASSWORD'),
   },
   seedTenants:
     process.env.SEED_DEV_TENANTS === 'true'

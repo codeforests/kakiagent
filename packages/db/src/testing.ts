@@ -25,6 +25,7 @@ const ZONE_ROLE: Record<TrustZone, LoginRole> = {
   outbox: 'app_outbox',
   identity: 'app_identity',
   ingest: 'app_ingest',
+  export: 'app_export',
 };
 
 /**

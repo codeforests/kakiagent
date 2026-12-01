@@ -69,6 +69,12 @@ const GROUPS: { title: string; rows: Row[] }[] = [
         to: '/settings/audit',
         managers: true,
       },
+      {
+        name: 'Export all data',
+        purpose: 'Download everything your business has stored with us',
+        to: '/settings/export',
+        managers: true,
+      },
     ],
   },
   {

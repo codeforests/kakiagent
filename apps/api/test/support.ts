@@ -15,7 +15,7 @@ import {
 } from '@kaki/platform';
 import { buildApp } from '../src/app.js';
 import { schema as configSchema } from '../src/config.js';
-import type { EmailDeps, TelegramDeps, UploadSigner } from '../src/server.js';
+import type { DownloadSigner, EmailDeps, TelegramDeps, UploadSigner } from '../src/server.js';
 
 export const APP_URL = 'http://localhost:5173';
 
@@ -76,6 +76,7 @@ export function testConfig(tdb: TestDatabase, env: Record<string, string> = {}) 
     EMAIL_INBOUND_DOMAIN: 'in.kaki.test',
     ATTACHMENTS_BUCKET: 'kaki-test-attachments',
     AUDIT_ANCHOR_BUCKET: 'kaki-test-audit-anchors',
+    EXPORTS_BUCKET: 'kaki-test-exports',
     EMAIL_IDENTITY_PROVIDER: 'fixture',
     ...env,
   });
@@ -98,6 +99,7 @@ export async function testApp(
     telegram?: TelegramDeps;
     auditAnchors?: AnchorSource;
     auditExportMax?: number;
+    exportDownloads?: DownloadSigner;
   } = {},
 ) {
   return buildApp({
@@ -118,6 +120,7 @@ export async function testApp(
     ...(opts.telegram ? { telegram: opts.telegram } : {}),
     auditAnchors: opts.auditAnchors ?? { list: async () => [] },
     ...(opts.auditExportMax === undefined ? {} : { auditExportMax: opts.auditExportMax }),
+    ...(opts.exportDownloads ? { exportDownloads: opts.exportDownloads } : {}),
   });
 }
 

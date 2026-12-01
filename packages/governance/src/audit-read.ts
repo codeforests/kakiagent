@@ -33,7 +33,7 @@ export interface AuditRecord {
   pii: AuditRow['pii'];
 }
 
-interface RecordRow extends Record<string, unknown> {
+export interface RecordRow extends Record<string, unknown> {
   tenant_id: string;
   seq: string | number;
   ts: Date | string;
@@ -80,7 +80,7 @@ const SELECT = sql`
   from audit_entries e
   left join audit_pii p on p.tenant_id = e.tenant_id and p.id = e.pii_ref`;
 
-function toRecord(r: RecordRow): AuditRecord {
+export function toRecord(r: RecordRow): AuditRecord {
   return {
     tenantId: r.tenant_id,
     seq: Number(r.seq),

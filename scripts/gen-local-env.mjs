@@ -29,6 +29,8 @@ const s = {
   APP_OUTBOX_PASSWORD: prev.APP_OUTBOX_PASSWORD ?? rand(),
   APP_IDENTITY_PASSWORD: prev.APP_IDENTITY_PASSWORD ?? rand(),
   APP_INGEST_PASSWORD: prev.APP_INGEST_PASSWORD ?? rand(),
+  // The tenant data export's read-only zone (FEAT-062 D2).
+  APP_EXPORT_PASSWORD: prev.APP_EXPORT_PASSWORD ?? rand(),
   VISITOR_TOKEN_SECRET: prev.VISITOR_TOKEN_SECRET ?? rand() + rand(),
   SESSION_SECRET: prev.SESSION_SECRET ?? rand() + rand(),
   MAGIC_LINK_SECRET: prev.MAGIC_LINK_SECRET ?? rand() + rand(),
@@ -66,6 +68,7 @@ const files = {
     APP_OUTBOX_PASSWORD: s.APP_OUTBOX_PASSWORD,
     APP_IDENTITY_PASSWORD: s.APP_IDENTITY_PASSWORD,
     APP_INGEST_PASSWORD: s.APP_INGEST_PASSWORD,
+    APP_EXPORT_PASSWORD: s.APP_EXPORT_PASSWORD,
   },
   'apps/api/.env': {
     // Local HTTP: browsers drop a Secure cookie on http://localhost in some setups.
@@ -117,6 +120,7 @@ const files = {
   },
   'apps/ingest-worker/.env': {
     INGEST_DATABASE_URL: pg('app_ingest', s.APP_INGEST_PASSWORD),
+    EXPORT_DATABASE_URL: pg('app_export', s.APP_EXPORT_PASSWORD),
     SQS_INGEST_QUEUE_URL: ingestQueue,
     AWS_ACCESS_KEY_ID: 'test',
     AWS_SECRET_ACCESS_KEY: 'test',

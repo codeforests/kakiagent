@@ -4666,3 +4666,111 @@ export const RetentionPreview = z.object({
   capped: z.boolean(),
 });
 export type RetentionPreview = z.infer<typeof RetentionPreview>;
+
+// ---- Dashboard API: tenant export (GOV-12; FEAT-062 §3) ---------------------------------------
+
+export const EXPORT_STATUSES = ['queued', 'running', 'ready', 'failed', 'expired'] as const;
+export type ExportStatus = (typeof EXPORT_STATUSES)[number];
+export const EXPORT_STEPS = [
+  'settings',
+  'kb',
+  'conversations',
+  'contacts',
+  'leads',
+  'consents',
+  'tracking',
+  'requests',
+  'audit',
+  'files',
+  'finishing',
+] as const;
+export type ExportStep = (typeof EXPORT_STEPS)[number];
+export const EXPORT_FAILURES = ['too_large', 'internal', 'timed_out'] as const;
+export type ExportFailure = (typeof EXPORT_FAILURES)[number];
+/** D6: requests per rolling 24 hours. */
+export const EXPORT_REQUESTS_PER_DAY = 3;
+/** D5: how long a ready export can be downloaded, and how long a signed URL lives. */
+export const EXPORT_TTL_HOURS = 24;
+export const EXPORT_URL_SECONDS = 300;
+export const EXPORT_ERRORS = [
+  'export_running',
+  'too_many_exports',
+  'not_ready',
+  'expired',
+  'not_found',
+] as const;
+export type ExportErrorCode = (typeof EXPORT_ERRORS)[number];
+
+const ExportCount = z.number().int().nonnegative();
+export const ExportCounts = z.object({
+  facts: ExportCount,
+  sources: ExportCount,
+  conversations: ExportCount,
+  messages: ExportCount,
+  attachments: ExportCount,
+  contacts: ExportCount,
+  leads: ExportCount,
+  consents: ExportCount,
+  auditEntries: ExportCount,
+  files: ExportCount,
+});
+export type ExportCounts = z.infer<typeof ExportCounts>;
+
+const ExportTime = z.iso.datetime({ offset: true });
+export const TenantExport = z.object({
+  id: z.uuid(),
+  status: z.enum(EXPORT_STATUSES),
+  step: z.enum(EXPORT_STEPS).nullable(),
+  /** Rows of the current step. */
+  progress: z.object({ done: ExportCount, total: ExportCount }).nullable(),
+  requestedAt: ExportTime,
+  /** "Former member" when the requester has left. */
+  requestedBy: z.object({ id: z.uuid(), name: z.string() }),
+  startedAt: ExportTime.nullable(),
+  readyAt: ExportTime.nullable(),
+  /** readyAt + 24 h. */
+  expiresAt: ExportTime.nullable(),
+  bytes: ExportCount.nullable(),
+  counts: ExportCounts.nullable(),
+  failure: z.enum(EXPORT_FAILURES).nullable(),
+  downloads: ExportCount,
+});
+export type TenantExport = z.infer<typeof TenantExport>;
+
+export const ExportOverview = z.object({
+  /** The tenant's newest export; a ready one past its expiry reads as `expired`. */
+  latest: TenantExport.nullable(),
+  requestsLeft: z.number().int().min(0).max(EXPORT_REQUESTS_PER_DAY),
+  /** When `requestsLeft` is 0: the time the oldest request of the window leaves it. */
+  nextRequestAt: ExportTime.nullable(),
+});
+export type ExportOverview = z.infer<typeof ExportOverview>;
+
+/** `POST /api/v1/exports` and `POST /api/v1/exports/:id/download` take an empty body. */
+export const ExportEmptyBody = z.strictObject({});
+export const ExportIdParams = z.strictObject({ id: z.uuid() });
+
+export const ExportDownload = z.object({ url: z.url(), fileName: z.string().min(1) });
+export type ExportDownload = z.infer<typeof ExportDownload>;
+
+export const ExportErrorBody = z.object({
+  error: z.enum(EXPORT_ERRORS),
+  /** With `too_many_exports`. */
+  nextRequestAt: ExportTime.optional(),
+});
+export type ExportErrorBody = z.infer<typeof ExportErrorBody>;
+
+/** Outbox jobs on the `ingest` topic, group `export:<tenantId>` (§3). */
+export const TenantExportJob = z.object({
+  kind: z.literal('tenant_export'),
+  tenantId: z.uuid(),
+  exportId: z.uuid(),
+});
+export type TenantExportJob = z.infer<typeof TenantExportJob>;
+export const ExportDeleteJob = z.object({
+  kind: z.literal('export_delete'),
+  tenantId: z.uuid(),
+  exportId: z.uuid(),
+  key: z.string().min(1).max(1024),
+});
+export type ExportDeleteJob = z.infer<typeof ExportDeleteJob>;

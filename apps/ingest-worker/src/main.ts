@@ -1,6 +1,12 @@
 import { usageSink } from '@kaki/analytics';
 import { runThemeDetect } from '@kaki/channels';
-import { AttachmentScanJob, IngestJob, ThemeDetectJob } from '@kaki/contracts';
+import {
+  AttachmentScanJob,
+  ExportDeleteJob,
+  IngestJob,
+  TenantExportJob,
+  ThemeDetectJob,
+} from '@kaki/contracts';
 import { createZoneDb, ping } from '@kaki/db';
 import {
   DEFAULT_FILE_LIMITS,
@@ -10,6 +16,7 @@ import {
   runIngestJob,
   type FileDeps,
 } from '@kaki/kb';
+import { deleteExportObject, runTenantExport } from '@kaki/governance';
 import { gatewayFromEnv } from '@kaki/llm-gateway';
 import {
   createLogger,
@@ -24,6 +31,7 @@ import { chromiumFetchers, parseHostMap } from './chromium.js';
 import { clamavScanner } from './clamav.js';
 import { guarddutyScanner } from './guardduty.js';
 import { pdftoppmRasterizer } from './pdf-raster.js';
+import { s3ExportStore, s3ObjectReader } from './s3-exports.js';
 import { s3AttachmentObjects, s3FileStore } from './s3-files.js';
 import { tesseractOcr } from './tesseract.js';
 
@@ -37,6 +45,8 @@ const config = loadConfig(
     .extend({
       HEALTH_PORT: envSchemas.port.default(3003),
       INGEST_DATABASE_URL: z.string().startsWith('postgres'),
+      /** The tenant data export's read-only zone (FEAT-062 D2). */
+      EXPORT_DATABASE_URL: z.string().startsWith('postgres'),
       /** Pages fetched at once per source, and pages extracted at once (ADR-018 d4). */
       CRAWL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
       EXTRACT_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
@@ -55,6 +65,8 @@ const config = loadConfig(
       SOURCES_BUCKET: z.string().min(3),
       /** Clean inbound email attachments (FEAT-036 §5.2 step 4). */
       ATTACHMENTS_BUCKET: z.string().min(3),
+      /** Tenant data exports, deleted 24 hours after they are ready (FEAT-062 §5.4). */
+      EXPORTS_BUCKET: z.string().min(3),
       /** ClamAV locally (and ADR-019's fallback); GuardDuty Malware Protection at MD. */
       MALWARE_SCANNER: z.enum(['clamav', 'guardduty']).default('clamav'),
       CLAMAV_HOST: z.string().default('127.0.0.1'),
@@ -83,6 +95,7 @@ const logger = createLogger('ingest-worker', config.LOG_LEVEL);
 
 const dev = process.env.KAKI_BUILD !== 'production';
 const zdb = createZoneDb('ingest', config.INGEST_DATABASE_URL);
+const exportDb = createZoneDb('export', config.EXPORT_DATABASE_URL, 4);
 const queue = createQueueClient({ region: config.AWS_REGION, endpoint: config.AWS_ENDPOINT_URL });
 const llm = gatewayFromEnv(config, {
   // The fake model reads the fixture site's patterns (FEAT-012 §5.3) and mines chat parts
@@ -128,6 +141,11 @@ const attachmentObjects = s3AttachmentObjects({
   quarantineBucket: config.QUARANTINE_BUCKET,
   attachmentsBucket: config.ATTACHMENTS_BUCKET,
 });
+const exportStore = s3ExportStore({ s3: store.s3, bucket: config.EXPORTS_BUCKET });
+const exportFiles = {
+  sources: s3ObjectReader({ s3: store.s3, bucket: config.SOURCES_BUCKET }),
+  attachments: s3ObjectReader({ s3: store.s3, bucket: config.ATTACHMENTS_BUCKET }),
+};
 // Tesseract's languages don't change while the worker runs: checked once (§5.8).
 const ocrReady = ocr.healthy();
 void ocrReady.then((ok) => {
@@ -187,6 +205,29 @@ const consuming = queue.consume<unknown>(
       );
       return;
     }
+    // Tenant data exports (GOV-12; FEAT-062 §5.4) build here: long jobs, one at a time.
+    if ((msg.body as { kind?: unknown } | null)?.kind === 'tenant_export') {
+      const job = TenantExportJob.parse(msg.body);
+      const outcome = await runTenantExport(
+        { exportDb, store: exportStore, files: exportFiles, log: logger },
+        job,
+        msg,
+      );
+      logger.info(
+        { outboxId: msg.id, tenantId: job.tenantId, exportId: job.exportId, outcome },
+        'tenant export done',
+      );
+      return;
+    }
+    if ((msg.body as { kind?: unknown } | null)?.kind === 'export_delete') {
+      const job = ExportDeleteJob.parse(msg.body);
+      await deleteExportObject(exportStore, job);
+      logger.info(
+        { outboxId: msg.id, tenantId: job.tenantId, exportId: job.exportId },
+        'expired export deleted',
+      );
+      return;
+    }
     if ((msg.body as { kind?: unknown } | null)?.kind === 'theme_detect') {
       const job = ThemeDetectJob.parse(msg.body);
       const script = await loadDetectScript();
@@ -238,6 +279,7 @@ async function shutdown() {
   await consuming.catch(() => undefined);
   await browser.close().catch(() => undefined);
   await zdb.pool.end();
+  await exportDb.pool.end();
   await stopTelemetry();
   process.exit(0);
 }

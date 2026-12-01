@@ -17,6 +17,23 @@ const item = (over: Partial<AlertItem> = {}): AlertItem => ({
   ...over,
 });
 
+describe('tenant export alerts (FEAT-062 §5.6)', () => {
+  it('have their subject and line, open the export page and are never muted', () => {
+    const ready = alertEmail(item({ kind: 'export_ready' }), ctx);
+    expect(ready.subject).toBe('[Kaki <Bakery> & Co] Your data export is ready');
+    expect(ready.text).toContain('Download it from the Export all data page within 24 hours.');
+    const failed = alertEmail(item({ kind: 'export_failed' }), ctx);
+    expect(failed.subject).toBe("[Kaki <Bakery> & Co] Your data export didn't finish");
+    expect(failed.text).toContain('Try again from the Export all data page.');
+    for (const kind of ['export_ready', 'export_failed'] as const) {
+      expect(linkFor(kind, { type: 'export', id: 'e1' }, 'https://app.test/')).toBe(
+        'https://app.test/settings/export',
+      );
+      expect(muteEvent(kind)).toBeNull();
+    }
+  });
+});
+
 describe('alert emails', () => {
   it('subjects name the business and the event', () => {
     expect(alertEmail(item(), ctx).subject).toBe(

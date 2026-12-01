@@ -37,6 +37,7 @@ import { approvalTimersOnce } from './approval-timers.js';
 import { channelDeliveriesOnce } from './channel-deliveries.js';
 import { autoCloseOnce } from './auto-close.js';
 import { dsrDueOnce } from './dsr-due.js';
+import { exportSweepOnce } from './export-sweep.js';
 import { retentionPurgeOnce } from './retention-purge.js';
 import { handoffPurgeOnce } from './handoff-purge.js';
 import { trackingPurgeOnce } from './tracking-purge.js';
@@ -113,6 +114,7 @@ const config = loadConfig(
       TRACKING_PURGE_MS: z.coerce.number().int().positive().default(86_400_000),
       /** Data-request due alerts at 7 days before the legal deadline (FEAT-061 §5.6): hourly. */
       DSR_DUE_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
+      EXPORT_SWEEP_MS: z.coerce.number().int().positive().default(300_000),
       /** The retention purge (FEAT-059 §5.4): hourly ticks; each tenant runs once a day from 03:00 SGT. */
       RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
       /** Rows per stage per batch transaction, and batches per tenant per tick (D7). */
@@ -328,6 +330,14 @@ const trackingPurgeTimer = setInterval(
 const dsrDueRun = dsrDueOnce(outboxDb, logger);
 const dsrDueTimer = setInterval(() => void dsrDueOnce(outboxDb, logger), config.DSR_DUE_SWEEP_MS);
 
+// Tenant exports (GOV-12; FEAT-062 §5.4): every 5 minutes, expires ready exports past 24 hours
+// (queueing the file's deletion) and fails exports stuck for 2 hours.
+const exportSweepRun = exportSweepOnce(outboxDb, logger);
+const exportSweepTimer = setInterval(
+  () => void exportSweepOnce(outboxDb, logger),
+  config.EXPORT_SWEEP_MS,
+);
+
 // Retention purge (GOV-06; FEAT-059 §5.4): from 03:00 Singapore time, each tenant's conversations,
 // leads and left-over contacts past its periods are deleted in audited batches.
 const retentionOpts = { batch: config.RETENTION_BATCH, maxBatches: config.RETENTION_MAX_BATCHES };
@@ -374,6 +384,7 @@ async function shutdown() {
   clearInterval(handoffPurgeTimer);
   clearInterval(trackingPurgeTimer);
   clearInterval(dsrDueTimer);
+  clearInterval(exportSweepTimer);
   clearInterval(retentionTimer);
   clearInterval(escalationTimer);
   clearInterval(approvalTimer);
@@ -391,6 +402,7 @@ async function shutdown() {
     handoffPurgeRun,
     trackingPurgeRun,
     dsrDueRun,
+    exportSweepRun,
     retentionRun,
     escalationRun,
     approvalRun,

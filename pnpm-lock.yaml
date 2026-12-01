@@ -290,6 +290,9 @@ importers:
       '@kaki/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@kaki/governance':
+        specifier: workspace:*
+        version: link:../../packages/governance
       '@kaki/kb':
         specifier: workspace:*
         version: link:../../packages/kb
@@ -802,6 +805,9 @@ importers:
       '@kaki/platform':
         specifier: workspace:*
         version: link:../platform
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1

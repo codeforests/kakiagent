@@ -43,6 +43,8 @@ export interface Deps {
   auditAnchors: AnchorSource;
   /** Tests only: a lower audit export cap than `AUDIT_EXPORT_MAX`. */
   auditExportMax?: number;
+  /** Signs tenant export downloads (FEAT-062 §5.5); from `EXPORTS_BUCKET` when absent. */
+  exportDownloads?: DownloadSigner;
 }
 
 /** The Telegram channel's ports (FEAT-037); from config unless a test passes its own. */

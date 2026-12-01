@@ -22,3 +22,11 @@ output "upload_scanning" {
     upload_origins     = var.upload_origins
   }
 }
+
+output "exports_lifecycle" {
+  description = "The exports bucket's backstop expiry (FEAT-062 D12)."
+  value = {
+    expiration_days = one(aws_s3_bucket_lifecycle_configuration.exports.rule).expiration[0].days
+    abort_days      = one(aws_s3_bucket_lifecycle_configuration.exports.rule).abort_incomplete_multipart_upload[0].days_after_initiation
+  }
+}

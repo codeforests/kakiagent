@@ -29,6 +29,8 @@ const SUBJECT: Record<NotificationKind, string> = {
   approval_undeliverable: "An approved reply couldn't reach the customer",
   test: 'Test alert from KakiAgent',
   dsr_due_soon: 'A data request is due within 7 days',
+  export_ready: 'Your data export is ready',
+  export_failed: "Your data export didn't finish",
 };
 
 const LINE: Record<NotificationKind, string> = {
@@ -45,6 +47,9 @@ const LINE: Record<NotificationKind, string> = {
   test: 'This is a test alert. Your alert emails are working.',
   dsr_due_soon:
     'A personal data request (PDPA) is due within 7 days. Answer it before its due date on the Data requests page.',
+  export_ready:
+    'The export of all your business data is ready. Download it from the Export all data page within 24 hours.',
+  export_failed: "We couldn't build your data export. Try again from the Export all data page.",
 };
 
 const escapeHtml = (s: string) =>

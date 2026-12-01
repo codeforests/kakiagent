@@ -23,6 +23,7 @@
     "@kaki/channels": "workspace:*",
     "@kaki/contracts": "workspace:*",
     "@kaki/db": "workspace:*",
+    "@kaki/governance": "workspace:*",
     "@kaki/kb": "workspace:*",
     "@kaki/llm-gateway": "workspace:*",
     "@kaki/platform": "workspace:*",

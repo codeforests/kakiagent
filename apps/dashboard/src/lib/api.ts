@@ -146,6 +146,9 @@ import {
   DsrDetail,
   RetentionPreview,
   RetentionSettings,
+  ExportDownload,
+  ExportOverview,
+  TenantExport,
   type RetentionBody,
   DsrEraseResult,
   DsrFindResult,
@@ -544,6 +547,11 @@ export const api = {
     ),
   saveRetention: (body: RetentionBody) =>
     request('PUT', '/api/v1/settings/privacy/retention', RetentionSettings, body),
+  /** FEAT-062 §3: SCR-APP-051 Export all data (request and download need a fresh sign-in). */
+  exportOverview: () => getJson('/api/v1/exports', ExportOverview),
+  requestExport: () => request('POST', '/api/v1/exports', TenantExport, {}),
+  downloadExport: (id: string) =>
+    request('POST', `/api/v1/exports/${encodeURIComponent(id)}/download`, ExportDownload, {}),
   documentUrl: (doc: 'data-flow' | 'dpa') => `/api/v1/settings/privacy/documents/${doc}.pdf`,
   /** FEAT-012 §3: SCR-APP-023, SCR-APP-024 and the website form. */
   sources: () => getJson('/api/v1/kb/sources', SourceList),

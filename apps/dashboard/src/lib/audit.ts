@@ -181,6 +181,11 @@ export const EVENT_TEXT: Record<string, string> = {
   'escalation.assigned': 'Escalation assigned',
   'escalation.reminded': 'Escalation reminder sent',
   'escalation.routing_updated': 'Escalation routing changed',
+  'export.completed': 'Data export ready',
+  'export.downloaded': 'Downloaded the data export',
+  'export.expired': 'Data export expired and was deleted',
+  'export.failed': 'Data export failed',
+  'export.requested': 'Requested a full data export',
   'fact.approved': 'Fact approved',
   'fact.conflict_cleared': 'Fact conflict cleared',
   'fact.conflicted': 'Fact conflict found',
@@ -271,6 +276,7 @@ const SUBJECT_LABEL: Record<string, string> = {
   channel: 'Channel',
   tenant: 'Business',
   widget: 'Widget',
+  export: 'Data export',
 };
 
 export const subjectLabel = (type: string) => SUBJECT_LABEL[type] ?? humanise(type);

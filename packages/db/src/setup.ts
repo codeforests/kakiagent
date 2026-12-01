@@ -12,6 +12,7 @@ export const LOGIN_ROLES = [
   'app_outbox',
   'app_identity',
   'app_ingest',
+  'app_export',
 ] as const;
 export type LoginRole = (typeof LOGIN_ROLES)[number];
 

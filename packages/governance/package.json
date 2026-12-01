@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Audit chain, PII store, DSR, retention, kill switch, incidents (architecture §5.2). Built: the audit hash chain, audit_pii, anchors and verification (FEAT-002); privacy notice, purpose wordings, sub-processor registry and documents (FEAT-058).",
+  "description": "Audit chain, PII store, DSR, retention, kill switch, incidents (architecture \u00a75.2). Built: the audit hash chain, audit_pii, anchors and verification (FEAT-002); privacy notice, purpose wordings, sub-processor registry and documents (FEAT-058).",
   "exports": {
     ".": "./src/index.ts"
   },
@@ -20,6 +20,7 @@
     "@kaki/contracts": "workspace:*",
     "@kaki/db": "workspace:*",
     "@kaki/platform": "workspace:*",
+    "fflate": "0.8.3",
     "pdf-lib": "1.17.1",
     "zod": "4.6.7"
   },

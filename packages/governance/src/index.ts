@@ -164,3 +164,42 @@ export {
 } from './retention/stores.js';
 export { runRetentionPurge, summaryCounts, type TenantPurge } from './retention/purge.js';
 export { removeRetentionObjects } from './retention/objects.js';
+export {
+  EXPORT_STORES,
+  exportedStores,
+  nestedInto,
+  type ExportedStore,
+  type ExportFormat,
+  type ExportStoreEntry,
+  type OmittedStore,
+} from './export/stores.js';
+export { EXPORT_FORMAT_VERSION, EXPORT_README } from './export/readme.js';
+export {
+  downloadExport,
+  effectiveStatus,
+  ExportError,
+  exportFileName,
+  exportOverview,
+  requestExport,
+  toTenantExport,
+  type ExportRecord,
+} from './export/requests.js';
+export {
+  deleteExportObject,
+  EXPORT_LIMITS,
+  EXPORT_MAX_ATTEMPTS,
+  exportFilePaths,
+  exportKey,
+  ExportTooLarge,
+  NESTED_PER_LINE,
+  runTenantExport,
+  type ExportDeps,
+  type ExportLimits,
+  type ExportLog,
+  type ExportMessage,
+  type ExportObjectStore,
+  type ExportOutcome,
+  type ExportUpload,
+  type ObjectReader,
+} from './export/build.js';
+export { sweepExports } from './export/sweep.js';

@@ -1838,6 +1838,9 @@ export const NOTIFICATION_KINDS = [
   'test',
   // FEAT-061 D8: a legal deadline, never muted, so not an alert event.
   'dsr_due_soon',
+  // FEAT-062 §5.6: the requester asked for it, never muted, so not an alert event.
+  'export_ready',
+  'export_failed',
 ] as const;
 export const NOTIFICATION_STATUSES = [
   'pending',
@@ -1854,6 +1857,7 @@ export const NOTIFICATION_SUBJECTS = [
   'user',
   'channel',
   'data_request',
+  'export',
 ] as const;
 
 /**
@@ -3160,6 +3164,75 @@ export const retentionSettings = pgTable(
   ],
 );
 
+/** GOV-12 export lifecycle (FEAT-062 §3). */
+export const EXPORT_STATUSES = ['queued', 'running', 'ready', 'failed', 'expired'] as const;
+export const EXPORT_STEPS = [
+  'settings',
+  'kb',
+  'conversations',
+  'contacts',
+  'leads',
+  'consents',
+  'tracking',
+  'requests',
+  'audit',
+  'files',
+  'finishing',
+] as const;
+export const EXPORT_FAILURES = ['too_large', 'internal', 'timed_out'] as const;
+
+/**
+ * Full tenant exports (GOV-12; FEAT-062 §4). The dashboard inserts a request and counts
+ * downloads; the export zone (`app_export`) writes progress and the result; the sweep
+ * (`tenant_exports_sweep()`, `kaki_export_timer`) expires and times them out. Metadata only.
+ */
+export const tenantExports = pgTable(
+  'tenant_exports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    requestedBy: uuid('requested_by').notNull(),
+    status: text('status', { enum: EXPORT_STATUSES }).notNull().default('queued'),
+    step: text('step', { enum: EXPORT_STEPS }),
+    progressDone: integer('progress_done'),
+    progressTotal: integer('progress_total'),
+    attempt: integer('attempt').notNull().default(0),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    failure: text('failure', { enum: EXPORT_FAILURES }),
+    objectKey: text('object_key'),
+    bytes: bigint('bytes', { mode: 'number' }),
+    counts: jsonb('counts').$type<Record<string, number>>(),
+    downloads: integer('downloads').notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('tenant_exports_live_uq')
+      .on(t.tenantId)
+      .where(sql`status in ('queued', 'running')`),
+    index('tenant_exports_requested_idx').on(t.tenantId, t.requestedAt.desc()),
+    check('tenant_exports_status_ck', sql`${t.status} in (${inList(EXPORT_STATUSES)})`),
+    check(
+      'tenant_exports_step_ck',
+      sql`${t.step} is null or ${t.step} in (${inList(EXPORT_STEPS)})`,
+    ),
+    check(
+      'tenant_exports_failure_ck',
+      sql`${t.failure} is null or ${t.failure} in (${inList(EXPORT_FAILURES)})`,
+    ),
+    check(
+      'tenant_exports_ready_ck',
+      sql`(${t.status} = 'ready') = (${t.objectKey} is not null and ${t.readyAt} is not null and ${t.expiresAt} is not null) or ${t.status} = 'expired'`,
+    ),
+    check('tenant_exports_failed_ck', sql`(${t.status} = 'failed') = (${t.failure} is not null)`),
+    check('tenant_exports_counts_ck', sql`${t.downloads} >= 0 and ${t.attempt} >= 0`),
+  ],
+);
+
 export const TENANT_SCOPED_TABLES = [
   'tenants',
   'conversations',
@@ -3219,4 +3292,5 @@ export const TENANT_SCOPED_TABLES = [
   'visitor_tracking_choices',
   'dsr_requests',
   'retention_settings',
+  'tenant_exports',
 ] as const;

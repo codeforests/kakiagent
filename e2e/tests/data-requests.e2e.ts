@@ -17,6 +17,12 @@ const WIDGET_HOST = 'http://localhost:5175/';
 const OWNER = 'owner@kaki-bakery.test';
 const AGENT = 'agent@kaki-bakery.test';
 const CONSENT = 'Is it OK for us to use your details for this?';
+/**
+ * A lead request, not a request for a person: the fake triage reads "Can someone call me" as an
+ * escalation, which offers the consent card only after hours (`cardForReply`), so the spec
+ * failed during the bakery's opening hours (CI run 153, 08:59 SGT).
+ */
+const ASK = 'Can someone get back to me about a cake?';
 
 function ownerUrl(): string {
   if (process.env.DATABASE_OWNER_URL) return process.env.DATABASE_OWNER_URL;
@@ -60,7 +66,7 @@ async function leaveDetails(browser: Browser, name: string, digits: string) {
   await page.goto(WIDGET_HOST);
   await page.getByRole('button', { name: /^Chat with / }).click();
   const panel = page.getByRole('dialog');
-  await panel.getByLabel('Message', { exact: true }).fill('Can someone call me about a cake?');
+  await panel.getByLabel('Message', { exact: true }).fill(ASK);
   await panel.getByRole('button', { name: 'Send' }).click();
   const consent = panel.getByRole('group', { name: CONSENT });
   await expect(consent).toBeVisible({ timeout: 30_000 });
@@ -156,9 +162,7 @@ test('the owner exports, then deletes, a customer’s data', async ({ browser, p
     conversations: { messages: { body: string }[] }[];
   };
   expect(json.contacts[0]).toMatchObject({ name, phone: `+65${digits}` });
-  expect(json.conversations[0]!.messages.map((m) => m.body)).toContain(
-    'Can someone call me about a cake?',
-  );
+  expect(json.conversations[0]!.messages.map((m) => m.body)).toContain(ASK);
   await expect(page.getByRole('status').filter({ hasText: 'Export downloaded' })).toBeVisible();
   await page.getByRole('button', { name: 'Mark completed' }).click();
   await page
