@@ -32,6 +32,7 @@ import { DataRequestPage } from './pages/data-request.tsx';
 import { LeadsSettingsPage } from './pages/leads-settings.tsx';
 import { AuditPage } from './pages/audit.tsx';
 import { ExportPage } from './pages/export.tsx';
+import { SupportAccessPage } from './pages/support-access.tsx';
 import { LeadsPage } from './pages/leads.tsx';
 import { LeadPage } from './pages/lead.tsx';
 import { ContactPage } from './pages/contact.tsx';
@@ -143,6 +144,7 @@ export const router = createBrowserRouter([
       { path: 'settings/audit', element: <AuditPage /> },
       // Export all data (FEAT-062, SCR-APP-051).
       { path: 'settings/export', element: <ExportPage /> },
+      { path: 'settings/support-access', element: <SupportAccessPage /> },
       // Team (FEAT-006 two-step part, FEAT-007 members and invitations; SCR-APP-045).
       { path: 'settings/team', element: <TeamPage /> },
       // Channels (FEAT-034, SCR-APP-036).
