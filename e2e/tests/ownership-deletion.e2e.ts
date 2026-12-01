@@ -239,7 +239,10 @@ test('ownership moves to an Admin and back; a business is scheduled for deletion
   await expect(admin.getByTestId('incoming-transfer')).toContainText(
     'wants to make you the Owner of this business.',
   );
-  await admin.getByRole('link', { name: /^Review/ }).click();
+  await admin
+    .getByTestId('incoming-transfer')
+    .getByRole('link', { name: /^Review/ })
+    .click();
   await expect(admin).toHaveURL(new RegExp(`/ownership/accept\\?workspace=${BAKERY}$`));
   await expect(
     admin.getByRole('heading', { name: `Become the Owner of ${BAKERY_NAME}?`, level: 1 }),
