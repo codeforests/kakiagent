@@ -7049,7 +7049,7 @@ describe('support access (FEAT-063)', () => {
 
   /** Row counts per table as app_operator with the tenant and the support settings set. */
   async function counts(
-    tenant: string,
+    tenant: string | null,
     tables: string[],
     ids: { operator?: string; session?: string } = {},
   ) {
@@ -7126,6 +7126,29 @@ describe('support access (FEAT-063)', () => {
     expect(await counts(TENANT_A, CONTENT, { operator: 'x', session: 'y' })).toEqual(
       zeros(CONTENT),
     );
+  });
+
+  it('with a live grant and an open session in place, reads still need that session named', async () => {
+    const g = await grant(TENANT_A, ['conversations', 'knowledge']);
+    const s = await session(TENANT_A, g);
+    try {
+      // The tenant context alone, or the operator alone, reads nothing.
+      expect(await counts(TENANT_A, CONTENT)).toEqual(zeros(CONTENT));
+      expect(await counts(TENANT_A, CONTENT, { operator: opA })).toEqual(zeros(CONTENT));
+      // The session without its operator, or with another session ID, reads nothing.
+      expect(await counts(TENANT_A, CONTENT, { session: s })).toEqual(zeros(CONTENT));
+      expect(await counts(TENANT_A, CONTENT, { operator: opA, session: randomUUID() })).toEqual(
+        zeros(CONTENT),
+      );
+      // No tenant context: nothing, even with both settings.
+      expect(await counts(null, CONTENT, { operator: opA, session: s })).toEqual(zeros(CONTENT));
+      // Named properly, it reads (the control for the cases above).
+      const ok = await counts(TENANT_A, CONTENT, { operator: opA, session: s });
+      for (const t of CONTENT) expect(ok[t], t).toBeGreaterThan(0);
+    } finally {
+      await q(`delete from support_sessions`);
+      await q(`delete from support_grants`);
+    }
   });
 
   it('an open session reads only the granted area, of its tenant only', async () => {

@@ -132,11 +132,20 @@ export function registerSupportOpsRoutes(ops: FastifyInstance, deps: Deps, h: Su
     return rows[0]?.granted_by_name ?? null;
   }
 
-  /** The open session or 403 `support_ended { reason }` (ending a stale one, audited once). */
+  /**
+   * The open session or 403 `support_ended { reason }` (ending a stale one, audited once).
+   * A suspended tenant answers 409 `tenant_suspended` even to an open session (D4: the Owner
+   * can't revoke while suspended), so no support read runs on it.
+   */
   async function openSession(op: OperatorAuth, req: FastifyRequest, tenantId: string) {
-    const state = await withTenant(operatorDb, tenantId, (tx) =>
-      supportSessionState(tx, tenantId, actorOf(op, req)),
-    );
+    const state = await withTenant(operatorDb, tenantId, async (tx) => {
+      const { rows } = await tx.execute<{ status: string }>(
+        sql`select status from tenants where id = ${tenantId}`,
+      );
+      if (rows[0]?.status === 'suspended') return 'suspended' as const;
+      return supportSessionState(tx, tenantId, actorOf(op, req));
+    });
+    if (state === 'suspended') throw new OpsHttpError(409, 'tenant_suspended');
     if (!state.open) throw new OpsHttpError(403, 'support_ended', { reason: state.reason });
     return state.session;
   }

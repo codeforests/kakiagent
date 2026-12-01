@@ -23,6 +23,8 @@ const ENDED_TEXT: Record<string, string> = {
   no_session: "You don't have a support session for this business.",
 };
 
+const SUSPENDED_TEXT = 'Not available while the account is suspended.';
+
 export const AREA_NOT_GRANTED_TEXT = "The business didn't grant access to this area.";
 
 /** Why the session view must close, from a read's error; null when the error is another kind. */
@@ -30,6 +32,8 @@ export function endedOf(err: unknown): string | null {
   if (!(err instanceof OpsApiError)) return null;
   if (err.code === 'support_ended') return ENDED_TEXT[err.reason ?? ''] ?? ENDED_TEXT.no_session!;
   if (err.code === 'area_not_granted') return AREA_NOT_GRANTED_TEXT;
+  // An open session stops serving reads once the tenant is suspended (FEAT-063 D4).
+  if (err.code === 'tenant_suspended') return SUSPENDED_TEXT;
   return null;
 }
 

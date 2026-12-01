@@ -350,6 +350,33 @@ describe('operator: sessions and reads (AC-2, AC-4, AC-5, AC-6)', () => {
     expect(rows).toEqual([{ end_reason: reason }]);
   });
 
+  it('an open session reads nothing once its tenant is suspended (D4)', async () => {
+    await grant();
+    const op = await opCookie(opA);
+    expect((await ops('POST', `${TENANT_A}/support/sessions`, op)).statusCode).toBe(201);
+    expect((await ops('GET', `${TENANT_A}/support/facts`, op)).statusCode).toBe(200);
+    const before = await counts(TENANT_A);
+    await q(
+      `update tenants set status = 'suspended', suspended_at = now(), suspend_reason = 'security' where id = $1`,
+      [TENANT_A],
+    );
+    try {
+      for (const path of ['support/facts', 'support/conversations', 'support/session']) {
+        const r = await ops('GET', `${TENANT_A}/${path}`, op);
+        expect(r.statusCode, path).toBe(409);
+        expect(r.json().error, path).toBe('tenant_suspended');
+      }
+      // No read ran, so nothing was audited.
+      expect(await counts(TENANT_A)).toEqual(before);
+    } finally {
+      await q(
+        `update tenants set status = 'active', suspended_at = null, suspend_reason = null where id = $1`,
+        [TENANT_A],
+      );
+    }
+    expect((await ops('GET', `${TENANT_A}/support/facts`, op)).statusCode).toBe(200);
+  });
+
   it('End session ends it (operator) and sign-out ends it (signed_out); the chain verifies', async () => {
     await grant();
     const op = await opCookie(opA);

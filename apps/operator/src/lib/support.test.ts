@@ -35,6 +35,9 @@ describe('support session texts (FEAT-063 ui-design)', () => {
     expect(endedOf(new OpsApiError(403, 'area_not_granted', 'x'))).toBe(
       "The business didn't grant access to this area.",
     );
+    expect(endedOf(new OpsApiError(409, 'tenant_suspended', 'x'))).toBe(
+      'Not available while the account is suspended.',
+    );
     expect(endedOf(new OpsApiError(500, 'error', 'x'))).toBeNull();
     expect(endedOf(new Error('network'))).toBeNull();
   });
