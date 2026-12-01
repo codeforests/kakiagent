@@ -1,6 +1,6 @@
 # Acceptance report: FEAT-063 — Support access grants
 
-> Verified: 2026-12-01 · Verifier: independent verify session (did not write the code) · Branch `feat/FEAT-063-support-access` at code head `06d2ff4` (build head `51a9123` plus one verify fix, below) · origin/main `ae17799` (#83) already contained, so no merge was needed (migration 0064 follows main's 0063) · PR #84 · M5 autonomous run (decisions in `docs/build/m5-decision-log.md`, rows 65–77)
+> Verified: 2026-12-01 · Verifier: independent verify session (did not write the code) · Branch `feat/FEAT-063-support-access` at code head `24248c1` (build head `51a9123` plus the D17 fix `06d2ff4` and an E2E locator fix) · origin/main `ae17799` (#83) already contained, so no merge was needed (migration 0064 follows main's 0063) · PR #84 · M5 autonomous run (decisions in `docs/build/m5-decision-log.md`, rows 65–77)
 
 ## Verdict summary
 
@@ -54,7 +54,8 @@ The `agentic-sdlc-kit:acceptance-verification` skill is not installed in this en
 
 ## Corrected tests
 
-None. One test file gained cases (above, and the suspended-session API case).
+- `e2e/tests/support-access.e2e.ts:202`: `getByLabel('4 hours')` → `getByLabel('4 hours', { exact: true })`. The substring match also hit "24 hours" (CI run 158). Same step, same assertion.
+- Added cases (not corrections): the RLS case for a live but unnamed session, and the suspended-session API case.
 
 ## Independent execution
 
@@ -91,8 +92,11 @@ Local results (cloud session: no Docker, so integration tests ran through `scrip
 
 ## RTM
 
-RTM_PLACEHOLDER
+Test ref appended to DSH-06, AUTH-03 and GOV-01 (each partial, as the design's `> Implements:` line; DSH-06 is complete with FEAT-070's report).
+
+`node scripts/check-rtm.mjs FEAT-063 --stage verify`: `RTM check passed (FEAT-063).`
 
 ## CI
 
-CI_PLACEHOLDER
+- **Run 158** at `06d2ff4` (code head with the D17 fix): every job green except `support-access.e2e.ts` in Chromium, Firefox and WebKit (112 other specs passed in each). `grant.getByLabel('4 hours')` also matched "24 hours" (a Playwright strict-mode violation). It was fixed in the spec with `{ exact: true }` (`24248c1`); the assertion itself is unchanged.
+- **Run 159** at `2256ead` (code `24248c1` plus docs), 2026-12-01: **all green on attempt 1**: format, lint, typecheck, unit and contrast, integration (Testcontainers, LocalStack suites included) and coverage, build and widget budget, AI eval (fast), Terraform, dependency scanning, workflow lint, and E2E in Chromium, Firefox and WebKit (axe at 1440 and 375 × 5000 on SCR-APP-052, SCR-OPS-003/004).
