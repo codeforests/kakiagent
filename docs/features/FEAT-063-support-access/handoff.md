@@ -14,7 +14,7 @@ Next: build (UI) — kickoff: "Build FEAT-063 (UI) on branch feat/FEAT-063-suppo
 
 ## Left to CI or later
 - E2E `support-access.e2e.ts` and axe renders (verify stage's GitHub CI; no Docker here). The operator in E2E signs in through Mailpit + TOTP (dev seed), as FEAT-070's spec does.
-- `governance` `anchors.int.test.ts` not run here (LocalStack S3); unrelated to this feature.
+- `governance` `anchors.int.test.ts` and `api` `uploads.int.test.ts` not run here (LocalStack S3); unrelated. `operator.ts` errors moved to `ops-errors.ts` (depcruise cycle).
 
 ## Pending for Ken
 - None blocking. Review at the M5 log: D1, D2, D5 (design), D13, D14 (build, rows 73–74); the mockup is unreviewed (D10).

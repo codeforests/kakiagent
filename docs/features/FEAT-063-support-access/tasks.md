@@ -11,7 +11,7 @@
       Done when: `scripts/test-env.sh pnpm --filter @kaki/identity test:integration` passes with cases for create (lock, `grant_exists`, chain entry without the note), revoke (sessions ended, `not_active`), start (bind, `grant_in_use`, `no_grant`, `tenant_suspended`, reuse of an open session), state (each end reason, audited once), sign-out closing sessions; `pnpm --filter @kaki/kb typecheck` passes.
 - [x] T4 — Registries: `DSR_STORES`, `RETENTION_STORES`, `EXPORT_STORES` entries (design §4 Registries; AC-8)
       Done when: `pnpm --filter @kaki/governance test` and its export integration test pass (export CSVs without operator IDs).
-- [ ] T5 — API: `apps/api/src/support-access.ts` (dashboard routes, `/me.supportAccess`, Owner check, `requireReauth`) and `apps/api/src/support-ops.ts` (operator session routes, `support/*` reads in `withSupport` with per-read audit); `GET /ops/v1/tenants/:id` adds `support` (design §5.3–§5.5; AC-1, AC-2, AC-4, AC-5, AC-6, AC-7)
+- [x] T5 — API: `apps/api/src/support-access.ts` (dashboard routes, `/me.supportAccess`, Owner check, `requireReauth`) and `apps/api/src/support-ops.ts` (operator session routes, `support/*` reads in `withSupport` with per-read audit); `GET /ops/v1/tenants/:id` adds `support` (design §5.3–§5.5; AC-1, AC-2, AC-4, AC-5, AC-6, AC-7)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/api test:integration` passes with a support-access suite: grant with/without re-auth, Admin 403, revoke, `/me` for an Agent; operator start with/without step-up, list/thread/earlier messages/facts/sources, `area_not_granted`, `support_ended` after revoke, expiry and End session; one `operator_audit` row and one chain entry per read; `verifyChain` passes at the end.
 
 ## Build session 2 (UI)
@@ -29,7 +29,7 @@
 
 - T1: the FEAT-070 test "app_operator cannot read %s" no longer lists `conversations`, `messages`, `facts`: they are now SELECT-granted behind the restrictive `support_read` policy, and the new `support access (FEAT-063)` block proves 0 rows without an open session (stronger than the old permission check for these tables, not weaker). D13/D14 recorded (decision log rows 73–74). `ops_open_support_sessions()` added for sign-out.
 - T5: `apps/operator/src/lib/audit.ts` got texts and a "Support access" filter group for the three new `OPS_AUDIT_ACTIONS` (its test requires one per code); the UI session owns the final wording. `Me.supportAccess` defaults to null and `OpsTenantDetail.support` is optional in the contract (older fixtures parse); the api always sends both.
-- Not run here: `governance` `anchors.int.test.ts` (needs LocalStack S3 via Docker; unrelated). E2E and renders: verify stage's CI.
+- Not run here: `governance` `anchors.int.test.ts` and `api` `uploads.int.test.ts` (need LocalStack S3 via Docker; unrelated). The rest of the api integration suite passed (50 of 51 files). E2E and renders: verify stage's CI.
 
 ## Verification evidence
 
