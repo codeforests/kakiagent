@@ -72,6 +72,13 @@ export const EXPORT_STORES: Record<string, ExportStoreEntry> = {
   escalation_routing: settings('settings/escalation-routing.json', ['tenant_id'], { single: true }),
   retention_settings: settings('settings/retention.json', ['tenant_id'], { single: true }),
   memberships: at('settings', 'settings/team.csv', 'csv', ['created_at', 'user_id']),
+  // FEAT-063 D9: support access, without operator IDs (the operator's name is kept).
+  support_grants: at('settings', 'settings/support-access.csv', 'csv', ['granted_at', 'id'], {
+    omit: ['operator_id'],
+  }),
+  support_sessions: at('settings', 'settings/support-sessions.csv', 'csv', ['started_at', 'id'], {
+    omit: ['operator_id', 'operator_session_id'],
+  }),
   // kb/
   facts: at('kb', 'kb/facts.jsonl', 'jsonl', ['id']),
   fact_versions: {

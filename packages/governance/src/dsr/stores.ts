@@ -46,6 +46,14 @@ export const DSR_STORES: Record<string, DsrStoreEntry> = {
   tenants: { action: 'keep', why: 'business configuration' },
   retention_settings: { action: 'keep', why: 'business configuration (FEAT-059)' },
   tenant_exports: { action: 'keep', why: 'export job metadata: a member ID and counts (FEAT-062)' },
+  support_grants: {
+    action: 'keep',
+    why: 'support access records of staff and operators, not data subjects (FEAT-063 D9)',
+  },
+  support_sessions: {
+    action: 'keep',
+    why: 'support access records of staff and operators, not data subjects (FEAT-063 D9)',
+  },
   outbox: { action: 'keep', why: 'IDs-only job rows, short-lived' },
   audit_entries: { action: 'keep', why: 'IDs-only hash chain (ADR-014)' },
   audit_heads: { action: 'keep', why: 'chain head' },
