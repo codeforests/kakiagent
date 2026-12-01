@@ -1,7 +1,7 @@
 # Tasks: FEAT-062 — Tenant data export
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-01 (build, UI)
+> Status: accepted · Last updated: 2026-12-01 (verify)
 
 - [x] T1 — Schema and zone: `0062_tenant_export.sql` + Drizzle `tenantExports`, `TENANT_SCOPED_TABLES`, RLS case; role `app_export` (setup.ts `APP_EXPORT_PASSWORD`, `gen-local-env.mjs` `EXPORT_DATABASE_URL`, `TrustZone` `'export'`, `db/testing` zone URL) with its grants; NOLOGIN `kaki_export_timer` with `tenant_exports_sweep()`; notification kinds `export_ready`, `export_failed` and `notifications_kind_ck`; `DSR_STORES` and `RETENTION_STORES` entries `tenant_exports: keep` (design §4; AC-1, AC-2, AC-4, AC-10)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes, including the RLS case (tenant B can't read A's export), the one-live-export unique index, `app_dashboard` can't update `status`/`object_key`, `app_export` can't DELETE or write any other table and can't read B's rows under A's context, and `app_outbox` can execute the sweep.
