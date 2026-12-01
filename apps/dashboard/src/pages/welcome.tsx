@@ -40,7 +40,10 @@ export function WelcomePage() {
     onSuccess: async ({ tenant }) => {
       // The shell must see the new workspace before it renders, or it would send the
       // user straight back here.
-      queryClient.setQueryData<Me>(['me'], (old) => old && { ...old, role: 'owner', tenant });
+      queryClient.setQueryData<Me>(
+        ['me'],
+        (old) => old && { ...old, role: 'owner', tenant: { ...tenant, deletion: null } },
+      );
       await navigate('/setup', { replace: true });
       void queryClient.invalidateQueries({ queryKey: ['me'] });
     },

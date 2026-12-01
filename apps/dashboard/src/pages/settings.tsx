@@ -83,6 +83,12 @@ const GROUPS: { title: string; rows: Row[] }[] = [
         to: '/settings/support-access',
         owner: true,
       },
+      {
+        name: 'Ownership and deletion',
+        purpose: 'Hand the business to an Admin, or delete it',
+        to: '/settings/ownership',
+        owner: true,
+      },
     ],
   },
   {

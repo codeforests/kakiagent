@@ -7169,3 +7169,48 @@ a.settings-row:hover {
 .support-table td {
   vertical-align: top;
 }
+
+/* ---- FEAT-010: Ownership and deletion (SCR-APP-053), Accept ownership (SCR-APP-060) ---- */
+.ownership-page,
+.ownership-accept {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--size-reading-max);
+}
+.ownership-page .alert p,
+.ownership-accept .alert p {
+  margin: 0;
+}
+.ownership-danger-title::before {
+  content: '';
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin-right: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-danger-default);
+  vertical-align: middle;
+}
+.ownership-export-state {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+}
+.ownership-consequences {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ownership-accept__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+@media (max-width: 639px) {
+  .ownership-page .kaki-btn,
+  .ownership-accept__actions .kaki-btn {
+    width: 100%;
+  }
+}

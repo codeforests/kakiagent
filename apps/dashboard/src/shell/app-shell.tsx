@@ -16,6 +16,7 @@ import { NavCount } from './nav-count.tsx';
 import { useInboxSocket } from '../lib/realtime.ts';
 import { MemberToasts } from './member-toasts.tsx';
 import { ReauthProvider } from './reauth-dialog.tsx';
+import { DeletingOwnerShell, TenantDeletingClosed } from './tenant-deleting.tsx';
 import { TenantSwitcher } from './tenant-switcher.tsx';
 import { SIDEBAR, TAB_BAR } from './nav.ts';
 
@@ -85,7 +86,8 @@ export function AppShell({ focused = false }: { focused?: boolean }) {
   const [lostWorkspace, setLostWorkspace] = useState<string | null>(null);
   // One dashboard socket per tab (FEAT-043: member toasts on any page; the inbox reads it).
   // A suspended workspace's socket would only be refused (4403), so none is opened.
-  useInboxSocket(Boolean(me.data?.tenant) && me.data?.tenant?.status !== 'suspended');
+  // FEAT-010: nor one for a workspace scheduled for deletion (refused 4403 `tenant_deleting`).
+  useInboxSocket(Boolean(me.data?.tenant) && me.data?.tenant?.status === 'active');
   const openKillSwitch = (mode: KillSwitchMode) => {
     change.reset();
     setKillSwitch(mode);
@@ -95,6 +97,13 @@ export function AppShell({ focused = false }: { focused?: boolean }) {
   if (me.data && !me.data.tenant) return <Navigate to="/welcome" replace />;
   if (me.data?.tenant?.status === 'suspended')
     return <TenantSuspended name={me.data.tenant.name} />;
+  // Scheduled for deletion (FEAT-010 D5): the Owner's focused shell, or the closed page.
+  if (me.data?.tenant?.status === 'deleting')
+    return me.data.role === 'owner' ? (
+      <DeletingOwnerShell me={me.data} />
+    ) : (
+      <TenantDeletingClosed me={me.data} />
+    );
 
   return (
     <ReauthProvider>

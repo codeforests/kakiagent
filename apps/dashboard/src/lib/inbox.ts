@@ -558,7 +558,10 @@ export function initials(label: string): string {
 }
 
 /** The toast's text and link label for an event sent to me (ui-design SCR-APP-015, Owner's notifications). */
-export function memberToastText(e: MemberEvent): { text: string; action: string } {
+export function memberToastText(e: Exclude<MemberEvent, { type: 'role_changed' }>): {
+  text: string;
+  action: string;
+} {
   const by = e.by.name || 'A team member';
   return e.type === 'handover_requested'
     ? { text: `${by} asks you to hand over a conversation.`, action: 'Open conversation' }

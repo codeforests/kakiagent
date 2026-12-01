@@ -1,7 +1,7 @@
 import { Button, EmptyState, ErrorState } from '@kaki/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { api, ApiError } from '../lib/api.ts';
 import { CHANNELS_KEY, channelIconOf, useChannels } from '../lib/channels.ts';
 import { useToast } from '../lib/form.ts';
@@ -15,6 +15,11 @@ const CONNECT_CAPTION: Partial<Record<string, string>> = {
 /** SCR-APP-036 Channels (ONB-10, CHN-12; FEAT-034 ui-design). */
 export function ChannelsPage() {
   const queryClient = useQueryClient();
+  const location = useLocation();
+  // After a restore (FEAT-010): which channels to turn back on, from the router state.
+  const [reconnect] = useState(
+    () => (location.state as { reconnect?: string } | null)?.reconnect ?? null,
+  );
   const [toast, setToast] = useToast();
   const [generation, setGeneration] = useState(0);
   const loaded = useChannels();
@@ -109,6 +114,11 @@ export function ChannelsPage() {
         Where your assistant answers visitors. Your assistant never replies on a channel that's
         offline.
       </p>
+      {reconnect && (
+        <div className="alert alert--info" data-testid="reconnect-alert">
+          <p>{reconnect}</p>
+        </div>
+      )}
       {body}
       {toast && (
         <div className="toast" role="status">

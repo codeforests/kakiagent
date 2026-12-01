@@ -21,7 +21,7 @@
 
 ## Build session 2 (UI)
 
-- [ ] T7 — Dashboard: SCR-APP-053 `pages/ownership.tsx` + `lib/ownership.ts` at `/settings/ownership` (transfer dialog, pending card with cancel, delete flow with the export step, typed name and `useReauthGuard`), SCR-APP-060 `pages/ownership-accept.tsx` at `/ownership/accept` (workspace switch from `?workspace=`, accept with re-auth, decline), the Home incoming-transfer notice, `shell/tenant-deleting.tsx` (Owner: scheduled state + banner 6 + restore + export card; others: the SCR-APP-059 page), `lib/deleting.ts`, `role_changed` → refetch `me`, Settings row (Owner), `lib/audit.ts` texts (ui-design.md; AC-11)
+- [x] T7 — Dashboard: SCR-APP-053 `pages/ownership.tsx` + `lib/ownership.ts` at `/settings/ownership` (transfer dialog, pending card with cancel, delete flow with the export step, typed name and `useReauthGuard`), SCR-APP-060 `pages/ownership-accept.tsx` at `/ownership/accept` (workspace switch from `?workspace=`, accept with re-auth, decline), the Home incoming-transfer notice, `shell/tenant-deleting.tsx` (Owner: scheduled state + banner 6 + restore + export card; others: the SCR-APP-059 page), `lib/deleting.ts`, `role_changed` → refetch `me`, Settings row (Owner), `lib/audit.ts` texts (ui-design.md; AC-11)
       Done when: `pnpm --filter @kaki/dashboard test` (unit: name match, transfer state and expiry texts, days-left text, error texts) and `pnpm --filter @kaki/dashboard typecheck` pass.
 - [ ] T8 — Operator console: "Deleting" chip and state filter on SCR-OPS-002; SCR-OPS-003 danger alert "Scheduled for deletion" with the date, plan and suspend actions hidden (ui-design.md; AC-6, AC-11)
       Done when: `pnpm --filter @kaki/operator test` and typecheck pass.
