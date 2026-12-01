@@ -1,7 +1,7 @@
 # Tasks: FEAT-070 — Operator console
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-01 (build UI)
+> Status: accepted · Last updated: 2026-12-01 (verify)
 
 - [x] T1 — Schema and zone: `0063_operator_console.sql` + Drizzle (`tenants` plan/suspension columns and checks, `operators`, `operator_links`, `operator_sessions`, `operator_recovery_codes`, `operator_audit` with the append-only trigger); role `app_operator` (setup.ts `APP_OPERATOR_PASSWORD`, `gen-local-env.mjs` `OPERATOR_DATABASE_URL`, `TrustZone` `'operator'`, `db/testing` zone URL) with §4's grants and the tenant policy widened to it; NOLOGIN `kaki_ops_read` with `ops_tenants()`/`ops_tenant()`; `visitor_tenant_state()` re-created with `suspended`; indexes; dev seed operator (design §4; AC-5, AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes, with new cases: `app_operator` can't SELECT conversations/messages/contacts/leads/facts/usage_events/users, can't UPDATE a `tenants` column outside §4's list, can't UPDATE/DELETE `operator_audit` (and the owner's DELETE raises from the trigger); `ops_tenants` returns the seeded tenants with correct counts and sums and honours each filter, sort and page; `ops_tenant` returns Owners and channels and no content columns; `tenants_suspension_ck` rejects half-set suspensions; other zones have no grant on operator tables.

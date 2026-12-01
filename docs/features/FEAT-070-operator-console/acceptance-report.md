@@ -96,8 +96,8 @@ Follow-ups, not blockers:
 
 Test ref appended to DSH-06, DSH-04, AUTH-03, AUTH-02 and NFR-05 (each partial, as the design's `> Implements:` line).
 
-`node scripts/check-rtm.mjs FEAT-070 --stage verify`: RTMLINE
+`node scripts/check-rtm.mjs FEAT-070 --stage verify`: `RTM check passed (FEAT-070).`
 
 ## CI
 
-CIRESULT
+GitHub CI run 157 (`workflow_dispatch`, attempt 1) at `3e7af4d`, 2026-12-01: all 11 jobs green. Every E2E browser (chromium, firefox, webkit) passed 112 tests, including `operator-console.e2e.ts`. The run also covers the integration suites with coverage (LocalStack included), dependency scanning, Terraform validate/test/tflint, the build and widget budget, and the fast eval. Earlier runs: 155 at `bd39df9` (Findings 1–2) and 156 at `84cf8bb` (Finding 3, plus the known Firefox flake).
