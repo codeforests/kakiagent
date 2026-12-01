@@ -1312,13 +1312,15 @@
       "strategy": "code-native",
       "source": {
         "spec": "features/FEAT-005-sign-in/ui-design.md#scr-app-059--system-pages-session-expired-account-menu",
-        "spec_feat070": "features/FEAT-070-operator-console/ui-design.md#scr-app-059--tenant-suspended-dashboard-changed"
+        "spec_feat070": "features/FEAT-070-operator-console/ui-design.md#scr-app-059--tenant-suspended-dashboard-changed",
+        "spec_feat010": "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-app-059--scheduled-for-deletion-changed-every-member-except-the-owner"
       },
       "states": {
         "covered": [
           "session-expired",
           "account menu",
-          "tenant suspended (FEAT-070)"
+          "tenant suspended (FEAT-070)",
+          "tenant scheduled for deletion (FEAT-010)"
         ],
         "gaps": [
           "not found, no permission and offline predate FEAT-005 and are unchanged; tenant suspended is redesigned by FEAT-070",
@@ -1330,7 +1332,8 @@
         "GET /api/v1/me",
         "POST /api/v1/auth/sign-out",
         "POST /api/v1/auth/sign-out-everywhere",
-        "403 tenant_suspended (any /api/v1 tenant route)"
+        "403 tenant_suspended (any /api/v1 tenant route)",
+        "403 tenant_deleting (any /api/v1 tenant route)"
       ],
       "conformance": {
         "result": "pass",
@@ -2825,7 +2828,10 @@
       "strategy": "code-native",
       "source": {
         "spec": "features/FEAT-070-operator-console/ui-design.md#scr-ops-002--tenants",
-        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html"
+        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html",
+        "supplements": [
+          "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-ops-002--scr-ops-003--tenants-and-tenant-operator-changed"
+        ]
       },
       "states": {
         "covered": [
@@ -2834,7 +2840,8 @@
           "filtered-empty",
           "error",
           "populated",
-          "paged"
+          "paged",
+          "deleting (FEAT-010)"
         ],
         "gaps": [
           "usage charts (design.md data-visualisation gap, D11)"
@@ -2863,7 +2870,8 @@
         "spec": "features/FEAT-070-operator-console/ui-design.md#scr-ops-003--tenant",
         "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html",
         "supplements": [
-          "features/FEAT-063-support-access/ui-design.md#scr-ops-003--tenant-operator-changed"
+          "features/FEAT-063-support-access/ui-design.md#scr-ops-003--tenant-operator-changed",
+          "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-ops-002--scr-ops-003--tenants-and-tenant-operator-changed"
         ]
       },
       "states": {
@@ -2882,11 +2890,10 @@
           "support: granted",
           "support: in use by another operator",
           "support: suspended",
-          "support: open session (step-up)"
+          "support: open session (step-up)",
+          "deleting (FEAT-010)"
         ],
-        "gaps": [
-          "deleting (FEAT-010, D16)"
-        ],
+        "gaps": [],
         "supplements": []
       },
       "contract_bindings": [
@@ -3027,6 +3034,100 @@
         "corrections": [],
         "escalations": [
           "Mockup not reviewed by Ken (FEAT-063 D10, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
+    },
+    "SCR-APP-053": {
+      "name": "Ownership and deletion",
+      "surface": "APP",
+      "feature": "FEAT-010",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-app-053--ownership-and-deletion-dashboard-owner",
+        "mockup": "features/FEAT-010-ownership-transfer-tenant-deletion/mockup/ownership-deletion-mockup.html",
+        "supplements": [
+          "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-app-053--scheduled-state-owner-while-deleting-shelltenant-deletingtsx"
+        ]
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "no access (Admin, Agent)",
+          "default",
+          "no Admin to transfer to",
+          "transfer dialog",
+          "re-auth",
+          "transfer pending",
+          "cancel request",
+          "last answer (declined, expired, cancelled)",
+          "delete step 1 (export offered)",
+          "delete step 2 (typed name)",
+          "name mismatch",
+          "deletion scheduled (banner 6)",
+          "restore",
+          "purge started"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /api/v1/ownership",
+        "POST /api/v1/ownership/transfer",
+        "POST /api/v1/ownership/transfer/:id/cancel",
+        "POST /api/v1/tenant/deletion",
+        "GET /api/v1/tenant/deletion",
+        "POST /api/v1/tenant/deletion/restore",
+        "GET /api/v1/exports",
+        "GET /api/v1/me"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-010 D17, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
+    },
+    "SCR-APP-060": {
+      "name": "Accept ownership",
+      "surface": "APP",
+      "feature": "FEAT-010",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-app-060--accept-ownership-dashboard-the-receiving-admin",
+        "mockup": "features/FEAT-010-ownership-transfer-tenant-deletion/mockup/ownership-deletion-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "workspace switch",
+          "pending",
+          "re-auth",
+          "accepted",
+          "declined",
+          "nothing to answer (expired, cancelled, not admin)",
+          "home notice"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /api/v1/ownership/incoming",
+        "POST /api/v1/ownership/incoming/:id/accept",
+        "POST /api/v1/ownership/incoming/:id/decline",
+        "GET /api/v1/me"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-010 D17, M5 autonomous run)"
         ]
       },
       "status": "designed",

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ownership and deletion mockup</title>
+<!-- FEAT-010 mockup (not reviewed by Ken, D17). Tokens and components from the anchors; layout-only CSS below uses tokens only. Static: each screen is a section. -->
+<link rel="stylesheet" href="../../../02-design/anchors/tokens.css">
+<link rel="stylesheet" href="../../../02-design/anchors/components.css">
+<style>
+  body { margin: 0; background: var(--color-bg-canvas); color: var(--color-text-primary); }
+  .screen { border-bottom: 4px solid var(--color-border-default); }
+  .screen-label { margin: 0; padding: var(--space-3) var(--space-5); background: var(--color-bg-subtle); color: var(--color-text-secondary); }
+  .dash-main { padding: var(--space-6); display: grid; gap: var(--space-5); max-width: 880px; }
+  .hint { color: var(--color-text-secondary); margin: 0; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; }
+  dt { color: var(--color-text-secondary); font-size: var(--type-caption-size); }
+  dd { margin: 0; }
+  .banner { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; flex-wrap: wrap; min-height: 40px; padding: var(--space-2) var(--space-5); background: var(--color-danger-soft); color: var(--color-text-primary); }
+  .focused-top { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-6); border-bottom: 1px solid var(--color-border-default); background: var(--color-bg-surface); }
+  .dialog-demo { max-width: 480px; display: grid; gap: var(--space-4); }
+  fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+  legend { font-weight: var(--font-weight-medium); margin-bottom: var(--space-2); }
+  ul.consequences { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); }
+  .row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+  .center { max-width: 520px; margin: var(--space-8, 48px) auto; display: grid; gap: var(--space-4); padding: 0 var(--space-5); }
+  @media (max-width: 639px) { .dash-main { padding: var(--space-4); } .row .btn, .dialog-actions .btn { width: 100%; } }
+</style>
+</head>
+<body>
+
+<section class="screen" aria-labelledby="s1">
+  <p class="screen-label caption" id="s1">SCR-APP-053 Ownership and deletion · default (Owner)</p>
+  <main class="dash-main">
+    <h1>Ownership and deletion</h1>
+    <section class="card">
+      <h2>Transfer ownership</h2>
+      <p class="hint">The Owner is the only person who can delete the business, manage billing and grant support access. You become an Admin when the new Owner accepts.</p>
+      <p><button class="btn btn-secondary">Transfer ownership…</button></p>
+    </section>
+    <section class="card">
+      <h2>Delete business</h2>
+      <p class="hint">Deleting turns off your AI assistant and disconnects every channel straight away. You have 30 days to change your mind; after that, all conversations, contacts, knowledge and files are permanently deleted.</p>
+      <p><button class="btn btn-danger">Delete business…</button></p>
+    </section>
+  </main>
+</section>
+
+<section class="screen" aria-labelledby="s2">
+  <p class="screen-label caption" id="s2">SCR-APP-053 · Transfer dialog (then re-auth) · and transfer pending</p>
+  <main class="dash-main">
+    <form class="card dialog-demo">
+      <h2>Transfer ownership</h2>
+      <fieldset><legend>New Owner</legend>
+        <label><input type="radio" name="o"> Siti Rahmah — siti@kakibakery.sg</label>
+        <label><input type="radio" name="o"> Jason Lim — jason@kakibakery.sg</label>
+      </fieldset>
+      <p class="hint">Siti Rahmah has 7 days to accept. Until then nothing changes. When they accept, you become an Admin.</p>
+      <div class="dialog-actions"><button type="button" class="btn btn-secondary">Cancel</button><button class="btn btn-primary">Send request</button></div>
+    </form>
+    <section class="card">
+      <h2>Transfer ownership</h2>
+      <div class="alert alert-info"><strong>Waiting for Siti Rahmah to accept.</strong> Sent 4:30 pm, 3 Dec. The request ends on 10 Dec 2026 if they don't answer.</div>
+      <dl><div><dt>To</dt><dd>Siti Rahmah, siti@kakibakery.sg</dd></div><div><dt>Sent</dt><dd>4:30 pm, 3 Dec</dd></div><div><dt>Ends</dt><dd>10 Dec 2026</dd></div></dl>
+      <p><button class="btn btn-danger-ghost">Cancel request…</button></p>
+    </section>
+  </main>
+</section>
+
+<section class="screen" aria-labelledby="s3">
+  <p class="screen-label caption" id="s3">SCR-APP-053 · Delete flow: step 1 (export offered) and step 2 (typed name, then re-auth)</p>
+  <main class="dash-main">
+    <div class="card dialog-demo" role="group" aria-label="Step 1">
+      <h2>Before you delete</h2>
+      <p>Download a copy of your data first.</p>
+      <p class="hint">Export ready until 4:30 pm, 4 Dec.</p>
+      <p><a href="#">Go to Export all data</a></p>
+      <div class="dialog-actions"><button class="btn btn-secondary">Cancel</button><button class="btn btn-primary">Continue</button></div>
+    </div>
+    <form class="card dialog-demo" aria-label="Step 2">
+      <h2>Delete Kaki Bakery?</h2>
+      <ul class="consequences">
+        <li>The AI stops replying on all channels.</li>
+        <li>Channels are disconnected; Telegram and your email domain must be connected again if you restore.</li>
+        <li>Your team loses access to the dashboard.</li>
+        <li>On 2 Jan 2027, everything is permanently deleted. This can't be undone.</li>
+      </ul>
+      <div class="field"><label for="cn">Type <strong>Kaki Bakery</strong> to confirm</label><input id="cn" class="input" autocomplete="off"></div>
+      <div class="dialog-actions"><button type="button" class="btn btn-secondary">Cancel</button><button class="btn btn-danger" disabled>Delete business</button></div>
+    </form>
+  </main>
+</section>
+
+<section class="screen" aria-labelledby="s4">
+  <p class="screen-label caption" id="s4">SCR-APP-053 · scheduled state (Owner, focused shell) with banner 6</p>
+  <div class="focused-top"><span class="tenant">Kaki Bakery</span><span class="avatar">T</span></div>
+  <div class="banner" role="region" aria-label="Scheduled for deletion"><span>Kaki Bakery will be deleted on 2 Jan 2027. AI and channels are off.</span><button class="btn btn-sm btn-secondary">Restore business</button></div>
+  <main class="dash-main">
+    <h1>Scheduled for deletion</h1>
+    <section class="card">
+      <dl><div><dt>Deletion requested</dt><dd>4:30 pm, 3 Dec by Tan Ah Kow</dd></div><div><dt>Permanently deleted on</dt><dd>2 Jan 2027 — in 30 days</dd></div></dl>
+      <p class="hint">Until then you can restore everything: conversations, contacts, knowledge, settings and your team. Channels stay off until you turn them on again.</p>
+      <p><button class="btn btn-primary">Restore business…</button></p>
+    </section>
+    <section class="card">
+      <h2>Export all data</h2>
+      <p class="hint">Export ready until 4:30 pm, 4 Dec.</p>
+      <p><button class="btn btn-secondary">Download export</button></p>
+    </section>
+  </main>
+</section>
+
+<section class="screen" aria-labelledby="s5">
+  <p class="screen-label caption" id="s5">SCR-APP-059 · scheduled for deletion (every member except the Owner)</p>
+  <div class="center">
+    <h1>Kaki Bakery is scheduled for deletion</h1>
+    <p class="hint">The Owner has scheduled this business for deletion on 2 Jan 2027. Until then only the Owner can restore it. Contact Tan Ah Kow if you think this is a mistake.</p>
+    <div class="row"><button class="btn btn-secondary">Switch business</button><button class="btn btn-ghost">Sign out</button></div>
+  </div>
+</section>
+
+<section class="screen" aria-labelledby="s6">
+  <p class="screen-label caption" id="s6">SCR-APP-060 Accept ownership · pending (the receiving Admin)</p>
+  <main class="dash-main">
+    <h1>Become the Owner of Kaki Bakery?</h1>
+    <p>Tan Ah Kow (ahkow@kakibakery.sg) wants to hand the business over to you. As Owner you can delete the business, transfer ownership and grant support access. Tan Ah Kow becomes an Admin.</p>
+    <dl><div><dt>Request ends</dt><dd>10 Dec 2026</dd></div></dl>
+    <div class="row"><button class="btn btn-primary">Accept and become Owner</button><button class="btn btn-secondary">Decline</button></div>
+  </main>
+</section>
+
+<section class="screen" aria-labelledby="s7">
+  <p class="screen-label caption" id="s7">Home · incoming transfer notice · SCR-OPS-003 deleting alert</p>
+  <main class="dash-main">
+    <div class="alert alert-info"><strong>Tan Ah Kow wants to make you the Owner of this business.</strong> <a href="#">Review</a></div>
+    <div class="alert alert-danger"><strong>Scheduled for deletion</strong> — the Owner asked on 3 Dec 2026; data is permanently deleted on 2 Jan 2027. Only the Owner can restore it.</div>
+    <p><span class="chip chip-danger">Deleting</span></p>
+  </main>
+</section>
+
+</body>
+</html>
