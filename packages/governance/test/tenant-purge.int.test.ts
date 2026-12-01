@@ -220,6 +220,35 @@ describe('the deletion timer (AC-8, AC-10)', () => {
   });
 });
 
+describe('purge coverage by catalogue (D14)', () => {
+  // Verify: the zero-rows check below only catches a missed table that the seeds fill, so
+  // every table with a tenant_id must also be named in tenant_purge() and be deletable by
+  // kaki_tenant_purge under a policy that applies to it.
+  it('tenant_purge() names every tenant table, with DELETE and a policy for its role', async () => {
+    const def = (
+      await q<{ d: string }>(
+        `select pg_get_functiondef('tenant_purge(uuid,bigint,text,text,jsonb,boolean)'::regprocedure) as d`,
+      )
+    ).rows[0]!.d;
+    const named = [...def.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    const missing: string[] = [];
+    for (const table of await tenantTables()) {
+      const ok = (
+        await q<{ priv: boolean; pol: boolean }>(
+          `select has_table_privilege('kaki_tenant_purge', $1, 'DELETE') as priv,
+                  exists (select 1 from pg_policies p
+                           where p.schemaname = 'public' and p.tablename = $1
+                             and p.cmd in ('ALL', 'DELETE')
+                             and ('public' = any(p.roles) or 'kaki_tenant_purge' = any(p.roles))) as pol`,
+          [table],
+        )
+      ).rows[0]!;
+      if (!named.includes(table) || !ok.priv || !ok.pol) missing.push(table);
+    }
+    expect(missing).toEqual([]);
+  });
+});
+
 describe('the purge job (AC-8, AC-9)', () => {
   let otherBefore: Record<string, number>;
 

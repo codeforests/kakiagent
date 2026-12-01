@@ -37,6 +37,12 @@ const call = (method: Method, url: string, cookie: string, payload?: unknown) =>
     headers: { cookie },
     ...(payload !== undefined ? { payload: payload as Record<string, unknown> } : {}),
   });
+const widgetConfig = (key: string) =>
+  app.inject({
+    method: 'GET',
+    url: `/widget/v1/config?key=${key}`,
+    headers: { origin: 'http://localhost:5175' },
+  });
 const q = async (sql: string, args: unknown[] = []) => (await owner.query(sql, args)).rows;
 const reauth = (who: string, fresh = true) =>
   q(`update sessions set reauth_at = now() - ($2 || ' minutes')::interval where user_id = $1`, [
@@ -305,6 +311,9 @@ describe('tenant deletion (AC-5–AC-7)', () => {
     });
 
     expect((await call('GET', '/exports', cookies.ownerB!)).statusCode).toBe(200);
+    // AC-5, D7 (verify): the widget is refused like a suspended tenant's; the other stays up.
+    expect((await widgetConfig('wk_dev_second')).statusCode).toBe(404);
+    expect((await widgetConfig('wk_dev_bakery')).statusCode).toBe(200);
     const adminExport = await call('GET', '/exports', cookies.adminB!);
     expect(adminExport.statusCode).toBe(403);
     expect(adminExport.json().error).toBe('tenant_deleting');
@@ -340,6 +349,7 @@ describe('tenant deletion (AC-5–AC-7)', () => {
     expect(r.statusCode).toBe(200);
     expect(r.json()).toMatchObject({ restored: true, channelsToReconnect: expect.any(Array) });
     expect((await call('GET', '/channels', cookies.adminB!)).statusCode).toBe(200);
+    expect((await widgetConfig('wk_dev_second')).statusCode).toBe(200);
     expect((await call('GET', '/me', cookies.adminB!)).json().tenant).toMatchObject({
       status: 'active',
       deletion: null,

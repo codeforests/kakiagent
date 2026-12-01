@@ -203,6 +203,21 @@ CREATE OR REPLACE FUNCTION channel_hook_route(p_connection uuid, p_kind text)
     WHERE c.id = p_connection AND c.kind = p_kind AND p_kind = 'telegram'
   $$;--> statement-breakpoint
 
+-- The widget (§4, AC-5, D7; found in verification): resolve_widget_key reports 'deleting' for
+-- an active tenant with a schedule, so the config, logo and hosted privacy page refuse it as
+-- they refuse a suspended one. Same body as 0001 otherwise; CREATE OR REPLACE keeps the owner
+-- and grants.
+GRANT SELECT (delete_after) ON tenants TO kaki_widget_resolver;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION resolve_widget_key(p_key text)
+  RETURNS TABLE (tenant_id uuid, allowed_origins text[], status text)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $$
+    SELECT t.id, t.allowed_origins,
+           CASE WHEN t.status = 'active' AND t.delete_after IS NOT NULL THEN 'deleting' ELSE t.status END
+      FROM tenants t WHERE t.widget_key = p_key
+  $$;--> statement-breakpoint
+
 -- The operator console (§3 Operator, D12): state 'deleting' while scheduled (suspension and
 -- deletion never overlap, D18), the dates on the detail, and the filter. Re-created with the
 -- same owner and grants; status keeps its column name.

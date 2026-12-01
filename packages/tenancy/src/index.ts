@@ -51,7 +51,8 @@ export {
 export interface WidgetInstall {
   tenantId: string;
   allowedOrigins: string[];
-  status: 'active' | 'suspended';
+  /** `deleting` while scheduled for deletion (FEAT-010 D7): refused like `suspended`. */
+  status: 'active' | 'suspended' | 'deleting';
 }
 
 /**
@@ -65,7 +66,7 @@ export async function resolveWidgetKey(zdb: ZoneDb, key: string): Promise<Widget
   const res = await zdb.db.execute<{
     tenant_id: string;
     allowed_origins: string[];
-    status: 'active' | 'suspended';
+    status: 'active' | 'suspended' | 'deleting';
   }>(sql`select tenant_id, allowed_origins, status from resolve_widget_key(${key})`);
   const row = res.rows[0];
   return row
