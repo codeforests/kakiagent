@@ -151,8 +151,9 @@ export function useInboxSocket(enabled = true): void {
       socket.onclose = (e) => {
         if (closed) return;
         setLive('offline');
-        // Refused for the session (4401) or the workspace (4403): `me` routes the user
-        // to sign in or create one, so don't retry (FEAT-005 §3.6).
+        // Refused for the session (4401) or the workspace (4403, also `TENANT_SUSPENDED_CLOSE`
+        // when an operator suspends it, FEAT-070 §5.5): `me` routes the user to sign in,
+        // create a workspace or the suspended page, so don't retry (FEAT-005 §3.6).
         if (e.code === 4401 || e.code === 4403) {
           void queryClient.invalidateQueries({ queryKey: ['me'] });
           return;

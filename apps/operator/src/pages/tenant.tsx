@@ -124,7 +124,9 @@ export function TenantPage() {
                 <PlanChip row={t} caption={false} />
               </p>
             </div>
-            <Link to={`/audit?tenant=${t.id}`}>Operator audit for this tenant</Link>
+            <Link to={`/audit?tenant=${t.id}`} state={{ tenantName: t.name }}>
+              Operator audit for this tenant
+            </Link>
           </div>
           {conflict && (
             <div className="alert alert--info" role="status">

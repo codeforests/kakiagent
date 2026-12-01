@@ -877,3 +877,56 @@ section.card:not(.channel-card, .settings-group),
   flex: none;
   margin-top: var(--space-1);
 }
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-chip);
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
+}
+.filter-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+}
+.filter-chip__remove:hover {
+  color: var(--color-text-primary);
+}
+.filter-chip {
+  position: relative;
+  margin-bottom: var(--space-5);
+}
+.filter-chip__remove {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.filter-chip__remove:focus-visible {
+  outline: 2px solid var(--color-focus);
+}
+.page-head--stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.ops-table__time {
+  white-space: nowrap;
+}

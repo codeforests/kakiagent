@@ -2,6 +2,7 @@ import { EmptyState } from '@kaki/ui';
 import { createBrowserRouter, Navigate } from 'react-router';
 import { TenantPage } from './pages/tenant.tsx';
 import { TenantsPage } from './pages/tenants.tsx';
+import { AuditPage } from './pages/audit.tsx';
 import { SignInPage } from './pages/sign-in.tsx';
 import { TwoStepSetupPage } from './pages/two-step-setup.tsx';
 import { TwoStepPage } from './pages/two-step.tsx';
@@ -20,6 +21,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/tenants" replace /> },
       { path: '/tenants', element: <TenantsPage /> },
       { path: '/tenants/:id', element: <TenantPage /> },
+      { path: '/audit', element: <AuditPage /> },
       {
         path: '*',
         element: (
