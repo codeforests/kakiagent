@@ -6637,12 +6637,12 @@ describe('operator zone (FEAT-070)', () => {
     }
   });
 
+  // FEAT-063: conversations, messages and facts are now SELECT-granted behind the restrictive
+  // support_read policy; the 'support access (FEAT-063)' block proves they return 0 rows
+  // without an open support session.
   it.each([
-    'conversations',
-    'messages',
     'contacts',
     'leads',
-    'facts',
     'usage_events',
     'users',
     'memberships',
@@ -6935,6 +6935,432 @@ describe('operator zone (FEAT-070)', () => {
         `update tenants set status = 'active', suspended_at = null, suspend_reason = null, suspended_by = null where id = $1`,
         [TENANT_B],
       );
+    }
+  });
+});
+
+describe('support access (FEAT-063)', () => {
+  const q = <T extends pg.QueryResultRow = Record<string, unknown>>(
+    sql: string,
+    args: unknown[] = [],
+  ) => owner.query<T>(sql, args);
+  const CONVERSATION_TABLES = [
+    'conversations',
+    'messages',
+    'email_threads',
+    'conversation_owners',
+    'escalations',
+    'message_deliveries',
+    'email_attachments',
+  ];
+  const KNOWLEDGE_TABLES = ['facts', 'kb_sources'];
+  const CONTENT = [...CONVERSATION_TABLES, ...KNOWLEDGE_TABLES];
+  let opA: string;
+  let opB: string;
+  let opSessA: string;
+  let opSessB: string;
+  let ownerA: string;
+
+  /** Seeds one row in every content table for a tenant (as the superuser). */
+  async function seedContent(t: string) {
+    const user = (
+      await q<{ id: string }>(
+        `insert into users (email, display_name) values ($1, 'Support RLS') returning id`,
+        [`support-rls-${randomUUID()}@example.test`],
+      )
+    ).rows[0]!.id;
+    await q(`insert into memberships (tenant_id, user_id, role) values ($1, $2, 'agent')`, [
+      t,
+      user,
+    ]);
+    const conv = (
+      await q<{ id: string }>(
+        `insert into conversations (tenant_id, channel, visitor_id) values ($1, 'email', gen_random_uuid()) returning id`,
+        [t],
+      )
+    ).rows[0]!.id;
+    const msg = (
+      await q<{ id: string }>(
+        `insert into messages (tenant_id, conversation_id, author, body) values ($1, $2, 'visitor', 'support rls') returning id`,
+        [t, conv],
+      )
+    ).rows[0]!.id;
+    await q(
+      `insert into email_threads (tenant_id, conversation_id, subject) values ($1, $2, 's')`,
+      [t, conv],
+    );
+    await q(
+      `insert into conversation_owners (tenant_id, conversation_id, user_id) values ($1, $2, $3)`,
+      [t, conv, user],
+    );
+    await q(
+      `insert into escalations (tenant_id, conversation_id, source, urgent, after_hours) values ($1, $2, 'visitor_button', false, false)`,
+      [t, conv],
+    );
+    await q(
+      `insert into message_deliveries (tenant_id, message_id, conversation_id, connection_id)
+       select $1, $2, $3, id from channel_connections where tenant_id = $1 limit 1`,
+      [t, msg, conv],
+    );
+    await q(
+      `insert into email_attachments (tenant_id, conversation_id, message_id, name, size) values ($1, $2, $3, 'a.pdf', 10)`,
+      [t, conv, msg],
+    );
+    await q(
+      `insert into facts (tenant_id, type, status, value) values ($1, 'faq', 'approved', '{"question":"q","answer":"a"}')`,
+      [t],
+    );
+    await q(
+      `insert into kb_sources (tenant_id, kind, name, url, domain, page_limit, attested_by, attested_at, created_by)
+       values ($1, 'website', 'x.test', 'https://x.test/', 'x.test', 100, 'u', now(), 'u')`,
+      [t],
+    );
+  }
+
+  async function opSession(operator: string) {
+    return (
+      await q<{ id: string }>(
+        `insert into operator_sessions (operator_id, token_hash, expires_at, two_step_at)
+         values ($1, decode(md5(random()::text), 'hex'), now() + interval '8 hours', now()) returning id`,
+        [operator],
+      )
+    ).rows[0]!.id;
+  }
+
+  async function grant(t: string, areas: string[], operator: string | null = opA) {
+    return (
+      await q<{ id: string }>(
+        `insert into support_grants (tenant_id, areas, hours, granted_by, expires_at, operator_id, operator_name)
+         values ($1, $2, 1, $3, now() + interval '1 hour', $4, $5) returning id`,
+        [t, areas, ownerA, operator, operator ? 'Op' : null],
+      )
+    ).rows[0]!.id;
+  }
+
+  async function session(t: string, grantId: string, operator = opA, opSess = opSessA) {
+    return (
+      await q<{ id: string }>(
+        `insert into support_sessions (tenant_id, grant_id, operator_id, operator_name, operator_session_id)
+         values ($1, $2, $3, 'Op', $4) returning id`,
+        [t, grantId, operator, opSess],
+      )
+    ).rows[0]!.id;
+  }
+
+  /** Row counts per table as app_operator with the tenant and the support settings set. */
+  async function counts(
+    tenant: string,
+    tables: string[],
+    ids: { operator?: string; session?: string } = {},
+  ) {
+    return asRole('app_operator', tenant, async (c) => {
+      if (ids.operator)
+        await c.query(`select set_config('app.operator_id', $1, true)`, [ids.operator]);
+      if (ids.session)
+        await c.query(`select set_config('app.support_session_id', $1, true)`, [ids.session]);
+      const out: Record<string, number> = {};
+      for (const t of tables)
+        out[t] = (await c.query(`select count(*)::int as n from ${t}`)).rows[0].n;
+      return out;
+    });
+  }
+  const zeros = (tables: string[]) => Object.fromEntries(tables.map((t) => [t, 0]));
+
+  beforeAll(async () => {
+    opA = (
+      await q<{ id: string }>(
+        `insert into operators (email, display_name) values ('support-a@kakiagent.test', 'Support A') returning id`,
+      )
+    ).rows[0]!.id;
+    opB = (
+      await q<{ id: string }>(
+        `insert into operators (email, display_name) values ('support-b@kakiagent.test', 'Support B') returning id`,
+      )
+    ).rows[0]!.id;
+    opSessA = await opSession(opA);
+    opSessB = await opSession(opB);
+    ownerA = (
+      await q<{ user_id: string }>(
+        `select user_id from memberships where tenant_id = $1 and role = 'owner' limit 1`,
+        [TENANT_A],
+      )
+    ).rows[0]!.user_id;
+    await seedContent(TENANT_A);
+    await seedContent(TENANT_B);
+  });
+
+  afterAll(async () => {
+    await q(`delete from support_sessions`);
+    await q(`delete from support_grants`);
+  });
+
+  it('tenant B cannot read or write tenant A support rows', async () => {
+    const g = await grant(TENANT_A, ['conversations']);
+    await session(TENANT_A, g);
+    for (const role of ['app_dashboard', 'app_operator'] as const) {
+      const rows = await asRole(role, TENANT_B, async (c) => ({
+        g: (await c.query(`select id from support_grants`)).rowCount,
+        s: (await c.query(`select id from support_sessions`)).rowCount,
+      }));
+      expect(rows, role).toEqual({ g: 0, s: 0 });
+    }
+    await expect(
+      asRole('app_dashboard', TENANT_B, (c) =>
+        c.query(
+          `insert into support_grants (tenant_id, areas, hours, expires_at) values ($1, '{knowledge}', 1, now() + interval '1 hour')`,
+          [TENANT_A],
+        ),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    await q(`delete from support_sessions`);
+    await q(`delete from support_grants`);
+  });
+
+  it('every content table returns 0 rows without an open support session', async () => {
+    expect(await counts(TENANT_A, CONTENT)).toEqual(zeros(CONTENT));
+    expect(await counts(TENANT_A, CONTENT, { operator: opA })).toEqual(zeros(CONTENT));
+    expect(await counts(TENANT_A, CONTENT, { operator: opA, session: randomUUID() })).toEqual(
+      zeros(CONTENT),
+    );
+    // A malformed setting is false, not an error.
+    expect(await counts(TENANT_A, CONTENT, { operator: 'x', session: 'y' })).toEqual(
+      zeros(CONTENT),
+    );
+  });
+
+  it('an open session reads only the granted area, of its tenant only', async () => {
+    const g = await grant(TENANT_A, ['conversations']);
+    const s = await session(TENANT_A, g);
+    try {
+      const conv = await counts(TENANT_A, CONTENT, { operator: opA, session: s });
+      for (const t of CONVERSATION_TABLES) expect(conv[t], t).toBeGreaterThan(0);
+      for (const t of KNOWLEDGE_TABLES) expect(conv[t], t).toBe(0);
+      // Tenant A's rows only, even with a hand-written filter on another tenant.
+      const other = await asRole('app_operator', TENANT_A, async (c) => {
+        await c.query(`select set_config('app.operator_id', $1, true)`, [opA]);
+        await c.query(`select set_config('app.support_session_id', $1, true)`, [s]);
+        return (await c.query(`select tenant_id from messages where tenant_id = $1`, [TENANT_B]))
+          .rowCount;
+      });
+      expect(other).toBe(0);
+      // The same session under tenant B's context reads nothing.
+      expect(await counts(TENANT_B, CONTENT, { operator: opA, session: s })).toEqual(
+        zeros(CONTENT),
+      );
+      // Another operator presenting this session reads nothing.
+      expect(await counts(TENANT_A, CONTENT, { operator: opB, session: s })).toEqual(
+        zeros(CONTENT),
+      );
+      // Knowledge, once granted.
+      await q(`update support_grants set areas = '{conversations,knowledge}' where id = $1`, [g]);
+      const both = await counts(TENANT_A, CONTENT, { operator: opA, session: s });
+      for (const t of CONTENT) expect(both[t], t).toBeGreaterThan(0);
+      await q(`update support_grants set areas = '{knowledge}' where id = $1`, [g]);
+      const kb = await counts(TENANT_A, CONTENT, { operator: opA, session: s });
+      for (const t of CONVERSATION_TABLES) expect(kb[t], t).toBe(0);
+      for (const t of KNOWLEDGE_TABLES) expect(kb[t], t).toBeGreaterThan(0);
+    } finally {
+      await q(`delete from support_sessions`);
+      await q(`delete from support_grants`);
+    }
+  });
+
+  it.each([
+    ['ended', `update support_sessions set ended_at = now(), end_reason = 'operator'`],
+    ['idle', `update support_sessions set last_seen_at = now() - interval '31 minutes'`],
+    ['revoked', `update support_grants set revoked_at = now()`],
+    [
+      'expired',
+      `update support_grants set granted_at = now() - interval '2 hours', expires_at = now() - interval '1 minute'`,
+    ],
+    [
+      'a revoked operator session',
+      `update operator_sessions set revoked_at = now() where id = '$OPSESS'`,
+    ],
+    [
+      'an expired operator session',
+      `update operator_sessions set expires_at = now() - interval '1 minute' where id = '$OPSESS'`,
+    ],
+    ['bound to another operator', `update support_grants set operator_id = '$OPB'`],
+  ])('a session that is %s reads nothing', async (_label, change) => {
+    const opSess = await opSession(opA);
+    const g = await grant(TENANT_A, ['conversations', 'knowledge']);
+    const s = await session(TENANT_A, g, opA, opSess);
+    try {
+      const before = await counts(TENANT_A, ['messages', 'facts'], { operator: opA, session: s });
+      expect(before.messages).toBeGreaterThan(0);
+      await q(change.replace('$OPSESS', opSess).replace('$OPB', opB));
+      expect(await counts(TENANT_A, CONTENT, { operator: opA, session: s })).toEqual(
+        zeros(CONTENT),
+      );
+    } finally {
+      await q(`delete from support_sessions`);
+      await q(`delete from support_grants`);
+    }
+  });
+
+  it('app_operator cannot write any content table, even inside a session', async () => {
+    const g = await grant(TENANT_A, ['conversations', 'knowledge']);
+    const s = await session(TENANT_A, g);
+    try {
+      for (const t of CONTENT) {
+        for (const stmt of [
+          `insert into ${t} (tenant_id) values ('${TENANT_A}')`,
+          `update ${t} set tenant_id = tenant_id`,
+          `delete from ${t}`,
+        ]) {
+          await expect(
+            asRole('app_operator', TENANT_A, async (c) => {
+              await c.query(`select set_config('app.operator_id', $1, true)`, [opA]);
+              await c.query(`select set_config('app.support_session_id', $1, true)`, [s]);
+              return c.query(stmt);
+            }),
+            stmt,
+          ).rejects.toThrow(/permission denied/);
+        }
+      }
+    } finally {
+      await q(`delete from support_sessions`);
+      await q(`delete from support_grants`);
+    }
+  });
+
+  it('only app_operator may call support_access_open and the support state functions', async () => {
+    for (const role of [
+      'app_dashboard',
+      'app_agent_visitor',
+      'app_outbox',
+      'app_identity',
+      'app_ingest',
+      'app_export',
+    ] as const) {
+      for (const call of [
+        `select support_access_open('${TENANT_A}', 'conversations')`,
+        `select * from ops_support_state('${TENANT_A}', '${opA}')`,
+        `select * from ops_open_support_sessions('${opA}')`,
+      ])
+        await expect(
+          asRole(role, TENANT_A, (c) => c.query(call)),
+          `${role} ${call}`,
+        ).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it('the dashboard grants and revokes; the operator binds and ends sessions, column by column', async () => {
+    const g = await asRole('app_dashboard', TENANT_A, async (c) => {
+      const id = (
+        await c.query(
+          `insert into support_grants (tenant_id, areas, hours, note, granted_by, expires_at)
+           values ($1, '{knowledge}', 4, 'n', $2, now() + interval '4 hours') returning id`,
+          [TENANT_A, ownerA],
+        )
+      ).rows[0].id;
+      await c.query(`update support_grants set revoked_at = now(), revoked_by = $2 where id = $1`, [
+        id,
+        ownerA,
+      ]);
+      await expect(
+        c.query(`update support_grants set operator_id = null where id = $1`, [id]),
+      ).rejects.toThrow(/permission denied/);
+      return id;
+    });
+    expect(g).toBeTruthy(); // rolled back
+    await expect(
+      asRole('app_dashboard', TENANT_A, (c) =>
+        c.query(`update support_sessions set ended_at = now(), end_reason = 'operator'`),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    const live = await grant(TENANT_A, ['knowledge'], null);
+    try {
+      await asRole('app_operator', TENANT_A, async (c) => {
+        await c.query(
+          `update support_grants set operator_id = $2, operator_name = 'Support A' where id = $1`,
+          [live, opA],
+        );
+        const s = (
+          await c.query(
+            `insert into support_sessions (tenant_id, grant_id, operator_id, operator_name, operator_session_id)
+             values ($1, $2, $3, 'Support A', $4) returning id`,
+            [TENANT_A, live, opA, opSessA],
+          )
+        ).rows[0].id;
+        await c.query(
+          `update support_sessions set last_seen_at = now(), ended_at = now(), end_reason = 'operator' where id = $1`,
+          [s],
+        );
+        await expect(
+          c.query(`update support_grants set revoked_at = now() where id = $1`, [live]),
+        ).rejects.toThrow(/permission denied/);
+      });
+      // A second open session of the same operator under one grant is refused.
+      await session(TENANT_A, live, opA);
+      await expect(session(TENANT_A, live, opA)).rejects.toThrow(/support_sessions_open_uq/);
+    } finally {
+      await q(`delete from support_sessions`);
+      await q(`delete from support_grants`);
+    }
+  });
+
+  it('ops_support_state and ops_open_support_sessions report the live grant and open sessions', async () => {
+    const g = await grant(TENANT_A, ['conversations']);
+    const s = await session(TENANT_A, g);
+    try {
+      const [state] = await asRole(
+        'app_operator',
+        null,
+        async (c) =>
+          (await c.query(`select * from ops_support_state($1, $2)`, [TENANT_A, opA])).rows,
+      );
+      expect(state).toMatchObject({ grant_id: g, operator_id: opA, my_session_id: s });
+      const name = (await q(`select display_name from users where id = $1`, [ownerA])).rows[0]!;
+      expect(state.granted_by_name).toBe(name.display_name);
+      const forB = await asRole(
+        'app_operator',
+        null,
+        async (c) =>
+          (await c.query(`select * from ops_support_state($1, $2)`, [TENANT_A, opB])).rows,
+      );
+      expect(forB[0]).toMatchObject({ grant_id: g, my_session_id: null });
+      const open = await asRole(
+        'app_operator',
+        null,
+        async (c) => (await c.query(`select * from ops_open_support_sessions($1)`, [opA])).rows,
+      );
+      expect(open).toEqual([{ tenant_id: TENANT_A, session_id: s, grant_id: g }]);
+      await q(`update support_grants set revoked_at = now() where id = $1`, [g]);
+      const none = await asRole(
+        'app_operator',
+        null,
+        async (c) =>
+          (await c.query(`select * from ops_support_state($1, $2)`, [TENANT_A, opA])).rows,
+      );
+      expect(none).toEqual([]);
+    } finally {
+      await q(`delete from support_sessions`);
+      await q(`delete from support_grants`);
+    }
+  });
+
+  it('the export zone reads both tables without operator IDs', async () => {
+    const g = await grant(TENANT_A, ['conversations']);
+    await session(TENANT_A, g);
+    try {
+      await asRole('app_export', TENANT_A, async (c) => {
+        expect((await c.query(`select id, operator_name from support_grants`)).rowCount).toBe(1);
+        expect((await c.query(`select id, end_reason from support_sessions`)).rowCount).toBe(1);
+      });
+      for (const stmt of [
+        `select operator_id from support_grants`,
+        `select operator_id from support_sessions`,
+        `select operator_session_id from support_sessions`,
+      ])
+        await expect(
+          asRole('app_export', TENANT_A, (c) => c.query(stmt)),
+          stmt,
+        ).rejects.toThrow(/permission denied/);
+    } finally {
+      await q(`delete from support_sessions`);
+      await q(`delete from support_grants`);
     }
   });
 });

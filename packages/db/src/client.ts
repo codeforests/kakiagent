@@ -73,6 +73,30 @@ export async function withMember<T>(
   });
 }
 
+/**
+ * `withTenant` plus `app.operator_id` and `app.support_session_id` (FEAT-063 §5.2): the
+ * restrictive `support_read` policies let the operator zone read a tenant's content only
+ * through `support_access_open()`, which checks this pair. Both IDs come from the verified
+ * operator session and the server-side support session row, never a request.
+ */
+export async function withSupport<T>(
+  zdb: ZoneDb,
+  tenantId: string,
+  ids: { operatorId: string; supportSessionId: string },
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  if (!UUID_RE.test(ids.operatorId)) throw new Error('withSupport: operatorId must be a UUID');
+  if (!UUID_RE.test(ids.supportSessionId))
+    throw new Error('withSupport: supportSessionId must be a UUID');
+  return withTenant(zdb, tenantId, async (tx) => {
+    await tx.execute(sql`select set_config('app.operator_id', ${ids.operatorId}, true)`);
+    await tx.execute(
+      sql`select set_config('app.support_session_id', ${ids.supportSessionId}, true)`,
+    );
+    return fn(tx);
+  });
+}
+
 export async function ping(zdb: ZoneDb): Promise<boolean> {
   const res = await zdb.pool.query('select 1 as ok');
   return res.rows[0]?.ok === 1;
