@@ -35,7 +35,7 @@ Read `docs/02-design/design.md` §4 (`button`, `input`/`field`, `select`, `table
   1. **Business** (`th scope="row"`): name as the link to `/tenants/:id`, slug below in `mono` caption.
   2. **Plan:** chip `neutral` "Starter"/"Growth"/"Pro"; trial: chip `info` "Growth trial" with caption "{n} days left"; trial ended: chip `warning` "Trial ended" with caption "on Growth".
   3. **State:** chip `success` "Active" / chip `danger` "Suspended".
-  4. **Conversations (month):** "1,240 / 3,000" (`num`) and a meter bar under it (`role="meter"`, `aria-valuenow`, `aria-valuemax` = fair use, `aria-valuetext` "1,240 of 3,000 conversations"); fill `--color-accent-default`, ≥ 80 % `--color-warning-…`, > 100 % `--color-danger-…` plus the text "Over fair use" (colour never alone).
+  4. **Conversations (month):** "1,240 / 3,000" (`num`) and a meter bar under it (`role="meter"`, `aria-valuenow`, `aria-valuemax` = fair use, `aria-valuetext` "1,240 of 3,000 conversations"); fill `--color-accent-default`, ≥ 80 % `--color-warning-default`, > 100 % `--color-danger-default` plus the text "Over fair use" (colour never alone).
   5. **LLM spend (7 days):** "US$4.12" right-aligned `num`.
   6. **Channels:** dots with text: "3 live", "1 problem" (danger dot + text), "None connected"; dots are decorative.
   7. **Last active:** relative ("2 h ago", "3 Dec") with `<time datetime>` and the full SGT date-time in `title`.
