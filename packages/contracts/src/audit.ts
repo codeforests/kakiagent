@@ -10,7 +10,7 @@ export const AUDIT_EVENT_GROUPS = [
   { key: 'knowledge', prefixes: ['fact.', 'kb.', 'kb_source.', 'correction.'] },
   { key: 'approvals', prefixes: ['approval.', 'rules.'] },
   { key: 'contacts', prefixes: ['contact.', 'consent.', 'lead.', 'tracking.', 'dsr.'] },
-  { key: 'team', prefixes: ['member.', 'tenant.', 'terms.'] },
+  { key: 'team', prefixes: ['member.', 'tenant.', 'terms.', 'ownership.'] },
   { key: 'settings', prefixes: ['settings.', 'widget.', 'channel.', 'onboarding.', 'escalation.'] },
   { key: 'audit', prefixes: ['audit.'] },
 ] as const;

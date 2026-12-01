@@ -31,6 +31,10 @@ const SUBJECT: Record<NotificationKind, string> = {
   dsr_due_soon: 'A data request is due within 7 days',
   export_ready: 'Your data export is ready',
   export_failed: "Your data export didn't finish",
+  ownership_transfer_requested: 'You are asked to become the Owner',
+  ownership_transfer_answered: 'Your ownership transfer was answered',
+  tenant_deletion_scheduled: 'Your business is scheduled for deletion',
+  tenant_deletion_reminder: 'Your business will be deleted in 7 days',
 };
 
 const LINE: Record<NotificationKind, string> = {
@@ -50,6 +54,14 @@ const LINE: Record<NotificationKind, string> = {
   export_ready:
     'The export of all your business data is ready. Download it from the Export all data page within 24 hours.',
   export_failed: "We couldn't build your data export. Try again from the Export all data page.",
+  ownership_transfer_requested:
+    'The Owner asked you to take over ownership of this business. Accept or decline within 7 days.',
+  ownership_transfer_answered:
+    'The Admin you asked to take over ownership answered. See the Team page for your role now.',
+  tenant_deletion_scheduled:
+    'The Owner scheduled this business for deletion. Its AI and channels are off. All its data is deleted after 30 days unless the Owner restores it.',
+  tenant_deletion_reminder:
+    'This business and all its data will be deleted in 7 days. To keep it, restore it from the Ownership and deletion page. Download an export first if you need one.',
 };
 
 const escapeHtml = (s: string) =>

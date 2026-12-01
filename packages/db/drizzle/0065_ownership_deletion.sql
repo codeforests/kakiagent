@@ -62,6 +62,9 @@ CREATE POLICY tenant_isolation ON ownership_transfers USING (tenant_id = app_cur
 GRANT SELECT ON ownership_transfers TO app_dashboard;--> statement-breakpoint
 GRANT INSERT (tenant_id, from_user, to_user, expires_at) ON ownership_transfers TO app_dashboard;--> statement-breakpoint
 GRANT UPDATE (status, answered_at, cancel_reason) ON ownership_transfers TO app_dashboard;--> statement-breakpoint
+-- A role change or deactivation of the target cancels its pending transfer (identity's
+-- updateMember, §5.1).
+GRANT SELECT (tenant_id, id, to_user, status), UPDATE (status, answered_at, cancel_reason) ON ownership_transfers TO app_identity;--> statement-breakpoint
 -- The tenant data export (EXPORT_STORES): user IDs are replaced by emails in the file.
 GRANT SELECT ON ownership_transfers TO app_export;--> statement-breakpoint
 

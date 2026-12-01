@@ -15,7 +15,12 @@ export const SETTINGS_PATH = '/account/notifications';
  * Where an alert's "Open in KakiAgent" goes (FEAT-052 §5.1): always the signed-in dashboard,
  * never a link carrying visitor data (D12). FEAT-056's `linkOf` puts the signed approval link first (`alertLink`).
  */
-export function linkFor(kind: NotificationKind, subject: Subject, appUrl: string): string {
+export function linkFor(
+  kind: NotificationKind,
+  subject: Subject,
+  appUrl: string,
+  tenantId?: string,
+): string {
   const base = appUrl.replace(/\/+$/, '');
   switch (kind) {
     case 'escalation':
@@ -36,6 +41,17 @@ export function linkFor(kind: NotificationKind, subject: Subject, appUrl: string
     case 'export_ready':
     case 'export_failed':
       return `${base}/settings/export`;
+    // FEAT-010 §4: the Accept ownership page switches to the transfer's workspace first.
+    case 'ownership_transfer_requested':
+      return tenantId
+        ? `${base}/ownership/accept?workspace=${encodeURIComponent(tenantId)}`
+        : `${base}/ownership/accept`;
+    // The old Owner may be an Admin by now, so the team page (both roles can open it).
+    case 'ownership_transfer_answered':
+      return `${base}/settings/team`;
+    case 'tenant_deletion_scheduled':
+    case 'tenant_deletion_reminder':
+      return `${base}/settings/ownership`;
   }
 }
 
@@ -45,5 +61,5 @@ export function settingsLink(appUrl: string): string {
 
 /** The alert's link: the injected `linkOf` first, else the kind's dashboard page. */
 export function alertLink(linkOf: LinkOf | undefined, item: LinkItem, appUrl: string): string {
-  return linkOf?.(item) ?? linkFor(item.kind, item.subject, appUrl);
+  return linkOf?.(item) ?? linkFor(item.kind, item.subject, appUrl, item.tenantId);
 }

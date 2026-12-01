@@ -154,3 +154,32 @@ describe('approval link copy (FEAT-056 §5.2)', () => {
     expect(digestEmail([item()], ctx).text).not.toContain(APPROVAL_LINK_NOTE);
   });
 });
+
+describe('ownership and deletion alerts (FEAT-010 D10)', () => {
+  it('have their subject, line and link, and are never muted', () => {
+    const kinds = [
+      'ownership_transfer_requested',
+      'ownership_transfer_answered',
+      'tenant_deletion_scheduled',
+      'tenant_deletion_reminder',
+    ] as const;
+    for (const kind of kinds) {
+      expect(muteEvent(kind)).toBeNull();
+      expect(alertEmail(item({ kind }), ctx).subject).toMatch(/^\[Kaki <Bakery> & Co\] \w/);
+    }
+    expect(
+      linkFor(
+        'ownership_transfer_requested',
+        { type: 'ownership_transfer', id: 'x' },
+        'https://app.test/',
+        '7f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b',
+      ),
+    ).toBe('https://app.test/ownership/accept?workspace=7f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b');
+    expect(
+      linkFor('tenant_deletion_reminder', { type: 'tenant', id: 'x' }, 'https://app.test'),
+    ).toBe('https://app.test/settings/ownership');
+    expect(alertEmail(item({ kind: 'tenant_deletion_reminder' }), ctx).text).toContain(
+      'will be deleted in 7 days',
+    );
+  });
+});

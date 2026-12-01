@@ -54,6 +54,10 @@ export const DSR_STORES: Record<string, DsrStoreEntry> = {
     action: 'keep',
     why: 'support access records of staff and operators, not data subjects (FEAT-063 D9)',
   },
+  ownership_transfers: {
+    action: 'keep',
+    why: 'staff role records, not data subjects (FEAT-010 §4)',
+  },
   outbox: { action: 'keep', why: 'IDs-only job rows, short-lived' },
   audit_entries: { action: 'keep', why: 'IDs-only hash chain (ADR-014)' },
   audit_heads: { action: 'keep', why: 'chain head' },

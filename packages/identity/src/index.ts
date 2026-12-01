@@ -142,4 +142,19 @@ export {
   updateProfile,
   type AccountView,
 } from './account.js';
-export { displayNameOf, inboxMembers, memberNames } from './names.js';
+export { displayNameOf, inboxMembers, memberContacts, memberNames } from './names.js';
+export {
+  acceptTransfer,
+  cancelTransfer,
+  declineTransfer,
+  incomingTransfer,
+  OwnershipError,
+  ownershipState,
+  requestTransfer,
+  transferFor,
+  TRANSFER_DAYS,
+  type OwnershipErrorCode,
+  type TransferCancelReason,
+  type TransferRecord,
+  type TransferState,
+} from './ownership.js';
