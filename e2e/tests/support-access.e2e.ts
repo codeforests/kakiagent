@@ -199,7 +199,7 @@ test('Owner grants support access, operator reads under it, Owner revokes', asyn
   await expect(grant.getByText('Choose at least one.').first()).toBeVisible();
   await grant.getByLabel(/^Conversations —/).check();
   await grant.getByLabel(/^Knowledge —/).check();
-  await grant.getByLabel('4 hours').check();
+  await grant.getByLabel('4 hours', { exact: true }).check();
   await grant.getByLabel('What do you need help with? (optional)').fill('A fact looks wrong.');
   await grant.getByRole('button', { name: 'Grant access' }).click();
   await confirmByEmail(page, context);
