@@ -238,7 +238,7 @@ Feature IDs are in definition order and are permanent: they are never renumbered
 
 | ID | Feature | Pri | FRs | UCs | Screens | Blocks / endpoints | Data |
 |---|---|---|---|---|---|---|---|
-| FEAT-070 | Operator console: MFA sign-in, tenants, plan change, suspension, operator audit | M | DSH-06, DSH-04 (p) | UC-34 | SCR-OPS-001, -002, -003, -008, SCR-APP-059 (p: suspended) | operator API (separate role) | operators, tenants |
+| FEAT-070 | Operator console: MFA sign-in, tenants, plan change, suspension, operator audit | M | DSH-06, DSH-04 (p), AUTH-02 (p: operator sessions), AUTH-03 (p: operator MFA), NFR-05 (p: operator MFA) | UC-34 | SCR-OPS-001, -002, -003, -008, SCR-APP-059 (p: suspended) | operator API (separate role) | operators, tenants |
 | FEAT-071 | Abuse protection and spend alerts (rate limits, WAF rate and managed rules, 3× spend alert; Bot Control deferred until abuse appears, ADR-023) | M | GOV-13 | UC-34 | SCR-OPS-006, SCR-WGT-002 (p: rate-limited) | Valkey limits; WAF rules (Terraform); spend alarm | usage_events |
 | FEAT-072 | Security incident register and tenant notifications | M | GOV-10 | UC-38 | SCR-OPS-007 | incident runbook | incidents |
 | FEAT-073 | Legal documents, versions, re-acceptance and sub-processor notices | M | GOV-07 (p), AUTH-08 (p) | UC-34 | SCR-OPS-009 | document versions | legal_documents |
