@@ -20,6 +20,7 @@ import {
 import { PlanChip, StateChip } from '../parts/chips.tsx';
 import { FairUseMeter } from '../parts/meter.tsx';
 import { ToastRegion } from '../parts/toast.tsx';
+import { SupportCard } from './tenant-support.tsx';
 import {
   ChangePlanDialog,
   SuspendDialog,
@@ -153,6 +154,7 @@ export function TenantPage() {
             <UsageCard t={t} />
             <ChannelsCard t={t} />
             <AccountCard t={t} />
+            <SupportCard t={t} stepUpFresh={me.data?.stepUpFresh ?? false} />
             {t.status === 'active' && (
               <section className="card" aria-labelledby="status-title">
                 <h2 className="section-title" id="status-title">

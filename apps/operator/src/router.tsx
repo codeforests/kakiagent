@@ -1,5 +1,11 @@
 import { EmptyState } from '@kaki/ui';
 import { createBrowserRouter, Navigate } from 'react-router';
+import {
+  SupportConversation,
+  SupportIndex,
+  SupportKnowledge,
+  SupportLayout,
+} from './pages/support.tsx';
 import { TenantPage } from './pages/tenant.tsx';
 import { TenantsPage } from './pages/tenants.tsx';
 import { AuditPage } from './pages/audit.tsx';
@@ -21,6 +27,15 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/tenants" replace /> },
       { path: '/tenants', element: <TenantsPage /> },
       { path: '/tenants/:id', element: <TenantPage /> },
+      {
+        path: '/tenants/:id/support',
+        element: <SupportLayout />,
+        children: [
+          { index: true, element: <SupportIndex /> },
+          { path: 'knowledge', element: <SupportKnowledge /> },
+          { path: 'conversations/:cid', element: <SupportConversation /> },
+        ],
+      },
       { path: '/audit', element: <AuditPage /> },
       {
         path: '*',

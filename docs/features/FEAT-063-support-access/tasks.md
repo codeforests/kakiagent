@@ -18,7 +18,7 @@
 
 - [x] T6 — Dashboard: SCR-APP-052 `pages/support-access.tsx` + `lib/support-access.ts` at `/settings/support-access` (grant dialog with `useReauthGuard`, revoke confirm, history, sessions), Settings row (Owner), the support banner in `shell/banners.tsx`, `lib/audit.ts` texts for the five events (ui-design.md; AC-7, AC-9)
       Done when: `pnpm --filter @kaki/dashboard test` (unit: grant validation, state and end-reason texts, banner text) and `pnpm --filter @kaki/dashboard typecheck` pass.
-- [ ] T7 — Operator console: SCR-OPS-003 Support access card (open session with step-up), SCR-OPS-004 `pages/support.tsx` (tabs Conversations and Knowledge, conversation read view, `parts/support-banner.tsx`, ended state) (ui-design.md; AC-4, AC-9)
+- [x] T7 — Operator console: SCR-OPS-003 Support access card (open session with step-up), SCR-OPS-004 `pages/support.tsx` (tabs Conversations and Knowledge, conversation read view, `parts/support-banner.tsx`, ended state) (ui-design.md; AC-4, AC-9)
       Done when: `pnpm --filter @kaki/operator test` and typecheck pass.
 - [ ] T8 — E2E `e2e/support-access.e2e.ts`: Owner grants (re-auth) and sees the banner; operator (dev seed, through Mailpit and TOTP) opens a session, reads a conversation and facts; Owner revokes; operator sees "Support access ended"; axe at 1440 and 375 on SCR-APP-052 and SCR-OPS-004 (AC-9)
       Done when: the spec typechecks and lints. Note: runs in the verify stage's GitHub CI (no Docker here). Inputs must not depend on the time of day (STATE.md).
