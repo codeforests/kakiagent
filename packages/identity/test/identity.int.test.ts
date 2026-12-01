@@ -201,8 +201,29 @@ describe('sessions (AUTH-02)', () => {
     const r = await authenticate(id(), s.token);
     expect(r).toMatchObject({
       ok: true,
-      auth: { tenantId: TENANT_A, role: 'owner', email: 'owner@kaki-bakery.test' },
+      auth: {
+        tenantId: TENANT_A,
+        role: 'owner',
+        email: 'owner@kaki-bakery.test',
+        tenantStatus: 'active',
+      },
     });
+    // A suspended tenant still authenticates, with its status (FEAT-070 §5.5).
+    await owner.query(
+      `update tenants set status = 'suspended', suspended_at = now(), suspend_reason = 'other' where id = $1`,
+      [TENANT_A],
+    );
+    try {
+      expect(await authenticate(id(), s.token)).toMatchObject({
+        ok: true,
+        auth: { tenantId: TENANT_A, tenantStatus: 'suspended' },
+      });
+    } finally {
+      await owner.query(
+        `update tenants set status = 'active', suspended_at = null, suspend_reason = null where id = $1`,
+        [TENANT_A],
+      );
+    }
     const stored = await owner.query(`select token_hash from sessions where token_hash = $1`, [
       hashToken(s.token),
     ]);

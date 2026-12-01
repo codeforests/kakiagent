@@ -2108,6 +2108,14 @@ export type RealtimeEvent = z.infer<typeof RealtimeEvent>;
  */
 export const SessionEndedEvent = z.object({ type: z.literal('session_ended') });
 export type SessionEndedEvent = z.infer<typeof SessionEndedEvent>;
+/**
+ * An operator suspended the tenant (FEAT-070 §5.5), on `channels.inbox`: the realtime role
+ * closes the tenant's sockets with 4403 `tenant_suspended`. Never sent to clients.
+ */
+export const TenantSuspendedEvent = z.object({ type: z.literal('tenant_suspended') });
+export type TenantSuspendedEvent = z.infer<typeof TenantSuspendedEvent>;
+/** The WebSocket close for a suspended tenant (FEAT-070 §5.5); the dashboard refetches `/me`. */
+export const WS_TENANT_SUSPENDED = { code: 4403, reason: 'tenant_suspended' } as const;
 
 // ---- Queue payloads (outbox → SQS; ADR-012) --------------------------------------
 

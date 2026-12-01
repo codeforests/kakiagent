@@ -75,6 +75,8 @@ export async function resolveWidgetKey(zdb: ZoneDb, key: string): Promise<Widget
 
 export interface VisitorTenantState {
   aiPaused: boolean;
+  /** An operator suspended the tenant (FEAT-070 D8): the send gate closes as for `aiPaused`. */
+  suspended: boolean;
   businessName: string;
   gstRegistered: boolean;
   /** Reply routing policy (ADR-007 decision 1, FEAT-004 D10); its shape is llm-gateway's `RoutePolicy`. */
@@ -91,7 +93,7 @@ export interface VisitorTenantState {
 /**
  * The current tenant's kill-switch flag and public profile values, for the visitor
  * scope (ADR-013 decision 3; FEAT-022 D10), through the `visitor_tenant_state()`
- * function (migration 0003). Null without a tenant context: callers treat that as
+ * function (migration 0003; `suspended` since 0063). Null without a tenant context: callers treat that as
  * paused (fail closed).
  */
 export async function visitorTenantState(tx: Tx): Promise<VisitorTenantState | null> {
@@ -116,18 +118,20 @@ export async function visitorTenantState(tx: Tx): Promise<VisitorTenantState | n
     fallback_en: string | null;
     fallback_zh: string | null;
     holidays: unknown;
+    suspended: boolean;
   }>(
     sql`select ai_paused, business_name, gst_registered, route_complexity_threshold,
                route_min_confidence, cost_governor_step, hours, open_on_public_holidays,
                bot_name, tone, emoji, greeting_en, greeting_zh, disclosure_note_en,
                disclosure_note_zh, after_hours_en, after_hours_zh, fallback_en, fallback_zh,
-               holidays
+               holidays, suspended
         from visitor_tenant_state()`,
   );
   const row = res.rows[0];
   return row
     ? {
         aiPaused: row.ai_paused,
+        suspended: row.suspended,
         businessName: row.business_name,
         gstRegistered: row.gst_registered,
         routePolicy: {

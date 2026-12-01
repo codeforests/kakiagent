@@ -9,6 +9,7 @@ import Fastify from 'fastify';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import { sseFrame } from './sse.js';
+import { closeForInboxEvent, wsRefusal } from './ws-gate.js';
 
 export interface Deps {
   config: Config;
@@ -153,21 +154,20 @@ export async function buildApp(deps: Deps) {
       socket.close(4401, 'unauthorized');
       return;
     }
-    // A session that still owes the code challenge or enrolment gets nothing (FEAT-006 §5.3).
-    if (result.auth.mfa === 'challenge') {
-      socket.close(4401, 'mfa_required');
-      return;
-    }
-    if (result.auth.mfa === 'enrol') {
-      socket.close(4403, 'mfa_enrolment_required');
-      return;
-    }
+    // Two-step owed (FEAT-006 §5.3), no workspace, or a suspended tenant (FEAT-070 §5.5).
+    const refusal = wsRefusal(result.auth);
     const { tenantId } = result.auth;
-    if (!tenantId) {
-      socket.close(4403, 'no_workspace');
+    if (refusal || !tenantId) {
+      socket.close(refusal?.code ?? 4403, refusal?.reason ?? 'no_workspace');
       return;
     }
     const unsubscribe = await subscriber.subscribe(channels.inbox(tenantId), (e) => {
+      // An operator suspended the tenant: close with 4403 so the dashboard refetches /me.
+      const close = closeForInboxEvent(e);
+      if (close) {
+        if (socket.readyState === socket.OPEN) socket.close(close.code, close.reason);
+        return;
+      }
       const parsedEvent = RealtimeEvent.safeParse(e);
       if (parsedEvent.success && socket.readyState === socket.OPEN)
         socket.send(JSON.stringify(parsedEvent.data));
