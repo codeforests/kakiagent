@@ -77,6 +77,8 @@ export interface VisitorTenantState {
   aiPaused: boolean;
   /** An operator suspended the tenant (FEAT-070 D8): the send gate closes as for `aiPaused`. */
   suspended: boolean;
+  /** Scheduled for deletion (FEAT-010 D7): closes the gate like `suspended`. */
+  deleting: boolean;
   businessName: string;
   gstRegistered: boolean;
   /** Reply routing policy (ADR-007 decision 1, FEAT-004 D10); its shape is llm-gateway's `RoutePolicy`. */
@@ -119,12 +121,13 @@ export async function visitorTenantState(tx: Tx): Promise<VisitorTenantState | n
     fallback_zh: string | null;
     holidays: unknown;
     suspended: boolean;
+    deleting: boolean;
   }>(
     sql`select ai_paused, business_name, gst_registered, route_complexity_threshold,
                route_min_confidence, cost_governor_step, hours, open_on_public_holidays,
                bot_name, tone, emoji, greeting_en, greeting_zh, disclosure_note_en,
                disclosure_note_zh, after_hours_en, after_hours_zh, fallback_en, fallback_zh,
-               holidays, suspended
+               holidays, suspended, deleting
         from visitor_tenant_state()`,
   );
   const row = res.rows[0];
@@ -132,6 +135,7 @@ export async function visitorTenantState(tx: Tx): Promise<VisitorTenantState | n
     ? {
         aiPaused: row.ai_paused,
         suspended: row.suspended,
+        deleting: row.deleting,
         businessName: row.business_name,
         gstRegistered: row.gst_registered,
         routePolicy: {

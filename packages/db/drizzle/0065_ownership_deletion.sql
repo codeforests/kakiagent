@@ -528,3 +528,20 @@ CREATE OR REPLACE FUNCTION audit_entries_immutable() RETURNS trigger
     END IF;
     RAISE EXCEPTION 'audit: entries are append-only (%)', TG_OP USING ERRCODE = '42501';
   END $$;
+--> statement-breakpoint
+
+-- authenticate() (identity zone) reports a deleting tenant (§4, AC-6): user_workspaces()
+-- reads 'deleting' for an active tenant with a schedule. Same columns and grants as 0040.
+GRANT SELECT (delete_after) ON tenants TO kaki_workspaces;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION user_workspaces(p_user uuid)
+  RETURNS TABLE (tenant_id uuid, name text, status text, role text)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $$
+    SELECT t.id, t.name,
+           CASE WHEN t.status = 'active' AND t.delete_after IS NOT NULL THEN 'deleting' ELSE t.status END,
+           m.role
+    FROM memberships m JOIN tenants t ON t.id = m.tenant_id
+    WHERE m.user_id = p_user AND m.status = 'active'
+    ORDER BY t.name, t.id
+  $$;

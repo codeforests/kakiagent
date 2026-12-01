@@ -20,7 +20,7 @@ export interface AuthContext {
    * The active tenant's status (FEAT-070 §5.5); null without an active membership. The API
    * refuses tenant routes and realtime refuses sockets while it is `suspended`.
    */
-  tenantStatus: 'active' | 'suspended' | null;
+  tenantStatus: 'active' | 'suspended' | 'deleting' | null;
   /** The Owner's grant to an Agent to decide approvals (D3; FEAT-007); false without one. */
   approvalRights: boolean;
   /**
@@ -51,7 +51,7 @@ interface Row extends Record<string, unknown> {
   role: Role | null;
   membership_status: string | null;
   approval_rights: boolean | null;
-  tenant_status: 'active' | 'suspended' | null;
+  tenant_status: 'active' | 'suspended' | 'deleting' | null;
   mfa_enrolled: boolean;
   mfa_passed: boolean;
   tenant_requires_mfa: boolean;

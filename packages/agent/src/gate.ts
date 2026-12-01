@@ -38,10 +38,11 @@ export const conversationOpen = (status: ConversationStatus, hasOwner: boolean) 
 /**
  * The tenant part of the gate: a known tenant, kill switch off, not suspended. Suspension
  * closes it like the kill switch, with the same `paused` reason, so every caller already
- * holds back AI turns and sends on every channel (FEAT-070 D8).
+ * holds back AI turns and sends on every channel (FEAT-070 D8). A business scheduled for
+ * deletion is closed the same way (FEAT-010 D7).
  */
 export function tenantOpen(tenant: VisitorTenantState | null): tenant is VisitorTenantState {
-  return tenant !== null && !tenant.aiPaused && !tenant.suspended;
+  return tenant !== null && !tenant.aiPaused && !tenant.suspended && !tenant.deleting;
 }
 
 export async function aiAllowed(

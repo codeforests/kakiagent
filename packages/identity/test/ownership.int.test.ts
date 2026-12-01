@@ -374,6 +374,7 @@ describe('decline, cancel and member changes (AC-4)', () => {
 
   it("the Owner's cancel, and the target's role change or deactivation, cancel it", async () => {
     const admin = await member('admin');
+    const earlier = (await chain(TENANT_A, 'ownership.transfer_cancelled')).length;
     const t = await dash(TENANT_A, (tx) =>
       requestTransfer(tx, { tenantId: TENANT_A, ownerId: ownerA, targetUserId: admin }),
     );
@@ -435,7 +436,9 @@ describe('decline, cancel and member changes (AC-4)', () => {
       });
     }
     expect(
-      (await chain(TENANT_A, 'ownership.transfer_cancelled')).map((e) => e.payload.reason),
+      (await chain(TENANT_A, 'ownership.transfer_cancelled'))
+        .slice(earlier)
+        .map((e) => e.payload.reason),
     ).toEqual(['owner', 'member_changed', 'member_changed']);
   });
 

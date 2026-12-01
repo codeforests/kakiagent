@@ -6,6 +6,7 @@ import {
   AlreadySuspendedError,
   NotSuspendedError,
   SamePlanError,
+  TenantDeletingError,
   TenantNotFoundError,
 } from './errors.js';
 import type { PlanTier } from './plans.js';
@@ -26,13 +27,17 @@ interface Current extends Record<string, unknown> {
   status: 'active' | 'suspended';
   plan: PlanTier;
   plan_assigned_at: Date | null;
+  deleting: boolean;
 }
 
 async function current(tx: Tx, tenantId: string): Promise<Current> {
   const { rows } = await tx.execute<Current>(
-    sql`select status, plan, plan_assigned_at from tenants where id = ${tenantId}`,
+    sql`select status, plan, plan_assigned_at, delete_after is not null as deleting
+          from tenants where id = ${tenantId} for update`,
   );
   if (!rows[0]) throw new TenantNotFoundError();
+  // FEAT-010 D12: nothing changes on a business that is scheduled for deletion.
+  if (rows[0].deleting) throw new TenantDeletingError();
   return rows[0];
 }
 

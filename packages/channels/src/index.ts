@@ -61,6 +61,7 @@ export {
   type HealthTransition,
   type VisitorChannel,
 } from './connections.js';
+export { closeChannelsForDeletion, type ChannelsClosed } from './deletion.js';
 
 /**
  * CHN-11: the widget works only on allowed origins. Exact match on scheme, host and

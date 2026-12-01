@@ -3,6 +3,7 @@ export {
   AlreadySuspendedError,
   NotSuspendedError,
   SamePlanError,
+  TenantDeletingError,
   TenantNotFoundError,
 } from './errors.js';
 export {
