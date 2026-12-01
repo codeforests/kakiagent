@@ -9,6 +9,7 @@ const READY = [
   'http://localhost:3003/readyz', // ingest-worker
   'http://localhost:3004/readyz', // scheduler-worker
   'http://localhost:5173/', // dashboard
+  'http://localhost:5174/', // operator console
   'http://localhost:5175/', // widget host page
 ];
 

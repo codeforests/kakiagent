@@ -22,13 +22,7 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
  *   and `ops_tenant()` (FEAT-070 D1, D6).
  */
 export type TrustZone =
-  | 'dashboard'
-  | 'visitor'
-  | 'outbox'
-  | 'identity'
-  | 'ingest'
-  | 'export'
-  | 'operator';
+  'dashboard' | 'visitor' | 'outbox' | 'identity' | 'ingest' | 'export' | 'operator';
 
 export interface ZoneDb {
   zone: TrustZone;

@@ -1,25 +1,24 @@
 # Handoff: FEAT-070 — Operator console
-Branch: feat/FEAT-070-operator-console · PR: none · Updated: 2026-12-01 by build (backend)
-Stage done: build (T1–T5 of 9; backend complete)
-Next: build (UI, T6–T9) — kickoff: "Build FEAT-070 (UI) on branch feat/FEAT-070-operator-console. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
+Branch: feat/FEAT-070-operator-console · PR: PR_LINK · Updated: 2026-12-01 by build (UI)
+Stage done: build (T1–T9 of 9; developer-done)
+Next: verify — kickoff: "Verify FEAT-070 on branch feat/FEAT-070-operator-console. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
 ## What the next stage needs
-- Routes: `/ops/v1/*` exactly as design §3 (`apps/api/src/operator.ts`). Contracts in `@kaki/contracts` section "Operator API": `OperatorMe`, `OpsVerifyResult`, `OpsEnrolStart`, `OpsRecoveryCodes`, `OpsChallengeResult`, `OpsStepUpResult`, `OpsTenantPage`/`OpsTenantRow`/`OpsTenantDetail`/`OpsTenantQuery`, `OpsPlanBody`, `OpsSuspendBody`, `OpsUnsuspendBody`, `OpsAuditPage`/`OpsAuditQuery`, `OpsOperatorList`, `OpsErrorBody`, `OPS_ERRORS`, `OPS_AUDIT_ACTIONS`, `SUSPEND_REASONS`, `PLAN_TIERS`, `PLAN_STATES`.
-- Error statuses: 400 `bad_request`/`link_invalid`/`code_invalid` (`attemptsLeft`), 401 `unauthenticated` (no cookie) / `expired` (cookie cleared), 403 `two_step_required`/`step_up_required`, 409 `wrong_state`/`same_plan`/`already_suspended`/`not_suspended`, 423 `locked` (`until`), 429 `rate_limited`, 404 `not_found`. A foreign `Origin` on a write gets 403 `forbidden`.
-- `/auth/link` always answers 202 `{}`; `/auth/verify` sets `kaki_ops` (Path=/ops/v1, SameSite=Strict) and returns `{ state: 'enrol' | 'challenge' }`. Every write route returns the fresh `OpsTenantDetail`.
-- Dashboard (T8): tenant routes answer 403 `{ error: 'tenant_suspended' }`; `/api/v1/me` still answers with `tenant.status`. Realtime closes with code `TENANT_SUSPENDED_CLOSE` (4403), reason `tenant_suspended` (contracts), on connect and when an operator suspends. Tenant chain events: `plan.changed` `{ from, to }`, `tenant.suspended` `{ reason }`, `tenant.unsuspended` `{}`, actor type `operator` (actorRef = operator ID, not a user: show "KakiAgent").
-- Dev operator `operator@kakiagent.test` (seeded by `db:setup`, enrols on first sign-in); the link arrives in Mailpit and opens `OPERATOR_CONSOLE_URL/verify#token=…` (default http://localhost:5174). The TOTP issuer is "KakiAgent operators".
-- Local env: rerun `node scripts/gen-local-env.mjs` (adds `OPERATOR_LINK_SECRET`, `OPERATOR_CONSOLE_URL`, `OPERATOR_DATABASE_URL` to `apps/api/.env`).
-- Deviation: `ops_tenant_names(uuid[])` added to 0063 for the audit page's tenant names (see tasks T5 notes).
+- Operator app (`apps/operator`): routes `/sign-in`, `/verify` (reads `#token=` as emailed, or `?token=`), `/two-step`, `/two-step/setup`, `/tenants`, `/tenants/:id`, `/audit`; Vite proxy `/ops/v1` → `API_PROXY_TARGET` (default :3000). Libraries in `src/lib` (api, codes, format, filters, step-up, audit, auth-route) with unit tests; screens in `src/pages`, pieces in `src/parts`. Shared component CSS is copied from the dashboard's app.css (apps don't import each other).
+- Decisions taken in this session: D18 (Radix dropdown + vitest added to the operator app), D19 (dashboard audit texts: "Plan changed" without from/to, operator actor label kept "KakiAgent support"). Decision log rows 62–63.
+- Dashboard: `lib/suspended.ts` (403 `tenant_suspended` → refetch `['me']`, wired in `main.tsx`, not retried); `TenantSuspended` takes the business name, lists other workspaces (Switch) and has Sign out; no inbox socket for a suspended workspace; audit texts for `plan.changed`, `tenant.suspended`, `tenant.unsuspended`.
+- E2E `e2e/tests/operator-console.e2e.ts`: resets the dev operator's authenticator, sessions and `rl:ops:*` limits before each run (each browser project enrols afresh), ages `step_up_at` to exercise the step-up, restores the second tenant's status and plan in `afterEach`. `global-setup.ts` now also waits for :5174; `magicLinkFor` accepts `'verify'`.
+- Stubbed-API Playwright scripts (not committed) checked T6–T8 flows; evidence in tasks.md.
 
 ## Left to CI or later
-- `terraform validate`/`terraform test` (registry unreachable here; fmt passes). `uploads.int.test.ts` S3 presigner needs LocalStack (CI).
-- E2E `operator-console.e2e.ts` and axe (T9, verify stage's GitHub CI).
-- MD (Ken): the console's own hostname (prod `OPERATOR_CONSOLE_URL` = public URL until then) and any WAF IP allow-list for `/ops/v1` (design §8).
+- The E2E spec and its axe checks (1440 and 375 × 5000 on sign-in, setup, tenants, tenant, audit and the dashboard suspended page) run only in the verify stage's GitHub CI (no Docker or stack here). Watch: the member's dashboard sign-in landing on `/inbox` while suspended (signIn helper), and the console's Origin check through the Vite proxy (`OPERATOR_CONSOLE_URL` = http://localhost:5174).
+- From the backend session: `terraform validate`/`test` and `uploads.int.test.ts` (LocalStack) in CI.
+- MD (Ken): the console's own hostname and any WAF allow-list for `/ops/v1` (design §8).
 
 ## Pending for Ken
-- Decision log rows 50–60 (FEAT-070 D1–D16) for review; none blocks the build. Mockup not reviewed (D14).
+- Decision log rows 50–63 (FEAT-070 D1–D19) for review; none blocks verify. Mockup not reviewed (D14).
 
-## Token use (build backend session 2, T4–T5, 2026-12-01)
-- About 75 tool calls. New context mostly on reading 0063 + contracts' operator section (~12k), auth/app/realtime/gate/identity sessions (~14k), test setups (~6k), writing read/write/operator.ts and three test files (~25k output). One full api integration run (~4 min wall time).
-- Would save more: a code-map line saying publishes go after commit through `deps.publisher` (searched for it), and that `withTenant` RLS on `tenants` has no role list (checked 0001).
+## Token use (build UI session, T6–T9, 2026-12-01; /mnt/project-files missing)
+- About 60 tool calls. New context mostly on contracts' operator section (~5k), dashboard api/mfa/field/two-step parts read for patterns (~8k), copied CSS review (~10k), writing ~2,400 lines of operator code, tests and CSS (~45k output). Three stubbed-API Playwright scripts (~3k).
+- Modern Web Guidance: skill present (y); one search "pagination focus management" (ids accessibility, html, menu…), no guide retrieved: the design stage's `sms-otp-form`/`responsive-table` already covered the patterns and the project's Radix menu wins over the `menu` guide; ~1k tokens.
+- Would save more: a code-map line for the dashboard's shared CSS blocks (auth, field, alert, chip, menu) so another app can copy them without searching.
