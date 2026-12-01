@@ -13,6 +13,7 @@ export const LOGIN_ROLES = [
   'app_identity',
   'app_ingest',
   'app_export',
+  'app_operator',
 ] as const;
 export type LoginRole = (typeof LOGIN_ROLES)[number];
 
@@ -336,7 +337,15 @@ export async function seed(client: pg.ClientBase, tenants: SeedTenant[]): Promis
       await seedContactIdentities(client, t.id);
     }
   }
+  // The dev Platform Operator (FEAT-070 §4): no authenticator yet, so the first sign-in enrols.
+  await client.query(
+    `insert into operators (email, display_name) values ($1, $2) on conflict (email) do nothing`,
+    [SEED_OPERATOR.email, SEED_OPERATOR.name],
+  );
 }
+
+/** The dev Platform Operator (FEAT-070 §4), seeded with the dev tenants only. */
+export const SEED_OPERATOR = { email: 'operator@kakiagent.test', name: 'Dev Operator' } as const;
 
 /** The second contact of the bakery's suggested-duplicate pair (FEAT-039 D10): no lead, no chat. */
 export const SEED_DUPLICATE = { name: 'R. Tan', email: 'rachel.tan@example.com' } as const;

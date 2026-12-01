@@ -21,7 +21,8 @@ async function asRole<T>(
     | 'app_outbox'
     | 'app_identity'
     | 'app_ingest'
-    | 'app_export',
+    | 'app_export'
+    | 'app_operator',
   tenantId: string | null,
   fn: (c: pg.Client) => Promise<T>,
 ) {
@@ -84,12 +85,12 @@ describe('schema guard', () => {
 
   it('application roles neither own tables nor bypass RLS', async () => {
     const { rows } = await owner.query(
-      `select rolname, rolsuper, rolbypassrls from pg_roles where rolname in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest','app_export')`,
+      `select rolname, rolsuper, rolbypassrls from pg_roles where rolname in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest','app_export','app_operator')`,
     );
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     for (const r of rows) expect(r).toMatchObject({ rolsuper: false, rolbypassrls: false });
     const owned = await owner.query(
-      `select tablename from pg_tables where schemaname = 'public' and tableowner in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest','app_export')`,
+      `select tablename from pg_tables where schemaname = 'public' and tableowner in ('app_dashboard','app_agent_visitor','app_outbox','app_identity','app_ingest','app_export','app_operator')`,
     );
     expect(owned.rows).toEqual([]);
   });
@@ -378,6 +379,8 @@ describe('facts and the visitor views', () => {
         fallback_en: null,
         fallback_zh: null,
         holidays: {},
+        // FEAT-070: the send gate closes for a suspended tenant (D8).
+        suspended: false,
       },
     ]);
     const none = await asRole(
@@ -1070,7 +1073,12 @@ describe('identity zone', () => {
       { table: 'sessions', forced: true, roles: ['app_identity'] },
       // FEAT-062: export_team() reads this tenant's members' names and emails through the
       // NOLOGIN owner of that function; no other login role reads users directly.
-      { table: 'users', forced: true, roles: ['app_identity', 'kaki_export_team'] },
+      // FEAT-070: ops_tenant() shows the Owners' names and emails to operators (D6).
+      {
+        table: 'users',
+        forced: true,
+        roles: ['app_identity', 'kaki_export_team', 'kaki_ops_read'],
+      },
     ]);
   });
 
@@ -6550,5 +6558,383 @@ describe('tenant exports and the export zone (FEAT-062)', () => {
         asRole(role, TENANT_A, (c2) => c2.query(`select * from tenant_exports_sweep(now())`)),
         role,
       ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('operator zone (FEAT-070)', () => {
+  const q = <T extends pg.QueryResultRow = Record<string, unknown>>(
+    sql: string,
+    args: unknown[] = [],
+  ) => owner.query<T>(sql, args);
+  const extra: string[] = [];
+  let operatorId: string;
+
+  beforeAll(async () => {
+    operatorId = (
+      await q<{ id: string }>(
+        `insert into operators (email, display_name) values ('ops-rls@kakiagent.test', 'RLS Op') returning id`,
+      )
+    ).rows[0]!.id;
+    // Three extra tenants with known plans, states, usage and channel health.
+    const mk = async (slug: string, name: string, plan: string, assigned: boolean) => {
+      const id = (
+        await q<{ id: string }>(
+          `insert into tenants (slug, name, widget_key, plan, plan_assigned_at, plan_assigned_by)
+           values ($1, $2, $3, $4, $5, $6) returning id`,
+          [
+            slug,
+            name,
+            `wk_${slug}`,
+            plan,
+            assigned ? new Date() : null,
+            assigned ? operatorId : null,
+          ],
+        )
+      ).rows[0]!.id;
+      extra.push(id);
+      return id;
+    };
+    const pro = await mk('ops-zeta-pro', 'Zeta Pro Pte Ltd', 'pro', true);
+    const starter = await mk('ops-alpha-starter', 'Alpha Starter', 'starter', true);
+    const susp = await mk('ops-mid-suspended', 'Mid Suspended', 'growth', false);
+    // Starter: 3 conversations this month (over its fair use only when we lower it — instead
+    // we give it 1,001 cheaply via generate_series), spend in the last 7 days, a degraded channel.
+    await q(
+      `insert into conversations (tenant_id, channel, visitor_id, created_at, last_message_at)
+       select $1, 'widget', gen_random_uuid(), now(), now() from generate_series(1, 1001)`,
+      [starter],
+    );
+    await q(
+      `insert into conversations (tenant_id, channel, visitor_id, created_at, last_message_at)
+       values ($1, 'widget', gen_random_uuid(), now() - interval '40 days', now() - interval '40 days')`,
+      [pro],
+    );
+    await q(
+      `insert into usage_events (tenant_id, purpose, model, provider, provider_model_id, cost_usd, created_at)
+       values ($1, 'reply', 'm', 'fake', 'm', 0.25, now() - interval '1 day'),
+              ($1, 'reply', 'm', 'fake', 'm', 1.5, now() - interval '20 days')`,
+      [pro],
+    );
+    await q(
+      `update channel_connections set health = 'degraded', health_reason = 'credential_revoked',
+         degraded_since = now() where tenant_id = $1 and kind = 'widget'`,
+      [starter],
+    );
+    await q(
+      `update tenants set status = 'suspended', suspended_at = now(), suspended_by = $2,
+         suspend_reason = 'aup_breach' where id = $1`,
+      [susp, operatorId],
+    );
+  });
+
+  afterAll(async () => {
+    for (const id of extra) {
+      await q(`delete from conversations where tenant_id = $1`, [id]);
+      await q(`delete from usage_events where tenant_id = $1`, [id]);
+      await q(`delete from channel_connections where tenant_id = $1`, [id]);
+      await q(`delete from widget_settings where tenant_id = $1`, [id]);
+      await q(`delete from tenants where id = $1`, [id]);
+    }
+  });
+
+  it.each([
+    'conversations',
+    'messages',
+    'contacts',
+    'leads',
+    'facts',
+    'usage_events',
+    'users',
+    'memberships',
+    'audit_entries',
+    'channel_connections',
+  ])('app_operator cannot read %s', async (table) => {
+    await expect(
+      asRole('app_operator', TENANT_A, (c) => c.query(`select * from ${table}`)),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it('app_operator reads and writes only the plan and suspension columns of its tenant', async () => {
+    await asRole('app_operator', TENANT_A, async (c) => {
+      const r = await c.query(`select id, status, plan, plan_assigned_at from tenants`);
+      expect(r.rows.map((x) => x.id)).toEqual([TENANT_A]);
+      const u = await c.query(
+        `update tenants set plan = 'pro', plan_assigned_at = now(), plan_assigned_by = $1`,
+        [operatorId],
+      );
+      expect(u.rowCount).toBe(1);
+    });
+    for (const stmt of [
+      `select name from tenants`,
+      `update tenants set name = 'x'`,
+      `update tenants set ai_paused = true, ai_paused_at = now()`,
+      `update tenants set mfa_required = true`,
+      `update tenants set widget_key = 'x'`,
+      `insert into tenants (slug, name, widget_key) values ('x', 'x', 'x')`,
+      `delete from tenants`,
+    ])
+      await expect(
+        asRole('app_operator', TENANT_A, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+    // Another tenant's row is invisible under tenant_isolation.
+    const other = await asRole('app_operator', TENANT_B, (c) =>
+      c.query(`update tenants set plan = 'pro' where id = $1`, [TENANT_A]),
+    );
+    expect(other.rowCount).toBe(0);
+  });
+
+  it('operator_audit is append-only, even for the table owner', async () => {
+    await asRole('app_operator', null, (c) =>
+      c.query(
+        `insert into operator_audit (actor, operator_id, action) values ('operator', $1, 'operator.step_up')`,
+        [operatorId],
+      ),
+    );
+    for (const stmt of [
+      `update operator_audit set action = 'tenant.viewed'`,
+      `delete from operator_audit`,
+    ])
+      await expect(
+        asRole('app_operator', null, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+    await q(
+      `insert into operator_audit (actor, operator_id, action) values ('cli', null, 'operator.added')`,
+    );
+    await expect(q(`delete from operator_audit`)).rejects.toThrow(/append-only/);
+    await expect(q(`update operator_audit set detail = '{}'`)).rejects.toThrow(/append-only/);
+    await expect(q(`truncate operator_audit`)).rejects.toThrow(/append-only/);
+    await expect(
+      q(`insert into operator_audit (actor, action) values ('operator', 'tenant.deleted')`),
+    ).rejects.toThrow(/operator_audit_action_ck/);
+  });
+
+  it('other zones have no grant on the operator tables or functions', async () => {
+    for (const role of [
+      'app_dashboard',
+      'app_agent_visitor',
+      'app_outbox',
+      'app_identity',
+      'app_ingest',
+      'app_export',
+    ] as const) {
+      for (const stmt of [
+        'select * from operators',
+        'select * from operator_sessions',
+        'select * from operator_links',
+        'select * from operator_recovery_codes',
+        'select * from operator_audit',
+        `select * from ops_tenants(null, null, null, null, null, 'name', 1)`,
+        `select * from ops_tenant('${TENANT_A}')`,
+      ])
+        await expect(
+          asRole(role, TENANT_A, (c) => c.query(stmt)),
+          `${role}: ${stmt}`,
+        ).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it('tenants_suspension_ck rejects half-set suspensions', async () => {
+    const [id] = extra;
+    for (const set of [
+      `status = 'suspended'`,
+      `status = 'suspended', suspended_at = now()`,
+      `suspend_reason = 'security'`,
+      `suspended_by = '${operatorId}'`,
+      `suspended_at = now(), suspend_reason = 'security'`,
+    ])
+      await expect(q(`update tenants set ${set} where id = $1`, [id]), set).rejects.toThrow(
+        /tenants_suspension_ck/,
+      );
+    await expect(q(`update tenants set plan = 'enterprise' where id = $1`, [id])).rejects.toThrow(
+      /tenants_plan_ck/,
+    );
+  });
+
+  const list = (args: {
+    q?: string | null;
+    plan?: string | null;
+    state?: string | null;
+    health?: string | null;
+    over?: boolean | null;
+    sort?: string;
+    page?: number;
+  }) =>
+    asRole(
+      'app_operator',
+      null,
+      async (c) =>
+        (
+          await c.query(`select * from ops_tenants($1, $2, $3, $4, $5, $6, $7)`, [
+            args.q ?? null,
+            args.plan ?? null,
+            args.state ?? null,
+            args.health ?? null,
+            args.over ?? null,
+            args.sort ?? 'name',
+            args.page ?? 1,
+          ])
+        ).rows,
+    );
+
+  it('ops_tenants lists every tenant with counts and sums that match the rows', async () => {
+    const rows = await list({});
+    const all = await q<{ n: string }>(`select count(*) n from tenants`);
+    expect(rows).toHaveLength(Number(all.rows[0]!.n));
+    expect(Number(rows[0]!.total)).toBe(Number(all.rows[0]!.n));
+    // Sorted by name: Alpha first.
+    expect(rows[0]!.slug).toBe('ops-alpha-starter');
+    const [, starter, susp] = [extra[0], extra[1], extra[2]];
+    const alpha = rows.find((r) => r.id === starter)!;
+    expect(Number(alpha.conversations_this_month)).toBe(1001);
+    expect(alpha.fair_use).toBe(1000);
+    expect(alpha.channels_degraded).toBe(1);
+    expect(alpha.last_active_at).toBeInstanceOf(Date);
+    const zeta = rows.find((r) => r.id === extra[0])!;
+    expect(Number(zeta.spend_usd_7d)).toBeCloseTo(0.25);
+    expect(Number(zeta.conversations_this_month)).toBe(0);
+    expect(zeta.fair_use).toBe(10000);
+    expect(rows.find((r) => r.id === susp)!.status).toBe('suspended');
+    // Compare every row's counts against direct aggregates.
+    const direct = await q<{ id: string; conv: string; ch: number }>(
+      `select t.id,
+              (select count(*) from conversations c where c.tenant_id = t.id
+                 and c.created_at >= date_trunc('month', now() at time zone 'Asia/Singapore') at time zone 'Asia/Singapore') conv,
+              (select count(*)::int from channel_connections cc where cc.tenant_id = t.id and cc.state = 'live') ch
+         from tenants t`,
+    );
+    for (const d of direct.rows) {
+      const r = rows.find((x) => x.id === d.id)!;
+      expect(Number(r.conversations_this_month), d.id).toBe(Number(d.conv));
+      expect(r.channels_live, d.id).toBe(d.ch);
+    }
+    // No content columns.
+    expect(Object.keys(rows[0]!).sort()).toEqual(
+      [
+        'id',
+        'name',
+        'slug',
+        'status',
+        'plan',
+        'plan_assigned_at',
+        'created_at',
+        'conversations_this_month',
+        'fair_use',
+        'spend_usd_7d',
+        'channels_live',
+        'channels_offline',
+        'channels_degraded',
+        'last_active_at',
+        'total',
+      ].sort(),
+    );
+  });
+
+  it('ops_tenants honours each filter, sort and page', async () => {
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+    const [pro, starter, susp] = extra as [string, string, string];
+    expect(ids(await list({ q: 'ZETA' }))).toEqual([pro]);
+    expect(ids(await list({ q: 'alpha-sta' }))).toEqual([starter]);
+    expect(ids(await list({ q: '%' }))).toEqual([]);
+    expect(ids(await list({ plan: 'pro' }))).toEqual([pro]);
+    expect(ids(await list({ plan: 'starter' }))).toEqual([starter]);
+    const trial = ids(await list({ plan: 'trial' }));
+    expect(trial).toContain(susp);
+    expect(trial).toContain(TENANT_A);
+    expect(trial).not.toContain(pro);
+    expect(ids(await list({ state: 'suspended' }))).toEqual([susp]);
+    expect(ids(await list({ state: 'active' }))).not.toContain(susp);
+    expect(ids(await list({ health: 'degraded' }))).toEqual([starter]);
+    expect(ids(await list({ over: true }))).toEqual([starter]);
+    expect(ids(await list({ sort: 'conversations' }))[0]).toBe(starter);
+    expect(ids(await list({ sort: 'spend' }))[0]).toBe(pro);
+    expect(ids(await list({ sort: 'created' }))[0]).toBe(susp);
+    const page2 = await list({ page: 2 });
+    expect(page2).toEqual([]);
+  });
+
+  it('ops_tenants pages by 50', async () => {
+    const made: string[] = [];
+    for (let i = 0; i < 50; i++)
+      made.push(
+        (
+          await q<{ id: string }>(
+            `insert into tenants (slug, name, widget_key) values ($1, $1, $1) returning id`,
+            [`ops-page-${String(i).padStart(2, '0')}`],
+          )
+        ).rows[0]!.id,
+      );
+    extra.push(...made);
+    const p1 = await list({ q: 'ops-' });
+    const p2 = await list({ q: 'ops-', page: 2 });
+    expect(p1).toHaveLength(50);
+    expect(p2).toHaveLength(3);
+    expect(Number(p1[0]!.total)).toBe(53);
+    expect(new Set([...p1, ...p2].map((r) => r.id)).size).toBe(53);
+  });
+
+  it('ops_tenant returns Owners, members, usage and channels, and no content', async () => {
+    const one = async (id: string) =>
+      asRole(
+        'app_operator',
+        null,
+        async (c) => (await c.query(`select * from ops_tenant($1)`, [id])).rows,
+      );
+    const [a] = await one(TENANT_A);
+    const ownerRow = await q<{ email: string; display_name: string | null }>(
+      `select u.email, u.display_name from memberships m join users u on u.id = m.user_id
+        where m.tenant_id = $1 and m.role = 'owner'`,
+      [TENANT_A],
+    );
+    expect(a!.owners).toEqual(ownerRow.rows.map((r) => ({ name: r.display_name, email: r.email })));
+    expect(a!.members).toBeGreaterThanOrEqual(1);
+    expect(a!.channel_list).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'widget', state: 'live' })]),
+    );
+    const [pro] = await one(extra[0]!);
+    expect(pro!.plan_assigned_by_id).toBe(operatorId);
+    expect(pro!.plan_assigned_by_name).toBe('RLS Op');
+    expect(Number(pro!.spend_usd_30d)).toBeCloseTo(1.75);
+    expect(Number(pro!.spend_usd_7d)).toBeCloseTo(0.25);
+    expect(Number(pro!.conversations_this_month)).toBe(0);
+    const [susp] = await one(extra[2]!);
+    expect(susp).toMatchObject({
+      status: 'suspended',
+      suspend_reason: 'aup_breach',
+      suspended_by_name: 'RLS Op',
+    });
+    expect(await one('00000000-0000-4000-8000-000000000000')).toEqual([]);
+    const forbidden = /body|message|contact|lead|fact|phone|visitor/;
+    expect(Object.keys(a!).filter((k) => forbidden.test(k))).toEqual([]);
+  });
+
+  it('visitor_tenant_state reports suspension', async () => {
+    const state = (t: string) =>
+      asRole(
+        'app_agent_visitor',
+        t,
+        async (c) =>
+          (await c.query(`select suspended, ai_paused from visitor_tenant_state()`)).rows[0],
+      );
+    expect(await state(TENANT_B)).toEqual({ suspended: false, ai_paused: false });
+    await q(
+      `update tenants set status = 'suspended', suspended_at = now(), suspend_reason = 'security' where id = $1`,
+      [TENANT_B],
+    );
+    try {
+      expect(await state(TENANT_B)).toEqual({ suspended: true, ai_paused: false });
+      const dash = await asRole(
+        'app_dashboard',
+        TENANT_B,
+        async (c) => (await c.query(`select suspended from visitor_tenant_state()`)).rows[0],
+      );
+      expect(dash).toEqual({ suspended: true });
+    } finally {
+      await q(
+        `update tenants set status = 'active', suspended_at = null, suspend_reason = null, suspended_by = null where id = $1`,
+        [TENANT_B],
+      );
+    }
   });
 });

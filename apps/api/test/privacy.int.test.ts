@@ -138,11 +138,17 @@ describe('privacy settings (FEAT-058)', () => {
     expect((await get('wk_dev_bakery')).statusCode).toBe(404);
     await call('PUT', `${BASE}/notice`, asB, { version: 0, mode: 'template', fields: FIELDS });
     expect((await get(keyB)).statusCode).toBe(200);
-    await owner.query(`update tenants set status = 'suspended' where id = $1`, [TENANT_B]);
+    await owner.query(
+      `update tenants set status = 'suspended', suspended_at = now(), suspend_reason = 'other' where id = $1`,
+      [TENANT_B],
+    );
     try {
       expect((await get(keyB)).statusCode).toBe(404);
     } finally {
-      await owner.query(`update tenants set status = 'active' where id = $1`, [TENANT_B]);
+      await owner.query(
+        `update tenants set status = 'active', suspended_at = null, suspend_reason = null where id = $1`,
+        [TENANT_B],
+      );
     }
   });
 

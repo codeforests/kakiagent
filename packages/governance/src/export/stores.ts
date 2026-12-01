@@ -56,6 +56,9 @@ export const EXPORT_STORES: Record<string, ExportStoreEntry> = {
       'route_min_confidence',
       'cost_governor_step',
       'cost_governor_changed_at',
+      // Operator IDs (FEAT-070 §4): the plan and suspension themselves are exported.
+      'plan_assigned_by',
+      'suspended_by',
     ],
   }),
   business_profiles: settings('settings/business-profile.json', ['tenant_id'], { single: true }),

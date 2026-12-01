@@ -31,6 +31,8 @@ const s = {
   APP_INGEST_PASSWORD: prev.APP_INGEST_PASSWORD ?? rand(),
   // The tenant data export's read-only zone (FEAT-062 D2).
   APP_EXPORT_PASSWORD: prev.APP_EXPORT_PASSWORD ?? rand(),
+  // The operator console's zone (FEAT-070 D1).
+  APP_OPERATOR_PASSWORD: prev.APP_OPERATOR_PASSWORD ?? rand(),
   VISITOR_TOKEN_SECRET: prev.VISITOR_TOKEN_SECRET ?? rand() + rand(),
   SESSION_SECRET: prev.SESSION_SECRET ?? rand() + rand(),
   MAGIC_LINK_SECRET: prev.MAGIC_LINK_SECRET ?? rand() + rand(),
@@ -69,6 +71,7 @@ const files = {
     APP_IDENTITY_PASSWORD: s.APP_IDENTITY_PASSWORD,
     APP_INGEST_PASSWORD: s.APP_INGEST_PASSWORD,
     APP_EXPORT_PASSWORD: s.APP_EXPORT_PASSWORD,
+    APP_OPERATOR_PASSWORD: s.APP_OPERATOR_PASSWORD,
   },
   'apps/api/.env': {
     // Local HTTP: browsers drop a Secure cookie on http://localhost in some setups.
@@ -77,6 +80,7 @@ const files = {
     IDENTITY_DATABASE_URL: pg('app_identity', s.APP_IDENTITY_PASSWORD),
     DASHBOARD_DATABASE_URL: pg('app_dashboard', s.APP_DASHBOARD_PASSWORD),
     VISITOR_DATABASE_URL: pg('app_agent_visitor', s.APP_AGENT_VISITOR_PASSWORD),
+    OPERATOR_DATABASE_URL: pg('app_operator', s.APP_OPERATOR_PASSWORD),
     VISITOR_TOKEN_SECRET: s.VISITOR_TOKEN_SECRET,
     SESSION_SECRET: s.SESSION_SECRET,
     MFA_SECRET_KEY: s.MFA_SECRET_KEY,

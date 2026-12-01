@@ -26,6 +26,7 @@ const ZONE_ROLE: Record<TrustZone, LoginRole> = {
   identity: 'app_identity',
   ingest: 'app_ingest',
   export: 'app_export',
+  operator: 'app_operator',
 };
 
 /**
