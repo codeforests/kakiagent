@@ -178,11 +178,11 @@ GRANT EXECUTE ON FUNCTION ops_support_state(uuid, uuid) TO app_operator;--> stat
 -- Sign-out closes the operator's open support sessions in every tenant (§5.1): which tenants
 -- and sessions, through kaki_ops_read; the close itself runs per tenant under withTenant.
 CREATE FUNCTION ops_open_support_sessions(p_operator uuid)
-  RETURNS TABLE (tenant_id uuid, session_id uuid, grant_id uuid)
+  RETURNS TABLE (tenant_id uuid, session_id uuid, grant_id uuid, operator_session_id uuid)
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = public, pg_temp
   AS $$
-    SELECT s.tenant_id, s.id, s.grant_id FROM support_sessions s
+    SELECT s.tenant_id, s.id, s.grant_id, s.operator_session_id FROM support_sessions s
      WHERE s.operator_id = p_operator AND s.ended_at IS NULL
      ORDER BY s.tenant_id, s.id
   $$;--> statement-breakpoint

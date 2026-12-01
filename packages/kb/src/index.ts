@@ -19,10 +19,12 @@ export {
   coachingKb,
   dashboardKb,
   ingestKb,
+  supportKb,
   visitorKb,
   type CoachingKbContext,
   type DashboardKbContext,
   type IngestKbContext,
+  type SupportKbContext,
   type VisitorKbContext,
 } from './context.js';
 export {

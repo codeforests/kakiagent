@@ -32,7 +32,14 @@ const TENANT_ACTIONS: readonly OpsAuditAction[] = [
   'tenant.plan_changed',
   'tenant.suspended',
   'tenant.unsuspended',
+  'support.session_started',
+  'support.session_ended',
+  'support.viewed',
 ];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (v: unknown) => typeof v === 'string' && UUID_RE.test(v);
+const oneOf = (list: readonly string[]) => (v: unknown) =>
+  typeof v === 'string' && list.includes(v);
 const plan = (v: unknown) =>
   typeof v === 'string' && (schema.PLAN_TIERS as readonly string[]).includes(v);
 const reason = (v: unknown) =>
@@ -55,6 +62,22 @@ const SHAPES: Partial<
   'tenant.plan_changed': { required: { from: plan, to: plan } },
   'tenant.suspended': { required: { reason }, optional: { note } },
   'tenant.unsuspended': { required: {}, optional: { note } },
+  // FEAT-063 §5.3, D6: IDs and codes only, never filters or search text.
+  'support.session_started': { required: { grantId: uuid } },
+  'support.session_ended': {
+    required: {
+      sessionId: uuid,
+      reason: oneOf(['operator', 'signed_out', 'expired', 'revoked', 'idle']),
+    },
+  },
+  'support.viewed': {
+    required: {
+      sessionId: uuid,
+      area: oneOf(['conversations', 'knowledge']),
+      view: oneOf(['conversations', 'conversation', 'messages', 'facts', 'sources']),
+    },
+    optional: { conversationId: uuid },
+  },
 };
 
 /** Throws `OperatorAuditError` unless the entry has §5.3's shape. */

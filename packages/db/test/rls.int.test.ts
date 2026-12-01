@@ -7326,7 +7326,9 @@ describe('support access (FEAT-063)', () => {
         null,
         async (c) => (await c.query(`select * from ops_open_support_sessions($1)`, [opA])).rows,
       );
-      expect(open).toEqual([{ tenant_id: TENANT_A, session_id: s, grant_id: g }]);
+      expect(open).toEqual([
+        { tenant_id: TENANT_A, session_id: s, grant_id: g, operator_session_id: opSessA },
+      ]);
       await q(`update support_grants set revoked_at = now() where id = $1`, [g]);
       const none = await asRole(
         'app_operator',

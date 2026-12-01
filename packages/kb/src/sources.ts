@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { and, asc, desc, eq, inArray, schema, sql, type Tx } from '@kaki/db';
 import { audit, auditCode, auditHash } from '@kaki/governance';
 import { enqueue } from '@kaki/platform/outbox';
-import type { DashboardKbContext } from './context.js';
+import type { DashboardKbContext, SupportKbContext } from './context.js';
 import {
   FileLimitError,
   InvalidStateError,
@@ -266,7 +266,9 @@ export async function countFileSources(ctx: DashboardKbContext): Promise<number>
   return row?.n ?? 0;
 }
 
-export async function listSources(ctx: DashboardKbContext): Promise<SourceRecord[]> {
+export async function listSources(
+  ctx: DashboardKbContext | SupportKbContext,
+): Promise<SourceRecord[]> {
   const s = schema.kbSources;
   return ctx.tx
     .select()
@@ -469,7 +471,7 @@ export async function deleteSource(
  * review"; the delete confirm's count). Live, so facts the owner deleted aren't counted.
  */
 export async function sourceFactCounts(
-  ctx: DashboardKbContext,
+  ctx: DashboardKbContext | SupportKbContext,
 ): Promise<Map<string, { facts: number; needsReview: number }>> {
   const f = schema.facts;
   const rows = await ctx.tx

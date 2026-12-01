@@ -1,5 +1,6 @@
 import { sql, type ZoneDb } from '@kaki/db';
 import { hashToken, isTokenShaped } from '../tokens.js';
+import { closeSupportSessionsOnSignOut } from '../support/sessions.js';
 import { operatorAudit } from './audit.js';
 
 /**
@@ -75,6 +76,12 @@ export async function signOutOperator(opDb: ZoneDb, who: Who, ip?: string | null
     await tx.execute(
       sql`update operator_sessions set revoked_at = now() where id = ${who.sessionId} and revoked_at is null`,
     );
+    // FEAT-063 §5.1: this console session's support sessions end with it.
+    await closeSupportSessionsOnSignOut(tx, {
+      operatorId: who.operatorId,
+      operatorSessionId: who.sessionId,
+      ip,
+    });
     await operatorAudit(tx, {
       actor: 'operator',
       operatorId: who.operatorId,
@@ -94,6 +101,7 @@ export async function signOutOperatorEverywhere(
       sql`update operator_sessions set revoked_at = now()
            where operator_id = ${who.operatorId} and revoked_at is null`,
     );
+    await closeSupportSessionsOnSignOut(tx, { operatorId: who.operatorId, ip });
     await operatorAudit(tx, {
       actor: 'operator',
       operatorId: who.operatorId,
