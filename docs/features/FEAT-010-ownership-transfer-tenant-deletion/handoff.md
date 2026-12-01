@@ -1,5 +1,5 @@
 # Handoff: FEAT-010 — Ownership transfer and tenant deletion
-Branch: feat/FEAT-010-ownership-transfer-tenant-deletion · PR: see the draft PR on this branch · Updated: 2026-12-01 by build (UI)
+Branch: feat/FEAT-010-ownership-transfer-tenant-deletion · PR: https://github.com/codeforests/kakiagent/pull/86 (draft) · Updated: 2026-12-01 by build (UI)
 Stage done: build (T1–T10 of 10; status developer-done)
 Next: verify — kickoff: "Verify FEAT-010 on branch feat/FEAT-010-ownership-transfer-tenant-deletion. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
