@@ -65,4 +65,4 @@ Test ref appended to GOV-12, AUTH-03 (partial: tenant data export re-auth) and G
 ## CI
 
 - Run 153 at `55e6d81` (2026-12-01): 10 of 11 jobs green incl. integration, coverage, Terraform, build/size, eval; the three E2E jobs failed only on FEAT-061's `data-requests.e2e.ts` (Corrected tests); all three `export.e2e.ts` tests passed in every browser.
-- Run 154 at `1137803` (2026-12-01): RUN154_PENDING
+- **Run 154 at `1137803` (2026-12-01): all 11 jobs green, attempt 1** (E2E Chromium, Firefox, WebKit incl. `export.e2e.ts` and `data-requests.e2e.ts`; integration and coverage; Terraform; build and widget size; eval; scans).

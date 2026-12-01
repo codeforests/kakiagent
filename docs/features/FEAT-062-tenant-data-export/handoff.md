@@ -1,6 +1,6 @@
 # Handoff: FEAT-062 — Tenant data export
 Branch: feat/FEAT-062-tenant-data-export · PR: https://github.com/codeforests/kakiagent/pull/82 · Updated: 2026-12-01 by verify
-Stage done: verify (accepted on review and local checks; waiting for CI run 154 at `1137803` before merge)
+Stage done: verify (accepted; squash-merged after CI run 154 green at `1137803`)
 Next: design FEAT-070 (M5 order in `docs/build/STATE.md`) — started by the orchestrating session, not by this one.
 
 ## What the next stage needs
