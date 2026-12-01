@@ -141,6 +141,7 @@ React Router routes `/sign-in`, `/verify`, `/two-step`, `/two-step/setup`, `/ten
 - **D15 — The console shows only built areas: Tenants and Operator audit.** Support, Alerts, Incidents and Legal documents appear when their features (FEAT-063, 069, 071, later) build them. Rejected: disabled placeholder entries (dead ends for keyboard and screen-reader users). Revisit: cheap.
 - **D16 — No support-access section on SCR-OPS-003 yet;** FEAT-063 adds it with its grants. The "deleting" state waits for FEAT-010. Revisit: cheap.
 - **D17 (build) — The operator audit page reads tenant names through a third SECURITY DEFINER function, `ops_tenant_names(uuid[])` (id and name only), added to 0063;** the operator zone keeps no read on `tenants.name`. A deleted tenant shows its ID as its name. Rejected: granting `tenants.name` to `app_operator` (widens the zone), calling `ops_tenant()` per row (aggregates per entry). Revisit: cheap.
+- **D18 (build, UI) — The operator app also adds `@radix-ui/react-dropdown-menu` (the dashboard's pinned 2.1.24) and `vitest` for its unit tests,** because ui-design's account menu is "Radix dropdown as the dashboard's account menu" and D13's list left it out; no package new to the repo. The verify link is read from `#token=` (as emailed, T3) or `?token=`. Rejected: a hand-built menu (focus and arrow-key handling to rewrite). Revisit: cheap.
 
 ## 8. Escalations and open items
 
