@@ -119,6 +119,10 @@ const files = {
     AWS_ACCESS_KEY_ID: 'test',
     AWS_SECRET_ACCESS_KEY: 'test',
   },
+  // `pnpm operator:add|disable|reset-two-step` (FEAT-070 D5).
+  'packages/identity/.env': {
+    OPERATOR_DATABASE_URL: pg('app_operator', s.APP_OPERATOR_PASSWORD),
+  },
   'packages/governance/.env': {
     DASHBOARD_DATABASE_URL: pg('app_dashboard', s.APP_DASHBOARD_PASSWORD),
   },
