@@ -95,7 +95,7 @@ function chatOf(r: SourceRecord): Source['chat'] {
   return chat.format ? (chat as Source['chat']) : null;
 }
 
-function toSource(r: SourceRecord, counts: Counts | undefined): Source {
+export function toSource(r: SourceRecord, counts: Counts | undefined): Source {
   return {
     id: r.id,
     kind: r.kind,

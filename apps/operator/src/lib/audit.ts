@@ -19,6 +19,10 @@ export const ACTION_TEXT: Record<OpsAuditAction, string> = {
   'tenant.plan_changed': 'Changed plan',
   'tenant.suspended': 'Suspended tenant',
   'tenant.unsuspended': 'Unsuspended tenant',
+  // FEAT-063: added in the backend build so the record stays complete; the UI build owns wording.
+  'support.session_started': 'Started support session',
+  'support.session_ended': 'Ended support session',
+  'support.viewed': 'Viewed under support access',
 };
 
 /** The Action filter's option groups. */
@@ -30,6 +34,10 @@ export const ACTION_GROUPS: [string, OpsAuditAction[]][] = [
   [
     'Tenants',
     (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('tenant.')),
+  ],
+  [
+    'Support access',
+    (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('support.')),
   ],
 ];
 

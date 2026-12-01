@@ -2,7 +2,7 @@ import { and, desc, eq, getTableColumns, schema, sql } from '@kaki/db';
 import { audit, auditCode } from '@kaki/governance';
 import type { PreparedChunk } from './chunk.js';
 import { entityKey, inputOf } from './conflicts.js';
-import type { DashboardKbContext } from './context.js';
+import type { DashboardKbContext, SupportKbContext } from './context.js';
 import {
   FactNotFoundError,
   InvalidCursorError,
@@ -164,7 +164,7 @@ const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
  * matches every type's text fields; `cursor` continues after the last row of a page.
  */
 export async function listFacts(
-  ctx: DashboardKbContext,
+  ctx: DashboardKbContext | SupportKbContext,
   filter: FactFilter = {},
 ): Promise<FactPage> {
   const f = schema.facts;

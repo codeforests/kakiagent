@@ -9,6 +9,8 @@ interface Row {
   to?: string;
   /** Owner and Admin only: Agents don't see the row (FEAT-060). */
   managers?: true;
+  /** Owner only (FEAT-063 D11). */
+  owner?: true;
 }
 
 /** The Settings groups from the IA (ux-foundations "Settings"), in its order. */
@@ -75,6 +77,12 @@ const GROUPS: { title: string; rows: Row[] }[] = [
         to: '/settings/export',
         managers: true,
       },
+      {
+        name: 'Support access',
+        purpose: 'Let KakiAgent support see your account, read-only, for a set time',
+        to: '/settings/support-access',
+        owner: true,
+      },
     ],
   },
   {
@@ -96,7 +104,7 @@ export function SettingsPage() {
             <h2 className="settings-group__title">{g.title}</h2>
             <ul className="settings-list">
               {g.rows
-                .filter((r) => !r.managers || manager)
+                .filter((r) => (!r.managers || manager) && (!r.owner || me.data?.role === 'owner'))
                 .map((r) => (
                   <li key={r.name}>
                     {r.to ? (

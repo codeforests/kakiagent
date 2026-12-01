@@ -4,6 +4,7 @@ export {
   createZoneDb,
   withTenant,
   withMember,
+  withSupport,
   ping,
   type Db,
   type Tx,

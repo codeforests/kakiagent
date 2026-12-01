@@ -27,6 +27,7 @@ let tdb: TestDatabase;
 let owner: pg.Client;
 let userA: string;
 let a: Seeded;
+const supportIds = { operator: '', opSession: '' };
 let b: Seeded;
 const SECRET = {
   credential: 'cafebabe' + randomBytes(8).toString('hex'),
@@ -68,6 +69,32 @@ beforeAll(async () => {
     `insert into consents (tenant_id, contact_id, purpose, decision, channel, recorded_by)
      values ($1, $2, 'marketing', 'withdrawn', 'dashboard', $3)`,
     [TENANT_A, a.contact, userA],
+  );
+  // FEAT-063: a support grant and session, exported without operator IDs.
+  const operatorId = (
+    await q(
+      `insert into operators (email, display_name) values ('export-op@kakiagent.test', 'Sam Support') returning id`,
+    )
+  )[0]!.id as string;
+  const opSession = (
+    await q(
+      `insert into operator_sessions (operator_id, token_hash, expires_at) values ($1, $2, now() + interval '1 hour') returning id`,
+      [operatorId, randomBytes(32)],
+    )
+  )[0]!.id as string;
+  supportIds.operator = operatorId;
+  supportIds.opSession = opSession;
+  const grantId = (
+    await q(
+      `insert into support_grants (tenant_id, areas, hours, granted_by, expires_at, operator_id, operator_name)
+       values ($1, '{knowledge}', 1, $2, now() + interval '1 hour', $3, 'Sam Support') returning id`,
+      [TENANT_A, userA, operatorId],
+    )
+  )[0]!.id as string;
+  await q(
+    `insert into support_sessions (tenant_id, grant_id, operator_id, operator_name, operator_session_id)
+     values ($1, $2, $3, 'Sam Support', $4)`,
+    [TENANT_A, grantId, operatorId, opSession],
   );
   // Secrets that must never reach the archive.
   await q(
@@ -242,6 +269,19 @@ describe('runTenantExport (FEAT-062 §5.3)', () => {
     expect(parseCsv(text('settings/team.csv')).map((m) => m.email)).toEqual([
       'owner@kaki-bakery.test',
     ]);
+    // Support access (FEAT-063 D9): rows with the operator's name, never an operator ID.
+    const grants = parseCsv(text('settings/support-access.csv'));
+    expect(grants).toHaveLength(1);
+    expect(grants[0]!.operator_name).toBe('Sam Support');
+    expect(grants[0]).not.toHaveProperty('operator_id');
+    const sessions = parseCsv(text('settings/support-sessions.csv'));
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).not.toHaveProperty('operator_id');
+    expect(sessions[0]).not.toHaveProperty('operator_session_id');
+    for (const f of ['settings/support-access.csv', 'settings/support-sessions.csv']) {
+      expect(text(f)).not.toContain(supportIds.operator);
+      expect(text(f)).not.toContain(supportIds.opSession);
+    }
     const channels = JSON.parse(text('settings/channels.json'));
     expect(Object.keys(channels[0]).sort()).toEqual(['created_at', 'health', 'kind', 'state']);
 

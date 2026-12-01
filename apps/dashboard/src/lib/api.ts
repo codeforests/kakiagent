@@ -148,6 +148,9 @@ import {
   RetentionSettings,
   ExportDownload,
   ExportOverview,
+  SupportAccessView,
+  SupportGrant,
+  type CreateSupportGrantBody,
   TenantExport,
   type RetentionBody,
   DsrEraseResult,
@@ -547,6 +550,12 @@ export const api = {
     ),
   saveRetention: (body: RetentionBody) =>
     request('PUT', '/api/v1/settings/privacy/retention', RetentionSettings, body),
+  /** FEAT-063 §3: SCR-APP-052 Support access (Owner; granting needs a fresh sign-in). */
+  supportAccess: () => getJson('/api/v1/support-access', SupportAccessView),
+  grantSupport: (body: CreateSupportGrantBody) =>
+    request('POST', '/api/v1/support-access', SupportGrant, body),
+  revokeSupport: (id: string) =>
+    request('POST', `/api/v1/support-access/${encodeURIComponent(id)}/revoke`, SupportGrant, {}),
   /** FEAT-062 §3: SCR-APP-051 Export all data (request and download need a fresh sign-in). */
   exportOverview: () => getJson('/api/v1/exports', ExportOverview),
   requestExport: () => request('POST', '/api/v1/exports', TenantExport, {}),

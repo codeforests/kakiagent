@@ -449,6 +449,13 @@
       "when": 1796093745564,
       "tag": "0063_operator_console",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796115270782,
+      "tag": "0064_support_access",
+      "breakpoints": true
     }
   ]
 }

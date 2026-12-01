@@ -40,6 +40,25 @@ export interface IngestKbContext {
   sourceId: string;
 }
 
+/**
+ * Support access (DSH-06; FEAT-063 §5.3): an operator's read-only view under a support
+ * session, in the operator trust zone (`withSupport`). Only `listFacts`, `listSources` and
+ * `sourceFactCounts` accept it; the zone has no write grant on any kb table.
+ */
+export interface SupportKbContext {
+  readonly scope: 'support';
+  tx: Tx;
+  tenantId: string;
+  operatorId: string;
+}
+
+export const supportKb = (tx: Tx, tenantId: string, operatorId: string): SupportKbContext => ({
+  scope: 'support',
+  tx,
+  tenantId,
+  operatorId,
+});
+
 export const dashboardKb = (tx: Tx, tenantId: string, userId: string): DashboardKbContext => ({
   scope: 'dashboard',
   tx,

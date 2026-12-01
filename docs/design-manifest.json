@@ -2861,7 +2861,10 @@
       "strategy": "code-native",
       "source": {
         "spec": "features/FEAT-070-operator-console/ui-design.md#scr-ops-003--tenant",
-        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html"
+        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html",
+        "supplements": [
+          "features/FEAT-063-support-access/ui-design.md#scr-ops-003--tenant-operator-changed"
+        ]
       },
       "states": {
         "covered": [
@@ -2874,10 +2877,14 @@
           "suspend",
           "unsuspend",
           "step-up",
-          "conflict"
+          "conflict",
+          "support: none",
+          "support: granted",
+          "support: in use by another operator",
+          "support: suspended",
+          "support: open session (step-up)"
         ],
         "gaps": [
-          "support-access status (FEAT-063, D16)",
           "deleting (FEAT-010, D16)"
         ],
         "supplements": []
@@ -2887,7 +2894,8 @@
         "PUT /ops/v1/tenants/:id/plan",
         "POST /ops/v1/tenants/:id/suspend",
         "POST /ops/v1/tenants/:id/unsuspend",
-        "POST /ops/v1/auth/step-up"
+        "POST /ops/v1/auth/step-up",
+        "POST /ops/v1/tenants/:id/support/sessions"
       ],
       "conformance": {
         "result": "pass",
@@ -2897,7 +2905,10 @@
         ]
       },
       "status": "designed",
-      "designed_at": "2026-12-01"
+      "designed_at": "2026-12-01",
+      "changed_by": [
+        "FEAT-063"
+      ]
     },
     "SCR-OPS-008": {
       "name": "Operator audit",
@@ -2929,6 +2940,93 @@
         "corrections": [],
         "escalations": [
           "Mockup not reviewed by Ken (FEAT-070 D14, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
+    },
+    "SCR-APP-052": {
+      "name": "Support access",
+      "surface": "APP",
+      "feature": "FEAT-063",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-063-support-access/ui-design.md#scr-app-052--support-access-dashboard-owner",
+        "mockup": "features/FEAT-063-support-access/mockup/support-access-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "none",
+          "active",
+          "in use",
+          "grant",
+          "re-auth",
+          "grant exists",
+          "revoke",
+          "history",
+          "empty history",
+          "no access (Admin, Agent)",
+          "banner"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /api/v1/support-access",
+        "POST /api/v1/support-access",
+        "POST /api/v1/support-access/:id/revoke",
+        "GET /api/v1/me"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-063 D10, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
+    },
+    "SCR-OPS-004": {
+      "name": "Support session",
+      "surface": "OPS",
+      "feature": "FEAT-063",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-063-support-access/ui-design.md#scr-ops-004--support-session-operator",
+        "mockup": "features/FEAT-063-support-access/mockup/support-access-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "conversations",
+          "conversations empty",
+          "conversation",
+          "earlier messages",
+          "knowledge",
+          "area not granted",
+          "ended (revoked, expired, idle, signed out, operator, no session)"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /ops/v1/tenants/:id/support/session",
+        "POST /ops/v1/tenants/:id/support/end",
+        "GET /ops/v1/tenants/:id/support/conversations",
+        "GET /ops/v1/tenants/:id/support/conversations/:cid",
+        "GET /ops/v1/tenants/:id/support/conversations/:cid/messages",
+        "GET /ops/v1/tenants/:id/support/facts",
+        "GET /ops/v1/tenants/:id/support/sources"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-063 D10, M5 autonomous run)"
         ]
       },
       "status": "designed",

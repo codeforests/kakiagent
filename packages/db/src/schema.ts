@@ -3290,6 +3290,10 @@ export const OPS_AUDIT_ACTIONS = [
   'tenant.plan_changed',
   'tenant.suspended',
   'tenant.unsuspended',
+  // FEAT-063 §3: support sessions and every read under one.
+  'support.session_started',
+  'support.session_ended',
+  'support.viewed',
 ] as const;
 
 /**
@@ -3427,6 +3431,97 @@ export const operatorAudit = pgTable(
   ],
 );
 
+/** Support access (DSH-06, UC-33; FEAT-063 §3): the areas an Owner can open to support. */
+export const SUPPORT_AREAS = ['conversations', 'knowledge'] as const;
+/** Grant lengths in hours (FEAT-063 D1). */
+export const SUPPORT_HOURS = [1, 4, 24] as const;
+/** Why a support session ended (FEAT-063 §3, D4). */
+export const SUPPORT_END_REASONS = [
+  'operator',
+  'signed_out',
+  'expired',
+  'revoked',
+  'idle',
+] as const;
+
+/**
+ * Support access grants (FEAT-063 §4): an Owner's time-limited, read-only grant to support.
+ * One live grant per tenant (advisory lock in `createGrant`); the first operator to open a
+ * session binds it (D2) and their display name is copied here (D8), since the dashboard
+ * zone has no read on `operators`.
+ */
+export const supportGrants = pgTable(
+  'support_grants',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    areas: text('areas').array().notNull(),
+    hours: integer('hours').notNull(),
+    note: text('note'),
+    grantedBy: uuid('granted_by').references(() => users.id, { onDelete: 'set null' }),
+    grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokedBy: uuid('revoked_by').references(() => users.id, { onDelete: 'set null' }),
+    operatorId: uuid('operator_id').references(() => operators.id, { onDelete: 'set null' }),
+    operatorName: text('operator_name'),
+  },
+  (t) => [
+    index('support_grants_tenant_granted_idx').on(t.tenantId, t.grantedAt.desc()),
+    check(
+      'support_grants_areas_ck',
+      sql`cardinality(${t.areas}) between 1 and 2 and ${t.areas} <@ array[${inList(SUPPORT_AREAS)}]::text[]`,
+    ),
+    check('support_grants_hours_ck', sql`${t.hours} in (1, 4, 24)`),
+    check('support_grants_note_ck', sql`${t.note} is null or length(${t.note}) <= 500`),
+    check('support_grants_expiry_ck', sql`${t.expiresAt} > ${t.grantedAt}`),
+    check('support_grants_revoked_ck', sql`${t.revokedBy} is null or ${t.revokedAt} is not null`),
+  ],
+);
+
+/**
+ * Support sessions (FEAT-063 §4, D4): one operator's use of a grant, tied to their console
+ * session. `support_access_open()` checks the open row on every content row the operator reads.
+ */
+export const supportSessions = pgTable(
+  'support_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    grantId: uuid('grant_id')
+      .notNull()
+      .references(() => supportGrants.id, { onDelete: 'cascade' }),
+    operatorId: uuid('operator_id')
+      .notNull()
+      .references(() => operators.id),
+    operatorName: text('operator_name').notNull(),
+    operatorSessionId: uuid('operator_session_id')
+      .notNull()
+      .references(() => operatorSessions.id, { onDelete: 'cascade' }),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    endReason: text('end_reason', { enum: SUPPORT_END_REASONS }),
+  },
+  (t) => [
+    uniqueIndex('support_sessions_open_uq')
+      .on(t.grantId, t.operatorId)
+      .where(sql`ended_at is null`),
+    index('support_sessions_grant_idx').on(t.tenantId, t.grantId),
+    index('support_sessions_operator_open_idx')
+      .on(t.operatorId)
+      .where(sql`ended_at is null`),
+    check(
+      'support_sessions_end_ck',
+      sql`(${t.endedAt} is null) = (${t.endReason} is null) and (${t.endReason} is null or ${t.endReason} in (${inList(SUPPORT_END_REASONS)}))`,
+    ),
+  ],
+);
+
 export const TENANT_SCOPED_TABLES = [
   'tenants',
   'conversations',
@@ -3487,4 +3582,6 @@ export const TENANT_SCOPED_TABLES = [
   'dsr_requests',
   'retention_settings',
   'tenant_exports',
+  'support_grants',
+  'support_sessions',
 ] as const;

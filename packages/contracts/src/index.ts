@@ -481,6 +481,18 @@ export const Me = z.object({
   canApprove: z.boolean(),
   /** Owner or Admin: may take a conversation from its owner (FEAT-043 D1). */
   canReassign: z.boolean(),
+  /**
+   * A live support-access grant, for every member's banner (FEAT-063 §3, D7); `inUse` while
+   * an operator's session is open and not idle. Null when none is live.
+   */
+  supportAccess: z
+    .object({
+      areas: z.array(z.enum(['conversations', 'knowledge'])),
+      expiresAt: z.iso.datetime({ offset: true }),
+      inUse: z.boolean(),
+    })
+    .nullable()
+    .default(null),
 });
 export type Me = z.infer<typeof Me>;
 
@@ -4820,6 +4832,10 @@ export const OPS_AUDIT_ACTIONS = [
   'tenant.plan_changed',
   'tenant.suspended',
   'tenant.unsuspended',
+  // FEAT-063 §3: support sessions and every read under one.
+  'support.session_started',
+  'support.session_ended',
+  'support.viewed',
 ] as const;
 export type OpsAuditAction = (typeof OPS_AUDIT_ACTIONS)[number];
 export const OPS_PAGE_SIZE = 50;
@@ -4839,6 +4855,12 @@ export const OPS_ERRORS = [
   'same_plan',
   'already_suspended',
   'not_suspended',
+  // FEAT-063 §3: support sessions.
+  'no_grant',
+  'grant_in_use',
+  'tenant_suspended',
+  'support_ended',
+  'area_not_granted',
 ] as const;
 export type OpsErrorCode = (typeof OPS_ERRORS)[number];
 
@@ -4950,6 +4972,23 @@ export const OpsTenantDetail = OpsTenantRow.extend({
       degradedSince: OpsTime.nullable(),
     }),
   ),
+  /** FEAT-063 §3: the live support grant and the calling operator's open session under it. */
+  support: z
+    .object({
+      grant: z
+        .object({
+          id: z.uuid(),
+          areas: z.array(z.enum(['conversations', 'knowledge'])),
+          grantedAt: OpsTime,
+          expiresAt: OpsTime,
+          grantedByName: z.string().nullable(),
+          operator: OpsRef.nullable(),
+        })
+        .nullable(),
+      mySession: z.object({ id: z.uuid(), startedAt: OpsTime }).nullable(),
+    })
+    // Optional for FEAT-070 payloads; the api always sends it.
+    .optional(),
 });
 export type OpsTenantDetail = z.infer<typeof OpsTenantDetail>;
 
@@ -5010,3 +5049,121 @@ export type OpsErrorBody = z.infer<typeof OpsErrorBody>;
  * tenant's realtime channel (§5.5); the dashboard refetches `/me`.
  */
 export const TENANT_SUSPENDED_CLOSE = 4403;
+
+// ---- Support access (DSH-06, UC-33; FEAT-063 §3) ----------------------------------------------
+// Dashboard: `/api/v1/support-access` (Owner; grant after re-auth). Operator: session routes and
+// read-only `support/*` reads under `/ops/v1/tenants/:id`. Same lists as the 0064 checks.
+
+export const SUPPORT_AREAS = ['conversations', 'knowledge'] as const;
+export type SupportArea = (typeof SUPPORT_AREAS)[number];
+export const SUPPORT_HOURS = [1, 4, 24] as const;
+export type SupportHours = (typeof SUPPORT_HOURS)[number];
+export const SUPPORT_END_REASONS = [
+  'operator',
+  'signed_out',
+  'expired',
+  'revoked',
+  'idle',
+] as const;
+export type SupportEndReason = (typeof SUPPORT_END_REASONS)[number];
+export const SUPPORT_NOTE_MAX = 500;
+/** A session with no request for this long is idle and ends (D4). */
+export const SUPPORT_IDLE_MINUTES = 30;
+export const SUPPORT_HISTORY_LIMIT = 20;
+export const SUPPORT_STATES = ['active', 'expired', 'revoked'] as const;
+export type SupportState = (typeof SUPPORT_STATES)[number];
+/** What one support read showed (the audit detail's `view`, §5.3). */
+export const SUPPORT_VIEWS = [
+  'conversations',
+  'conversation',
+  'messages',
+  'facts',
+  'sources',
+] as const;
+export type SupportView = (typeof SUPPORT_VIEWS)[number];
+export const SUPPORT_ERRORS = ['grant_exists', 'not_active'] as const;
+
+const SupportTime = z.iso.datetime({ offset: true });
+const SupportAreaEnum = z.enum(SUPPORT_AREAS);
+const SupportPerson = z.object({ id: z.uuid(), name: z.string().nullable() });
+
+export const SupportGrantSession = z.object({
+  operatorName: z.string(),
+  startedAt: SupportTime,
+  lastSeenAt: SupportTime,
+  endedAt: SupportTime.nullable(),
+  endReason: z.enum(SUPPORT_END_REASONS).nullable(),
+});
+export type SupportGrantSession = z.infer<typeof SupportGrantSession>;
+
+export const SupportGrant = z.object({
+  id: z.uuid(),
+  areas: z.array(SupportAreaEnum).min(1),
+  hours: z.union([z.literal(1), z.literal(4), z.literal(24)]),
+  note: z.string().nullable(),
+  grantedAt: SupportTime,
+  expiresAt: SupportTime,
+  grantedBy: SupportPerson.nullable(),
+  state: z.enum(SUPPORT_STATES),
+  revokedAt: SupportTime.nullable(),
+  revokedBy: SupportPerson.nullable(),
+  sessions: z.array(SupportGrantSession),
+});
+export type SupportGrant = z.infer<typeof SupportGrant>;
+
+export const SupportAccessView = z.object({
+  current: SupportGrant.nullable(),
+  history: z.array(SupportGrant).max(SUPPORT_HISTORY_LIMIT),
+});
+export type SupportAccessView = z.infer<typeof SupportAccessView>;
+
+export const CreateSupportGrantBody = z.strictObject({
+  hours: z.union([z.literal(1), z.literal(4), z.literal(24)]),
+  areas: z
+    .array(SupportAreaEnum)
+    .min(1)
+    .max(SUPPORT_AREAS.length)
+    .refine((a) => new Set(a).size === a.length, 'areas must be unique'),
+  note: z.string().trim().max(SUPPORT_NOTE_MAX).optional(),
+});
+export type CreateSupportGrantBody = z.infer<typeof CreateSupportGrantBody>;
+
+export const SupportGrantParams = z.strictObject({ id: z.uuid() });
+
+/** Operator side: one support session (§3). */
+export const SupportSession = z.object({
+  id: z.uuid(),
+  tenant: z.object({ id: z.uuid(), name: z.string() }),
+  areas: z.array(SupportAreaEnum).min(1),
+  expiresAt: SupportTime,
+  grantedByName: z.string().nullable(),
+  startedAt: SupportTime,
+});
+export type SupportSession = z.infer<typeof SupportSession>;
+
+/** 403 `support_ended`: why the session is no longer open. */
+export const SupportEnded = z.object({
+  error: z.literal('support_ended'),
+  message: z.string(),
+  reason: z.union([z.enum(SUPPORT_END_REASONS), z.literal('no_session')]),
+});
+export type SupportEnded = z.infer<typeof SupportEnded>;
+
+export const SupportConversationParams = z.strictObject({ id: z.uuid(), cid: z.uuid() });
+/** The inbox list query without the assignee filter (§3). */
+export const SupportConversationQuery = ConversationListQuery.omit({ assignee: true }).strict();
+export type SupportConversationQuery = z.infer<typeof SupportConversationQuery>;
+export const SupportConversationPage = z.object({
+  conversations: z.array(ConversationSummary),
+  nextCursor: z.string().nullable(),
+});
+export type SupportConversationPage = z.infer<typeof SupportConversationPage>;
+export const SupportConversation = z.object({ summary: ConversationSummary, thread: ThreadPage });
+export type SupportConversation = z.infer<typeof SupportConversation>;
+export const SupportFactQuery = FactListQuery.pick({
+  q: true,
+  status: true,
+  type: true,
+  cursor: true,
+}).strict();
+export type SupportFactQuery = z.infer<typeof SupportFactQuery>;

@@ -53,6 +53,14 @@ const DEFINED: Record<string, RetentionStoreEntry> = {
   visitor_tracking_choices: { action: 'own-purge', why: 'tracking choices, 13 months (FEAT-029)' },
   dsr_requests: { action: 'keep', why: 'evidence of the request, requester masked (FEAT-061 D3)' },
   tenant_exports: { action: 'keep', why: 'export job metadata, no personal data (FEAT-062)' },
+  support_grants: {
+    action: 'keep',
+    why: 'support access record, kept with the audit log (FEAT-063 D9)',
+  },
+  support_sessions: {
+    action: 'keep',
+    why: 'support access record, kept with the audit log (FEAT-063 D9)',
+  },
 };
 
 /** Every other table is `keep`, for the reason `DSR_STORES` gives (or D9's for the KB). */

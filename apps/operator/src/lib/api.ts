@@ -10,6 +10,16 @@ import {
   OpsTenantDetail,
   OpsTenantPage,
   OpsVerifyResult,
+  FactList,
+  SourceList,
+  SupportConversation,
+  SupportConversationPage,
+  SupportSession,
+  ThreadPage,
+  type ConversationChannel,
+  type FactStatus,
+  type FactType,
+  type InboxView,
   type OpsSecondFactorBody,
   type PlanTier,
   type SuspendReason,
@@ -26,12 +36,15 @@ export class OpsApiError extends Error {
   readonly code: string;
   readonly attemptsLeft: number | null;
   readonly until: string | null;
+  /** 403 `support_ended`: why the support session is no longer open (FEAT-063). */
+  readonly reason: string | null;
   constructor(status: number, code: string, message: string, extra: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
     this.code = code;
     this.attemptsLeft = typeof extra.attemptsLeft === 'number' ? extra.attemptsLeft : null;
     this.until = typeof extra.until === 'string' ? extra.until : null;
+    this.reason = typeof extra.reason === 'string' ? extra.reason : null;
   }
 }
 
@@ -132,6 +145,40 @@ export const api = {
   audit: (params: AuditListParams) =>
     request('GET', `/audit${queryString({ ...params })}`, OpsAuditPage),
   operators: () => request('GET', '/operators', OpsOperatorList),
+  // ---- Support access (FEAT-063 §5.3): read-only, under the business's grant ----
+  startSupport: (id: string) => request('POST', `${supportBase(id)}/sessions`, SupportSession, {}),
+  supportSession: (id: string) => request('GET', `${supportBase(id)}/session`, SupportSession),
+  endSupport: async (id: string) => {
+    await send('POST', `${supportBase(id)}/end`, {});
+  },
+  supportConversations: (
+    id: string,
+    params: { view: InboxView; channel?: ConversationChannel; cursor?: string },
+  ) =>
+    request(
+      'GET',
+      `${supportBase(id)}/conversations${queryString({ ...params })}`,
+      SupportConversationPage,
+    ),
+  supportConversation: (id: string, cid: string) =>
+    request(
+      'GET',
+      `${supportBase(id)}/conversations/${encodeURIComponent(cid)}`,
+      SupportConversation,
+    ),
+  supportMessages: (id: string, cid: string, before: number) =>
+    request(
+      'GET',
+      `${supportBase(id)}/conversations/${encodeURIComponent(cid)}/messages${queryString({ before })}`,
+      ThreadPage,
+    ),
+  supportFacts: (
+    id: string,
+    params: { q?: string; status?: FactStatus; type?: FactType; cursor?: string },
+  ) => request('GET', `${supportBase(id)}/facts${queryString({ ...params })}`, FactList),
+  supportSources: (id: string) => request('GET', `${supportBase(id)}/sources`, SourceList),
 };
+
+const supportBase = (id: string) => `/tenants/${encodeURIComponent(id)}/support`;
 
 export const ME_KEY = ['ops-me'];

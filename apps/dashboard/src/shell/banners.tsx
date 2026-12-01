@@ -1,14 +1,18 @@
 import type { Role } from '@kaki/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Button } from '@kaki/ui';
 import { canToggle, useAiStatus } from '../lib/ai-status.ts';
+import { api } from '../lib/api.ts';
 import { degradedBannerText, degradedChannels, useChannels } from '../lib/channels.ts';
+import { bannerText } from '../lib/support-access.ts';
 import { PauseIcon } from './ai-status.tsx';
 
 /**
  * The page-wide banner slot (design.md `banner`): in priority order, at most two at once.
- * FEAT-034 adds "Degraded channel" (#3); FEAT-057 adds "AI paused" (#1) above it.
+ * FEAT-034 adds "Degraded channel" (#3); FEAT-057 adds "AI paused" (#1) above it; FEAT-063 adds
+ * "Support access active" (#4).
  */
 export function Banners({
   role,
@@ -17,7 +21,11 @@ export function Banners({
   role: Role | null | undefined;
   onResumeAi: () => void;
 }) {
-  const banners = [useAiPausedBanner(role, onResumeAi), useDegradedBanner(role)]
+  const banners = [
+    useAiPausedBanner(role, onResumeAi),
+    useDegradedBanner(role),
+    useSupportBanner(role),
+  ]
     .filter(Boolean)
     .slice(0, 2);
   if (!banners.length) return null;
@@ -73,6 +81,33 @@ function useDegradedBanner(role: Role | null | undefined): ReactNode {
       >
         <span aria-hidden="true">×</span>
       </button>
+    </div>
+  );
+}
+
+/** Every member while a support grant is live (FEAT-063 ui-design); info, not dismissible. */
+function useSupportBanner(role: Role | null | undefined): ReactNode {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: role !== undefined });
+  const text = bannerText(me.data?.supportAccess);
+  const { pathname } = useLocation();
+  if (!text) return null;
+  return (
+    <div
+      className="banner banner--info"
+      key="support"
+      role="region"
+      aria-label="Support access"
+      data-testid="support-banner"
+    >
+      <p className="banner__text">
+        {text}
+        {role === 'owner' && pathname !== '/settings/support-access' && (
+          <>
+            {' '}
+            <Link to="/settings/support-access">Manage</Link>
+          </>
+        )}
+      </p>
     </div>
   );
 }
