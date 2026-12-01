@@ -9,9 +9,9 @@ data "aws_ec2_managed_prefix_list" "cloudfront" {
 
 locals {
   # Paths the ALB sends to the api; `/hooks/*` is the channel webhooks (FEAT-037, ADR-011).
-  api_paths = ["/api/*", "/widget/v1/*", "/hooks/*", "/healthz", "/readyz"]
+  api_paths = ["/api/*", "/widget/v1/*", "/hooks/*", "/ops/v1/*", "/healthz", "/readyz"]
   # Paths CloudFront sends to the ALB uncached.
-  alb_paths = ["/api/*", "/widget/v1/*", "/hooks/*", "/ws"]
+  alb_paths = ["/api/*", "/widget/v1/*", "/hooks/*", "/ops/v1/*", "/ws"]
 }
 
 resource "random_password" "origin_verify" {

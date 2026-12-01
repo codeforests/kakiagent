@@ -6,14 +6,16 @@
   "description": "Users, sessions, magic links, Google sign-in, workspaces and capabilities (ADR-020, FEAT-005).",
   "exports": {
     ".": "./src/index.ts",
+    "./operators": "./src/operators/index.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
+    "lint": "eslint src scripts",
     "test": "vitest run --project unit --passWithNoTests",
     "test:integration": "vitest run --project integration --passWithNoTests",
-    "test:coverage": "vitest run --coverage --passWithNoTests"
+    "test:coverage": "vitest run --coverage --passWithNoTests",
+    "operator": "tsx scripts/operator.ts"
   },
   "dependencies": {
     "@kaki/db": "workspace:*",
@@ -27,6 +29,7 @@
     "@vitest/coverage-v8": "5.0.5",
     "jose": "6.2.12",
     "pg": "8.23.1",
+    "tsx": "4.23.15",
     "vitest": "5.0.5"
   }
 }

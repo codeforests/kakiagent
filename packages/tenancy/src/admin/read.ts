@@ -1,0 +1,162 @@
+import {
+  OPS_PAGE_SIZE,
+  type OpsTenantDetail,
+  type OpsTenantPage,
+  type OpsTenantQuery,
+  type OpsTenantRow,
+} from '@kaki/contracts';
+import { sql, type ZoneDb } from '@kaki/db';
+import { TenantNotFoundError } from './errors.js';
+import { planState, type PlanTier } from './plans.js';
+
+/**
+ * Cross-tenant reads for the operator console (DSH-06; FEAT-070 §5.2, D6): only through the
+ * `ops_tenants()`/`ops_tenant()` SECURITY DEFINER functions (migration 0063), which return
+ * metadata, counts and sums, never content. The operator zone has no other read on tenants.
+ */
+interface RowBase extends Record<string, unknown> {
+  id: string;
+  name: string;
+  slug: string;
+  status: 'active' | 'suspended';
+  plan: PlanTier;
+  plan_assigned_at: Date | string | null;
+  created_at: Date | string;
+  conversations_this_month: string | number;
+  fair_use: number;
+  spend_usd_7d: string | number;
+  last_active_at: Date | string | null;
+}
+
+interface ListRow extends RowBase {
+  channels_live: number;
+  channels_offline: number;
+  channels_degraded: number;
+  total: string | number;
+}
+
+interface DetailRow extends RowBase {
+  plan_assigned_by_id: string | null;
+  plan_assigned_by_name: string | null;
+  mfa_required: boolean;
+  ai_paused: boolean;
+  suspended_at: Date | string | null;
+  suspended_by_id: string | null;
+  suspended_by_name: string | null;
+  suspend_reason: NonNullable<OpsTenantDetail['suspension']>['reason'] | null;
+  conversations_last_month: string | number;
+  spend_usd_this_month: string | number;
+  spend_usd_30d: string | number;
+  members: number;
+  owners: { name: string | null; email: string }[];
+  channel_list: {
+    kind: string;
+    state: string;
+    health: string;
+    healthReason: string | null;
+    degradedSince: string | null;
+  }[];
+}
+
+const iso = (v: Date | string) => new Date(v).toISOString();
+const isoOrNull = (v: Date | string | null) => (v === null ? null : iso(v));
+/** Money to the cent's hundredth: numeric arrives as a string. */
+const usd = (v: string | number) => Math.round(Number(v) * 10_000) / 10_000;
+
+function rowOf(r: RowBase, channels: OpsTenantRow['channels'], now: Date): OpsTenantRow {
+  const created = new Date(r.created_at);
+  const assigned = r.plan_assigned_at === null ? null : new Date(r.plan_assigned_at);
+  const ps = planState({ plan: r.plan, planAssignedAt: assigned, createdAt: created }, now);
+  return {
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    status: r.status,
+    plan: r.plan,
+    planState: ps.state,
+    trialEndsAt: ps.trialEndsAt?.toISOString() ?? null,
+    conversationsThisMonth: Number(r.conversations_this_month),
+    fairUse: r.fair_use,
+    spendUsd7d: usd(r.spend_usd_7d),
+    channels,
+    lastActiveAt: isoOrNull(r.last_active_at),
+    createdAt: created.toISOString(),
+  };
+}
+
+/** One page of the tenant list (§3): filters, sort and 50 a page are the function's. */
+export async function listTenants(
+  opDb: ZoneDb,
+  f: OpsTenantQuery,
+  now: Date = new Date(),
+): Promise<OpsTenantPage> {
+  const { rows } = await opDb.db.execute<ListRow>(
+    sql`select * from ops_tenants(${f.q ?? null}, ${f.plan ?? null}, ${f.state ?? null},
+                                  ${f.health ?? null}, ${f.overFairUse ?? null}, ${f.sort},
+                                  ${f.page})`,
+  );
+  return {
+    items: rows.map((r) =>
+      rowOf(
+        r,
+        { live: r.channels_live, offline: r.channels_offline, degraded: r.channels_degraded },
+        now,
+      ),
+    ),
+    total: rows[0] ? Number(rows[0].total) : 0,
+    page: f.page,
+    pageSize: OPS_PAGE_SIZE,
+  };
+}
+
+/** One tenant's detail (§3); `TenantNotFoundError` for an unknown ID. */
+export async function tenantDetail(
+  opDb: ZoneDb,
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<OpsTenantDetail> {
+  const { rows } = await opDb.db.execute<DetailRow>(
+    sql`select * from ops_tenant(${tenantId}::uuid)`,
+  );
+  const r = rows[0];
+  if (!r) throw new TenantNotFoundError();
+  const channels = {
+    live: r.channel_list.filter((c) => c.state === 'live').length,
+    offline: r.channel_list.filter((c) => c.state === 'offline').length,
+    degraded: r.channel_list.filter((c) => c.health !== 'ok' && c.health !== 'unknown').length,
+  };
+  return {
+    ...rowOf(r, channels, now),
+    owners: r.owners,
+    members: r.members,
+    mfaRequired: r.mfa_required,
+    aiPaused: r.ai_paused,
+    planAssignedAt: isoOrNull(r.plan_assigned_at),
+    planAssignedBy:
+      r.plan_assigned_by_id && r.plan_assigned_by_name !== null
+        ? { id: r.plan_assigned_by_id, name: r.plan_assigned_by_name }
+        : null,
+    suspension:
+      r.suspended_at !== null && r.suspend_reason !== null
+        ? {
+            at: iso(r.suspended_at),
+            by:
+              r.suspended_by_id && r.suspended_by_name !== null
+                ? { id: r.suspended_by_id, name: r.suspended_by_name }
+                : null,
+            reason: r.suspend_reason,
+          }
+        : null,
+    usage: {
+      conversationsThisMonth: Number(r.conversations_this_month),
+      conversationsLastMonth: Number(r.conversations_last_month),
+      fairUse: r.fair_use,
+      spendUsdThisMonth: usd(r.spend_usd_this_month),
+      spendUsd30d: usd(r.spend_usd_30d),
+    },
+    channelList: r.channel_list.map((c) => ({
+      ...c,
+      degradedSince: c.degradedSince === null ? null : iso(c.degradedSince),
+    })),
+  };
+}

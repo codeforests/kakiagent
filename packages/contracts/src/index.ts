@@ -2108,6 +2108,12 @@ export type RealtimeEvent = z.infer<typeof RealtimeEvent>;
  */
 export const SessionEndedEvent = z.object({ type: z.literal('session_ended') });
 export type SessionEndedEvent = z.infer<typeof SessionEndedEvent>;
+/**
+ * An operator suspended the tenant (FEAT-070 §5.5), on `channels.inbox`: the realtime role
+ * closes the tenant's sockets with 4403 `tenant_suspended`. Never sent to clients.
+ */
+export const TenantSuspendedEvent = z.object({ type: z.literal('tenant_suspended') });
+export type TenantSuspendedEvent = z.infer<typeof TenantSuspendedEvent>;
 
 // ---- Queue payloads (outbox → SQS; ADR-012) --------------------------------------
 
@@ -4774,3 +4780,233 @@ export const ExportDeleteJob = z.object({
   key: z.string().min(1).max(1024),
 });
 export type ExportDeleteJob = z.infer<typeof ExportDeleteJob>;
+
+// ---- Operator API (DSH-06, AUTH-03; FEAT-070 §3) -----------------------------------------------
+// Routes under `/ops/v1` on the api role, cookie `kaki_ops` only (D1). Errors are
+// `{ error, message }` like the other areas.
+
+export const OPS_COOKIE = 'kaki_ops';
+export const OPS_BASE = '/ops/v1';
+/** SRS D2; the same tiers as `PLAN_TIERS` in `@kaki/tenancy` and the `tenants_plan_ck` check. */
+export const PLAN_TIERS = ['starter', 'growth', 'pro'] as const;
+export type PlanTier = (typeof PLAN_TIERS)[number];
+export const PLAN_STATES = ['trial', 'trial_ended', 'assigned'] as const;
+export type PlanState = (typeof PLAN_STATES)[number];
+export const SUSPEND_REASONS = [
+  'aup_breach',
+  'security',
+  'abuse_spend',
+  'owner_request',
+  'other',
+] as const;
+export type SuspendReason = (typeof SUSPEND_REASONS)[number];
+export const OPERATOR_STATES = ['ok', 'challenge', 'enrol'] as const;
+export type OperatorState = (typeof OPERATOR_STATES)[number];
+/** §5.3; the same list as the `operator_audit_action_ck` check. */
+export const OPS_AUDIT_ACTIONS = [
+  'operator.signed_in',
+  'operator.code_failed',
+  'operator.locked',
+  'operator.enrolled',
+  'operator.recovery_code_used',
+  'operator.recovery_codes_regenerated',
+  'operator.step_up',
+  'operator.signed_out',
+  'operator.signed_out_everywhere',
+  'operator.added',
+  'operator.disabled',
+  'operator.two_step_reset',
+  'tenant.viewed',
+  'tenant.plan_changed',
+  'tenant.suspended',
+  'tenant.unsuspended',
+] as const;
+export type OpsAuditAction = (typeof OPS_AUDIT_ACTIONS)[number];
+export const OPS_PAGE_SIZE = 50;
+export const OPS_NOTE_MAX = 500;
+export const OPS_ERRORS = [
+  'bad_request',
+  'rate_limited',
+  'link_invalid',
+  'unauthenticated',
+  'expired',
+  'two_step_required',
+  'step_up_required',
+  'wrong_state',
+  'code_invalid',
+  'locked',
+  'not_found',
+  'same_plan',
+  'already_suspended',
+  'not_suspended',
+] as const;
+export type OpsErrorCode = (typeof OPS_ERRORS)[number];
+
+const OpsTime = z.iso.datetime({ offset: true });
+const OtpCode = z.string().regex(/^\d{6}$/);
+const RecoveryCodeInput = z.string().trim().min(8).max(32);
+
+export const OpsLinkBody = z.strictObject({ email: z.email().max(254) });
+export const OpsVerifyBody = z.strictObject({ token: z.string().min(16).max(256) });
+export const OpsVerifyResult = z.object({ state: z.enum(['challenge', 'enrol']) });
+export type OpsVerifyResult = z.infer<typeof OpsVerifyResult>;
+
+export const OperatorMe = z.object({
+  operator: z.object({ id: z.uuid(), email: z.string(), name: z.string() }),
+  state: z.enum(OPERATOR_STATES),
+  stepUpFresh: z.boolean(),
+  expiresAt: OpsTime,
+});
+export type OperatorMe = z.infer<typeof OperatorMe>;
+
+export const OpsEnrolStart = z.object({ secret: z.string().min(16), otpauthUri: z.string() });
+export type OpsEnrolStart = z.infer<typeof OpsEnrolStart>;
+export const OpsCodeBody = z.strictObject({ code: OtpCode });
+/** A TOTP code or a recovery code (challenge and step-up). */
+export const OpsSecondFactorBody = z.union([
+  z.strictObject({ code: OtpCode }),
+  z.strictObject({ recoveryCode: RecoveryCodeInput }),
+]);
+export type OpsSecondFactorBody = z.infer<typeof OpsSecondFactorBody>;
+export const OpsRecoveryCodes = z.object({ recoveryCodes: z.array(z.string()).length(10) });
+export type OpsRecoveryCodes = z.infer<typeof OpsRecoveryCodes>;
+export const OpsChallengeResult = z.object({
+  state: z.literal('ok'),
+  recoveryCodesLeft: z.number().int().min(0),
+});
+export type OpsChallengeResult = z.infer<typeof OpsChallengeResult>;
+export const OpsStepUpResult = z.object({ stepUpUntil: OpsTime });
+export type OpsStepUpResult = z.infer<typeof OpsStepUpResult>;
+
+const ChannelCounts = z.object({
+  live: z.number().int().min(0),
+  offline: z.number().int().min(0),
+  degraded: z.number().int().min(0),
+});
+const OpsRef = z.object({ id: z.uuid(), name: z.string() });
+
+export const OpsTenantRow = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  slug: z.string(),
+  status: z.enum(['active', 'suspended']),
+  plan: z.enum(PLAN_TIERS),
+  planState: z.enum(PLAN_STATES),
+  trialEndsAt: OpsTime.nullable(),
+  conversationsThisMonth: z.number().int().min(0),
+  fairUse: z.number().int().positive(),
+  spendUsd7d: z.number().min(0),
+  channels: ChannelCounts,
+  lastActiveAt: OpsTime.nullable(),
+  createdAt: OpsTime,
+});
+export type OpsTenantRow = z.infer<typeof OpsTenantRow>;
+
+export const OpsTenantPage = z.object({
+  items: z.array(OpsTenantRow),
+  total: z.number().int().min(0),
+  page: z.number().int().min(1),
+  pageSize: z.literal(OPS_PAGE_SIZE),
+});
+export type OpsTenantPage = z.infer<typeof OpsTenantPage>;
+
+export const OPS_TENANT_SORTS = ['name', 'created', 'conversations', 'spend'] as const;
+export type OpsTenantSort = (typeof OPS_TENANT_SORTS)[number];
+const QueryBool = z.enum(['true', 'false']).transform((v) => v === 'true');
+export const OpsTenantQuery = z.strictObject({
+  q: z.string().trim().max(100).optional(),
+  plan: z.enum([...PLAN_TIERS, 'trial']).optional(),
+  state: z.enum(['active', 'suspended']).optional(),
+  health: z.literal('degraded').optional(),
+  overFairUse: QueryBool.optional(),
+  sort: z.enum(OPS_TENANT_SORTS).default('name'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type OpsTenantQuery = z.infer<typeof OpsTenantQuery>;
+
+export const OpsTenantDetail = OpsTenantRow.extend({
+  owners: z.array(z.object({ name: z.string().nullable(), email: z.string() })),
+  members: z.number().int().min(0),
+  mfaRequired: z.boolean(),
+  aiPaused: z.boolean(),
+  planAssignedAt: OpsTime.nullable(),
+  planAssignedBy: OpsRef.nullable(),
+  suspension: z
+    .object({ at: OpsTime, by: OpsRef.nullable(), reason: z.enum(SUSPEND_REASONS) })
+    .nullable(),
+  usage: z.object({
+    conversationsThisMonth: z.number().int().min(0),
+    conversationsLastMonth: z.number().int().min(0),
+    fairUse: z.number().int().positive(),
+    spendUsdThisMonth: z.number().min(0),
+    spendUsd30d: z.number().min(0),
+  }),
+  channelList: z.array(
+    z.object({
+      kind: z.string(),
+      state: z.string(),
+      health: z.string(),
+      healthReason: z.string().nullable(),
+      degradedSince: OpsTime.nullable(),
+    }),
+  ),
+});
+export type OpsTenantDetail = z.infer<typeof OpsTenantDetail>;
+
+export const OpsTenantParams = z.strictObject({ id: z.uuid() });
+const OpsNote = z.string().trim().max(OPS_NOTE_MAX).optional();
+export const OpsPlanBody = z.strictObject({ plan: z.enum(PLAN_TIERS) });
+export const OpsSuspendBody = z.strictObject({ reason: z.enum(SUSPEND_REASONS), note: OpsNote });
+export const OpsUnsuspendBody = z.strictObject({ note: OpsNote });
+
+export const OpsAuditDetail = z.object({
+  from: z.string().optional(),
+  to: z.string().optional(),
+  reason: z.string().optional(),
+  note: z.string().optional(),
+  method: z.string().optional(),
+});
+export const OpsAuditEntry = z.object({
+  seq: z.number().int().positive(),
+  at: OpsTime,
+  actor: z.enum(['operator', 'cli']),
+  operator: OpsRef.nullable(),
+  action: z.enum(OPS_AUDIT_ACTIONS),
+  tenant: OpsRef.nullable(),
+  detail: OpsAuditDetail,
+  ip: z.string().nullable(),
+});
+export type OpsAuditEntry = z.infer<typeof OpsAuditEntry>;
+export const OpsAuditQuery = z.strictObject({
+  operator: z.uuid().optional(),
+  action: z.enum(OPS_AUDIT_ACTIONS).optional(),
+  tenant: z.uuid().optional(),
+  /** SGT dates, inclusive. */
+  from: SgDate.optional(),
+  to: SgDate.optional(),
+  cursor: z.coerce.number().int().positive().optional(),
+});
+export type OpsAuditQuery = z.infer<typeof OpsAuditQuery>;
+export const OpsAuditPage = z.object({
+  items: z.array(OpsAuditEntry),
+  nextCursor: z.number().int().positive().nullable(),
+});
+export type OpsAuditPage = z.infer<typeof OpsAuditPage>;
+export const OpsOperatorList = z.array(
+  z.object({ id: z.uuid(), name: z.string(), status: z.enum(['active', 'disabled']) }),
+);
+export type OpsOperatorList = z.infer<typeof OpsOperatorList>;
+
+export const OpsErrorBody = z.object({
+  error: z.enum(OPS_ERRORS),
+  message: z.string(),
+  attemptsLeft: z.number().int().min(0).optional(),
+  until: OpsTime.optional(),
+});
+export type OpsErrorBody = z.infer<typeof OpsErrorBody>;
+
+/**
+ * The WebSocket close code (reason `tenant_suspended`) after `TenantSuspendedEvent` on the
+ * tenant's realtime channel (§5.5); the dashboard refetches `/me`.
+ */
+export const TENANT_SUSPENDED_CLOSE = 4403;

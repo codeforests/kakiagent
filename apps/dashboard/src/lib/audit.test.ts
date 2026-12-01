@@ -101,6 +101,9 @@ describe('audit words', () => {
   it('has sentence-case text for the named codes and humanises the rest', () => {
     expect(eventText('message.ai_sent')).toBe('Reply sent by the assistant');
     expect(eventText('audit.verified')).toBe('Audit chain verified');
+    expect(eventText('plan.changed')).toBe('Plan changed');
+    expect(eventText('tenant.suspended')).toBe('Account suspended');
+    expect(eventText('tenant.unsuspended')).toBe('Account restored');
     expect(eventText('audit.exported')).toBe('Audit log exported');
     expect(eventText('something_new.happened')).toBe('Something new happened');
     for (const t of Object.values(EVENT_TEXT)) expect(t[0]).toBe(t[0]!.toUpperCase());

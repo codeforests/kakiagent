@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { ApiError, UnauthorizedError } from './lib/api.ts';
+import { refetchMeIfSuspended } from './lib/suspended.ts';
 import { router } from './router.tsx';
 
 /**
@@ -31,6 +32,8 @@ function twoStep(path: string) {
 }
 
 function routeAuthError(err: Error) {
+  // A suspended workspace (FEAT-070 §5.5): `/me` says so and the shell shows SCR-APP-059.
+  if (refetchMeIfSuspended(queryClient, err)) return;
   const to =
     err instanceof UnauthorizedError
       ? err.code === 'session_expired'
@@ -56,7 +59,9 @@ function routeAuthError(err: Error) {
 const isAuthError = (err: Error) =>
   err instanceof UnauthorizedError ||
   (err instanceof ApiError &&
-    (err.code === 'no_workspace' || err.code === 'mfa_enrolment_required'));
+    (err.code === 'no_workspace' ||
+      err.code === 'mfa_enrolment_required' ||
+      err.code === 'tenant_suspended'));
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: routeAuthError }),

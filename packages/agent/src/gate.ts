@@ -35,6 +35,15 @@ export const conversationOpen = (status: ConversationStatus, hasOwner: boolean) 
  * an AI reply cap closes once the conversation has had that many AI replies in 24 h
  * (FEAT-036 §5.4, D3); no kind check, any capped channel behaves the same.
  */
+/**
+ * The tenant part of the gate: a known tenant, kill switch off, not suspended. Suspension
+ * closes it like the kill switch, with the same `paused` reason, so every caller already
+ * holds back AI turns and sends on every channel (FEAT-070 D8).
+ */
+export function tenantOpen(tenant: VisitorTenantState | null): tenant is VisitorTenantState {
+  return tenant !== null && !tenant.aiPaused && !tenant.suspended;
+}
+
 export async function aiAllowed(
   tx: Tx,
   tenantId: string,
@@ -42,7 +51,7 @@ export async function aiAllowed(
   now: Date = new Date(),
 ): Promise<GateResult> {
   const tenant = await visitorTenantState(tx);
-  if (!tenant || tenant.aiPaused) return { open: false, reason: 'paused', tenant };
+  if (!tenantOpen(tenant)) return { open: false, reason: 'paused', tenant };
   const conversation = await getConversation(tx, tenantId, conversationId);
   if (!conversation) return { open: false, reason: 'missing', tenant };
   if (!statusOpen(conversation.status)) return { open: false, reason: 'not_ai', tenant };

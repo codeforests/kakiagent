@@ -1311,15 +1311,17 @@
       "feature": "FEAT-005",
       "strategy": "code-native",
       "source": {
-        "spec": "features/FEAT-005-sign-in/ui-design.md#scr-app-059--system-pages-session-expired-account-menu"
+        "spec": "features/FEAT-005-sign-in/ui-design.md#scr-app-059--system-pages-session-expired-account-menu",
+        "spec_feat070": "features/FEAT-070-operator-console/ui-design.md#scr-app-059--tenant-suspended-dashboard-changed"
       },
       "states": {
         "covered": [
           "session-expired",
-          "account menu"
+          "account menu",
+          "tenant suspended (FEAT-070)"
         ],
         "gaps": [
-          "not found, no permission, offline and tenant suspended predate this feature (FEAT-001) and are unchanged",
+          "not found, no permission and offline predate FEAT-005 and are unchanged; tenant suspended is redesigned by FEAT-070",
           "no warning before session expiry (design.md §5 rule 11; see ui-design.md Gaps)"
         ],
         "supplements": []
@@ -1327,7 +1329,8 @@
       "contract_bindings": [
         "GET /api/v1/me",
         "POST /api/v1/auth/sign-out",
-        "POST /api/v1/auth/sign-out-everywhere"
+        "POST /api/v1/auth/sign-out-everywhere",
+        "403 tenant_suspended (any /api/v1 tenant route)"
       ],
       "conformance": {
         "result": "pass",
@@ -2769,6 +2772,167 @@
       },
       "status": "designed",
       "designed_at": "2026-11-30"
+    },
+    "SCR-OPS-001": {
+      "name": "Operator sign-in",
+      "surface": "OPS",
+      "feature": "FEAT-070",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-070-operator-console/ui-design.md#scr-ops-001--operator-sign-in",
+        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "default",
+          "sent",
+          "rate limited",
+          "verifying",
+          "link invalid",
+          "challenge",
+          "recovery code",
+          "wrong code",
+          "locked",
+          "enrol",
+          "recovery codes",
+          "error"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "POST /ops/v1/auth/link",
+        "POST /ops/v1/auth/verify",
+        "GET /ops/v1/me",
+        "POST /ops/v1/auth/enrol/start",
+        "POST /ops/v1/auth/enrol/confirm",
+        "POST /ops/v1/auth/challenge"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-070 D14, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
+    },
+    "SCR-OPS-002": {
+      "name": "Tenants",
+      "surface": "OPS",
+      "feature": "FEAT-070",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-070-operator-console/ui-design.md#scr-ops-002--tenants",
+        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "empty",
+          "filtered-empty",
+          "error",
+          "populated",
+          "paged"
+        ],
+        "gaps": [
+          "usage charts (design.md data-visualisation gap, D11)"
+        ],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /ops/v1/tenants"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-070 D14, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
+    },
+    "SCR-OPS-003": {
+      "name": "Tenant",
+      "surface": "OPS",
+      "feature": "FEAT-070",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-070-operator-console/ui-design.md#scr-ops-003--tenant",
+        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "not found",
+          "error",
+          "populated",
+          "suspended",
+          "change plan",
+          "suspend",
+          "unsuspend",
+          "step-up",
+          "conflict"
+        ],
+        "gaps": [
+          "support-access status (FEAT-063, D16)",
+          "deleting (FEAT-010, D16)"
+        ],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /ops/v1/tenants/:id",
+        "PUT /ops/v1/tenants/:id/plan",
+        "POST /ops/v1/tenants/:id/suspend",
+        "POST /ops/v1/tenants/:id/unsuspend",
+        "POST /ops/v1/auth/step-up"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-070 D14, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
+    },
+    "SCR-OPS-008": {
+      "name": "Operator audit",
+      "surface": "OPS",
+      "feature": "FEAT-070",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-070-operator-console/ui-design.md#scr-ops-008--operator-audit",
+        "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "empty",
+          "filtered-empty",
+          "error",
+          "populated",
+          "load more"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /ops/v1/audit",
+        "GET /ops/v1/operators"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "Mockup not reviewed by Ken (FEAT-070 D14, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-01"
     }
   }
 }

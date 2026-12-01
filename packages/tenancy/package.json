@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Tenants, business profile (opening hours and the SG holiday calendar), plans and limits, go-live readiness.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./admin": "./src/admin/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -16,6 +17,7 @@
   },
   "dependencies": {
     "@kaki/channels": "workspace:*",
+    "@kaki/contracts": "workspace:*",
     "@kaki/db": "workspace:*",
     "@kaki/governance": "workspace:*",
     "@kaki/identity": "workspace:*",

@@ -84,7 +84,8 @@ export function AppShell({ focused = false }: { focused?: boolean }) {
   const [toast, setToast] = useShellToast();
   const [lostWorkspace, setLostWorkspace] = useState<string | null>(null);
   // One dashboard socket per tab (FEAT-043: member toasts on any page; the inbox reads it).
-  useInboxSocket(Boolean(me.data?.tenant));
+  // A suspended workspace's socket would only be refused (4403), so none is opened.
+  useInboxSocket(Boolean(me.data?.tenant) && me.data?.tenant?.status !== 'suspended');
   const openKillSwitch = (mode: KillSwitchMode) => {
     change.reset();
     setKillSwitch(mode);
@@ -92,7 +93,8 @@ export function AppShell({ focused = false }: { focused?: boolean }) {
 
   // A 401 is routed to sign-in or "session expired" by the query cache (main.tsx).
   if (me.data && !me.data.tenant) return <Navigate to="/welcome" replace />;
-  if (me.data?.tenant?.status === 'suspended') return <TenantSuspended />;
+  if (me.data?.tenant?.status === 'suspended')
+    return <TenantSuspended name={me.data.tenant.name} />;
 
   return (
     <ReauthProvider>

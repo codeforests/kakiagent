@@ -85,13 +85,14 @@ export async function resetSignInLimits() {
 /**
  * Waits for the newest email to `email` sent after `since` holding a link to `path`
  * (a sign-in link by default, `invite` for an invitation, FEAT-007, `verify-email` for an
- * email change, FEAT-008, `approve` for an `approval_pending` alert's signed link, FEAT-056),
+ * email change, FEAT-008, `approve` for an `approval_pending` alert's signed link, FEAT-056,
+ * `verify` for the operator console's sign-in link, FEAT-070),
  * and returns it.
  */
 export async function magicLinkFor(
   email: string,
   since: Date,
-  path: 'auth/verify' | 'invite' | 'verify-email' | 'approve' = 'auth/verify',
+  path: 'auth/verify' | 'invite' | 'verify-email' | 'approve' | 'verify' = 'auth/verify',
 ): Promise<string> {
   // An approval link's token is two base64url parts joined by a dot.
   const pattern = new RegExp(`https?://\\S+/${path}#token=[\\w.-]+`);

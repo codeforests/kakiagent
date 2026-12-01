@@ -1,42 +1,43 @@
-import { EmptyState } from '@kaki/ui';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Button, ConfirmDialog, FormDialog, SkipLink } from '@kaki/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Navigate, NavLink, Outlet, useNavigate } from 'react-router';
+import { api, ME_KEY } from './lib/api.ts';
+import { runWithStepUp } from './lib/step-up.ts';
+import { RecoveryCodesView } from './parts/recovery-codes.tsx';
+import { StepUpCodeField } from './parts/step-up-field.tsx';
+import { useStepUpField } from './parts/use-step-up.ts';
 
 // 24-px outline icons for the sidebar (design.md §2.4). Decorative: the label names the area.
+// Only built areas show (FEAT-070 D15).
 const NAV = [
-  ['Tenants', 'M4 3h16v18H4zM9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1'],
-  [
-    'Support',
-    'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
-  ],
-  ['Alerts', 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4'],
-  [
-    'Incidents',
-    'M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
-  ],
-  ['Legal documents', 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6'],
+  ['Tenants', '/tenants', 'M4 3h16v18H4zM9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1'],
   [
     'Operator audit',
+    '/audit',
     'M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17',
   ],
 ] as const;
 
 /**
- * Operator console shell (SCR-OPS-*, design.md §4.9 OPS): dark sidebar and a permanent
- * "Operator console" label so an operator always knows which side they're on.
- * Sign-in with mandatory TOTP and the tenant list arrive with FEAT-070; until then the
- * sidebar entries aren't links and Tenants is the current area.
+ * Operator console shell (SCR-OPS-*, design.md §4.9 OPS): dark sidebar, the permanent
+ * "Operator console" label, and the account menu. A session still owing its code goes
+ * back to the challenge or to authenticator setup.
  */
 export function OperatorShell() {
+  const me = useQuery({ queryKey: ME_KEY, queryFn: api.me });
+  if (me.data?.state === 'challenge') return <Navigate to="/two-step" replace />;
+  if (me.data?.state === 'enrol') return <Navigate to="/two-step/setup" replace />;
   return (
     <div className="ops">
+      <SkipLink />
       <nav className="ops__sidebar" aria-label="Operator">
         <div className="ops__brand">KakiAgent</div>
         <ul>
-          {NAV.map(([label, path]) => (
-            <li key={label}>
-              <span
-                className="ops__nav-item"
-                aria-current={label === 'Tenants' ? 'page' : undefined}
-              >
+          {NAV.map(([label, to, path]) => (
+            <li key={to}>
+              <NavLink to={to} className="ops__nav-item">
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
@@ -49,18 +50,196 @@ export function OperatorShell() {
                   <path d={path} />
                 </svg>
                 {label}
-              </span>
+              </NavLink>
             </li>
           ))}
         </ul>
       </nav>
       <header className="ops__topbar">
         <span className="ops__label">Operator console</span>
+        {me.data && (
+          <AccountMenu
+            name={me.data.operator.name}
+            email={me.data.operator.email}
+            stepUpFresh={me.data.stepUpFresh}
+          />
+        )}
       </header>
-      <main id="main" className="ops__main">
-        <h1 className="page-title">Tenants</h1>
-        <EmptyState title="Not built yet">The operator console arrives with FEAT-070.</EmptyState>
-      </main>
+      <Outlet />
     </div>
+  );
+}
+
+function useSignOut(everywhere: boolean) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: () => api.signOut(everywhere),
+    onSettled: () => {
+      queryClient.clear();
+      void navigate('/sign-in', { replace: true, state: null });
+    },
+  });
+}
+
+/** The top bar's account menu: recovery codes, sign out, sign out everywhere. */
+function AccountMenu({
+  name,
+  email,
+  stepUpFresh,
+}: {
+  name: string;
+  email: string;
+  stepUpFresh: boolean;
+}) {
+  const signOut = useSignOut(false);
+  const signOutEverywhere = useSignOut(true);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [codesOpen, setCodesOpen] = useState(false);
+  return (
+    <>
+      {/* Non-modal: a modal menu aria-hides the page while its links stay focusable. */}
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger className="ops__account" aria-haspopup="menu">
+          {name}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className="menu" align="end" sideOffset={8}>
+            <DropdownMenu.Label className="menu__label">{email}</DropdownMenu.Label>
+            <DropdownMenu.Item className="menu__item" onSelect={() => setCodesOpen(true)}>
+              Recovery codes…
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator className="menu__divider" />
+            <DropdownMenu.Item className="menu__item" onSelect={() => signOut.mutate()}>
+              Sign out
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className="menu__item menu__item--danger"
+              onSelect={() => setConfirmAll(true)}
+            >
+              Sign out everywhere
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      <ConfirmDialog
+        open={confirmAll}
+        onOpenChange={setConfirmAll}
+        title="Sign out of every device?"
+        confirmLabel="Sign out everywhere"
+        confirmVariant="danger"
+        busy={signOutEverywhere.isPending}
+        busyLabel="Signing out…"
+        onConfirm={() => signOutEverywhere.mutate()}
+      >
+        <p>You&apos;ll need your email link and authenticator code again.</p>
+      </ConfirmDialog>
+      {codesOpen && (
+        <RegenerateCodesDialog
+          email={email}
+          stepUpFresh={stepUpFresh}
+          onClose={() => setCodesOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+/** "Recovery codes…": step-up, then ten new codes (the old ones stop working). */
+function RegenerateCodesDialog({
+  email,
+  stepUpFresh,
+  onClose,
+}: {
+  email: string;
+  stepUpFresh: boolean;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const field = useStepUpField(!stepUpFresh);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const regenerate = useMutation({
+    mutationFn: (code: ReturnType<typeof field.body>) =>
+      runWithStepUp({
+        code: code === 'invalid' ? null : code,
+        stepUp: api.stepUp,
+        action: api.regenerateRecoveryCodes,
+      }),
+    onSuccess: (r) => {
+      void queryClient.invalidateQueries({ queryKey: ME_KEY });
+      if (r.ok) setCodes(r.value.recoveryCodes);
+      else field.require();
+    },
+    onError: (err) => {
+      field.handleError(err);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const body = field.body();
+    if (body === 'invalid') return;
+    regenerate.mutate(body);
+  };
+  const otherError =
+    regenerate.isError && !field.error && !field.locked ? (
+      <div className="alert alert--danger" role="alert">
+        <p>Something went wrong. Try again.</p>
+      </div>
+    ) : null;
+  return (
+    <FormDialog
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      title={codes ? 'New recovery codes' : 'Get new recovery codes?'}
+      busy={regenerate.isPending}
+    >
+      {codes ? (
+        <div className="dialog-stack">
+          <RecoveryCodesView
+            codes={codes}
+            email={email}
+            continueLabel="Done"
+            onContinue={onClose}
+            headingLevel={2}
+          />
+        </div>
+      ) : (
+        <form className="dialog-stack" onSubmit={submit} noValidate>
+          <p className="kaki-dialog__body">
+            Your current recovery codes stop working and you get ten new ones.
+          </p>
+          <StepUpCodeField field={field} id="regen-code" disabled={regenerate.isPending} />
+          {otherError}
+          <div className="kaki-dialog__actions">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onClose}
+              disabled={regenerate.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={regenerate.isPending}
+              aria-busy={regenerate.isPending || undefined}
+            >
+              {regenerate.isPending ? 'Generating…' : 'Get new codes'}
+            </Button>
+          </div>
+        </form>
+      )}
+    </FormDialog>
   );
 }

@@ -5,6 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { startTestDatabase, TENANT_A, TENANT_B, type TestDatabase } from '@kaki/db/testing';
+import { aiAllowed } from '@kaki/agent';
+import { withTenant } from '@kaki/db';
 import * as inbox from '@kaki/inbox';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -360,6 +362,32 @@ describe('receiveEmail (FEAT-036 §5.2)', () => {
         [one.message.id],
       ),
     ).toBe(0);
+  });
+
+  it('a suspended tenant still receives and stores mail; the send gate holds back the AI (FEAT-070 §5.5, AC-7)', async () => {
+    clock = new Date();
+    await owner.query(
+      `update tenants set status = 'suspended', suspended_at = now(), suspend_reason = 'other' where id = $1`,
+      [TENANT_B],
+    );
+    try {
+      const one = accepted(await receive(mail('first', 'sus1'), { local: 'second-tenant' }));
+      expect(
+        await count(`select 1 from messages where tenant_id = $1 and id = $2`, [
+          TENANT_B,
+          one.message.id,
+        ]),
+      ).toBe(1);
+      const gate = await withTenant(tdb.zone('visitor'), TENANT_B, (tx) =>
+        aiAllowed(tx, TENANT_B, one.conversation.id),
+      );
+      expect(gate).toMatchObject({ open: false, reason: 'paused' });
+    } finally {
+      await owner.query(
+        `update tenants set status = 'active', suspended_at = null, suspended_by = null, suspend_reason = null where id = $1`,
+        [TENANT_B],
+      );
+    }
   });
 
   it('no new row holds the address or subject outside contacts and email_threads (ADR-015)', async () => {

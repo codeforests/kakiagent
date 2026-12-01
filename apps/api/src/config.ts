@@ -20,6 +20,12 @@ export const schema = envSchemas.base
     VISITOR_TOKEN_SECRET: envSchemas.secret,
     /** Signs the Google sign-in cookie (`kaki_oauth`). */
     SESSION_SECRET: envSchemas.secret,
+    /** The operator console's zone (FEAT-070 D1): operators, their sessions and audit. */
+    OPERATOR_DATABASE_URL: z.string().startsWith('postgres'),
+    /** Derives each operator sign-in link's token from its ID (FEAT-070 §5.1). */
+    OPERATOR_LINK_SECRET: envSchemas.secret,
+    /** The operator console's origin: links open `/verify` there; the Origin check on /ops/v1. */
+    OPERATOR_CONSOLE_URL: envSchemas.url.default('http://localhost:5174'),
     /** Sign-in, sessions and workspace creation (FEAT-005 D2). */
     IDENTITY_DATABASE_URL: z.string().startsWith('postgres'),
     /** The dashboard origin: magic links, the Google redirect URI and the Origin check. */

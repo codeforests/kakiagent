@@ -442,6 +442,13 @@
       "when": 1796079226434,
       "tag": "0062_tenant_export",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796093745564,
+      "tag": "0063_operator_console",
+      "breakpoints": true
     }
   ]
 }

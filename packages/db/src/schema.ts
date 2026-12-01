@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -7,6 +8,7 @@ import {
   date,
   foreignKey,
   index,
+  inet,
   integer,
   jsonb,
   numeric,
@@ -26,6 +28,17 @@ import {
  * leading its primary key and indexes, with forced RLS added in migration 0001
  * (ADR-005). Later features add their tables through detailed design.
  */
+
+/** Plan tiers (SRS D2, FEAT-070 §3); mirrored by `PLAN_TIERS` in `@kaki/tenancy`. */
+export const PLAN_TIERS = ['starter', 'growth', 'pro'] as const;
+/** Why an operator suspended a tenant (FEAT-070 §3). */
+export const SUSPEND_REASONS = [
+  'aup_breach',
+  'security',
+  'abuse_spend',
+  'owner_request',
+  'other',
+] as const;
 
 export const tenants = pgTable(
   'tenants',
@@ -67,8 +80,33 @@ export const tenants = pgTable(
     /** The Owner requires two-step verification of every member (AUTH-03, FEAT-006 §4). */
     mfaRequired: boolean('mfa_required').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Plan tier (DSH-04, FEAT-070 D7): set by a Platform Operator. Unassigned
+     * (`plan_assigned_at` null) means the 14-day Growth trial, then Growth until assigned
+     * (SRS D10). FEAT-067 builds limits on it.
+     */
+    plan: text('plan', { enum: PLAN_TIERS }).notNull().default('growth'),
+    planAssignedAt: timestamp('plan_assigned_at', { withTimezone: true }),
+    planAssignedBy: uuid('plan_assigned_by').references((): AnyPgColumn => operators.id, {
+      onDelete: 'set null',
+    }),
+    /** Suspension by a Platform Operator (DSH-06, FEAT-070 D8); `status` says whether it holds. */
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    suspendedBy: uuid('suspended_by').references((): AnyPgColumn => operators.id, {
+      onDelete: 'set null',
+    }),
+    suspendReason: text('suspend_reason', { enum: SUSPEND_REASONS }),
   },
   (t) => [
+    check('tenants_plan_ck', sql`${t.plan} in ('starter', 'growth', 'pro')`),
+    check(
+      'tenants_suspend_reason_ck',
+      sql`${t.suspendReason} is null or ${t.suspendReason} in ('aup_breach', 'security', 'abuse_spend', 'owner_request', 'other')`,
+    ),
+    check(
+      'tenants_suspension_ck',
+      sql`(${t.status} = 'suspended' and ${t.suspendedAt} is not null and ${t.suspendReason} is not null) or (${t.status} = 'active' and ${t.suspendedAt} is null and ${t.suspendReason} is null and ${t.suspendedBy} is null)`,
+    ),
     // FEAT-032 §4: 20 by hand, plus FEAT-012's confirmed website hosts.
     check('tenants_allowed_origins_ck', sql`cardinality(${t.allowedOrigins}) <= 50`),
     check(
@@ -326,6 +364,7 @@ export const conversations = pgTable(
     }),
     index('conversations_contact_idx').on(t.tenantId, t.contactId),
     index('conversations_tenant_last_message_idx').on(t.tenantId, t.lastMessageAt.desc()),
+    index('conversations_tenant_created_idx').on(t.tenantId, t.createdAt),
     index('conversations_tenant_flagged_idx')
       .on(t.tenantId, t.flaggedAt.desc())
       .where(sql`${t.flaggedAt} is not null`),
@@ -3230,6 +3269,161 @@ export const tenantExports = pgTable(
     ),
     check('tenant_exports_failed_ck', sql`(${t.status} = 'failed') = (${t.failure} is not null)`),
     check('tenant_exports_counts_ck', sql`${t.downloads} >= 0 and ${t.attempt} >= 0`),
+  ],
+);
+
+/** Operator audit actions (DSH-06, FEAT-070 §5.3). */
+export const OPS_AUDIT_ACTIONS = [
+  'operator.signed_in',
+  'operator.code_failed',
+  'operator.locked',
+  'operator.enrolled',
+  'operator.recovery_code_used',
+  'operator.recovery_codes_regenerated',
+  'operator.step_up',
+  'operator.signed_out',
+  'operator.signed_out_everywhere',
+  'operator.added',
+  'operator.disabled',
+  'operator.two_step_reset',
+  'tenant.viewed',
+  'tenant.plan_changed',
+  'tenant.suspended',
+  'tenant.unsuspended',
+] as const;
+
+/**
+ * Platform Operators (ADR-020, FEAT-070 D2): our own staff, not tenant members. Platform
+ * tables, not tenant-scoped; only the `operator` zone (`app_operator`) reads them.
+ */
+export const operators = pgTable(
+  'operators',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull().unique(),
+    displayName: text('display_name').notNull(),
+    status: text('status', { enum: ['active', 'disabled'] })
+      .notNull()
+      .default('active'),
+    totpSecretCiphertext: bytea('totp_secret_ciphertext'),
+    totpKeyRef: text('totp_key_ref'),
+    totpConfirmedAt: timestamp('totp_confirmed_at', { withTimezone: true }),
+    /** The last accepted TOTP step: a code at or before it is a replay. */
+    lastUsedStep: bigint('last_used_step', { mode: 'number' }),
+    failedAttempts: integer('failed_attempts').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('operators_status_ck', sql`${t.status} in ('active', 'disabled')`),
+    check(
+      'operators_email_ck',
+      sql`${t.email} = lower(btrim(${t.email})) and length(${t.email}) between 3 and 254`,
+    ),
+    check('operators_name_ck', sql`length(btrim(${t.displayName})) between 1 and 60`),
+    check(
+      'operators_totp_ck',
+      sql`(${t.totpSecretCiphertext} is null) = (${t.totpKeyRef} is null) and (${t.totpConfirmedAt} is null or ${t.totpSecretCiphertext} is not null)`,
+    ),
+  ],
+);
+
+/** Operator sign-in links: the token's SHA-256 only (token = HMAC(OPERATOR_LINK_SECRET, id)). */
+export const operatorLinks = pgTable(
+  'operator_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    operatorId: uuid('operator_id')
+      .notNull()
+      .references(() => operators.id, { onDelete: 'cascade' }),
+    tokenHash: bytea('token_hash').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  },
+  (t) => [index('operator_links_operator_idx').on(t.operatorId)],
+);
+
+/** Operator sessions (FEAT-070 D4): 8 h absolute, 30 min idle; step-up within 10 min. */
+export const operatorSessions = pgTable(
+  'operator_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    operatorId: uuid('operator_id')
+      .notNull()
+      .references(() => operators.id, { onDelete: 'cascade' }),
+    tokenHash: bytea('token_hash').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    twoStepAt: timestamp('two_step_at', { withTimezone: true }),
+    stepUpAt: timestamp('step_up_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    ip: inet('ip'),
+    userAgent: text('user_agent'),
+  },
+  (t) => [
+    index('operator_sessions_live_idx')
+      .on(t.operatorId)
+      .where(sql`${t.revokedAt} is null`),
+    check(
+      'operator_sessions_user_agent_ck',
+      sql`${t.userAgent} is null or length(${t.userAgent}) <= 256`,
+    ),
+  ],
+);
+
+/** Operator recovery codes: SHA-256 of the normalised code only, single use. */
+export const operatorRecoveryCodes = pgTable(
+  'operator_recovery_codes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    operatorId: uuid('operator_id')
+      .notNull()
+      .references(() => operators.id, { onDelete: 'cascade' }),
+    codeHash: bytea('code_hash').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('operator_recovery_codes_unused_idx')
+      .on(t.operatorId)
+      .where(sql`${t.usedAt} is null`),
+  ],
+);
+
+/**
+ * Platform-wide operator audit (FEAT-070 D9): append-only by grants and a trigger.
+ * `target_tenant_id` has no FK and is deliberately not `tenant_id`: the record outlives a
+ * tenant and the table is not tenant-scoped.
+ */
+export const operatorAudit = pgTable(
+  'operator_audit',
+  {
+    seq: bigint('seq', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    actor: text('actor', { enum: ['operator', 'cli'] }).notNull(),
+    operatorId: uuid('operator_id').references(() => operators.id),
+    action: text('action', { enum: OPS_AUDIT_ACTIONS }).notNull(),
+    targetTenantId: uuid('target_tenant_id'),
+    detail: jsonb('detail')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    ip: inet('ip'),
+  },
+  (t) => [
+    index('operator_audit_operator_idx').on(t.operatorId, t.seq),
+    index('operator_audit_tenant_idx').on(t.targetTenantId, t.seq),
+    index('operator_audit_action_idx').on(t.action, t.seq),
+    check('operator_audit_actor_ck', sql`${t.actor} in ('operator', 'cli')`),
+    check(
+      'operator_audit_action_ck',
+      sql.raw(
+        `"operator_audit"."action" in (${OPS_AUDIT_ACTIONS.map((a) => `'${a}'`).join(', ')})`,
+      ),
+    ),
   ],
 );
 

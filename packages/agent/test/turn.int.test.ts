@@ -341,6 +341,25 @@ describe('runVisitorTurn (UC-20)', () => {
     expect(result?.message.disclosure).toBe(texts.disclosure('Kaki Bakery'));
   });
 
+  it('a suspended tenant with the kill switch off gets no model call, like a pause (FEAT-070 D8, AC-7)', async () => {
+    await owner.query(
+      `update tenants set status = 'suspended', suspended_at = now(), suspend_reason = 'other' where id = $1`,
+      [TENANT_A],
+    );
+    try {
+      const c = await conversationWith('how much is the fudge cake');
+      const { result, calls, segments } = await turn(c);
+      expect(calls.generate).toBe(0);
+      expect(segments).toEqual([]);
+      expect(result?.message).toMatchObject({ author: 'system', body: texts.fallback });
+    } finally {
+      await owner.query(
+        `update tenants set status = 'active', suspended_at = null, suspended_by = null, suspend_reason = null where id = $1`,
+        [TENANT_A],
+      );
+    }
+  });
+
   it('paused: the fallback once per run of visitor messages, then answers after resume (FEAT-057 AC-3, AC-6)', async () => {
     await owner.query(`update tenants set ai_paused = true, ai_paused_at = now() where id = $1`, [
       TENANT_A,

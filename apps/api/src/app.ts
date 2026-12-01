@@ -97,6 +97,7 @@ import { PrivacyConflictError, privacyNoticeUrl, visitorPrivacy } from '@kaki/go
 import {
   NoWorkspaceError,
   RateLimitedError,
+  TenantSuspendedError,
   registerAuth,
   UnauthenticatedError,
   UnavailableError,
@@ -115,6 +116,7 @@ import { handoffOptions } from '@kaki/channels/handoff';
 import { visitorTrackingMode } from '@kaki/channels/tracking';
 import { registerPrivacyRoutes, retentionErrorReply } from './privacy.js';
 import { registerRuleRoutes, rulesErrorReply } from './rules.js';
+import { registerOperatorRoutes } from './operator.js';
 import { createServer, type Deps } from './server.js';
 import { registerUploadRoutes } from './uploads.js';
 import { registerConflictRoutes, toConflict } from './conflicts.js';
@@ -300,6 +302,11 @@ export async function buildApp(deps: Deps) {
       return reply
         .code(403)
         .send({ error: 'no_workspace', message: 'Create your workspace first.' });
+    if (err instanceof TenantSuspendedError)
+      return reply.code(403).send({
+        error: 'tenant_suspended',
+        message: 'This workspace is suspended. Contact KakiAgent support.',
+      });
     if (err instanceof LinkError)
       return reply.code(400).send({ error: err.code, message: LINK_MESSAGES[err.code] });
     if (err instanceof TermsOutdatedError)
@@ -738,6 +745,7 @@ export async function buildApp(deps: Deps) {
   registerAuditRoutes(app, deps, sessionFrom);
   registerDataRequestRoutes(app, deps, sessionFrom);
   registerExportRoutes(app, deps, sessionFrom);
+  await registerOperatorRoutes(app, deps);
 
   return app;
 }

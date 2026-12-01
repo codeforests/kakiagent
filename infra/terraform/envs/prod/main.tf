@@ -110,7 +110,9 @@ resource "aws_secretsmanager_secret" "app" {
   for_each = toset([
     "dashboard-database-url", "visitor-database-url", "outbox-database-url", "identity-database-url",
     "ingest-database-url",
-    "export-database-url", # the tenant export's read-only zone (FEAT-062 D2)
+    "export-database-url",   # the tenant export's read-only zone (FEAT-062 D2)
+    "operator-database-url", # the operator console's zone (FEAT-070 D1)
+    "operator-link-secret",  # operator sign-in links (FEAT-070 §5.1)
     "visitor-token-secret", "session-secret", "magic-link-secret", "smtp-url",
     "mfa-secret-key",
     "channel-secret-key", # seals channel credentials (FEAT-037 §5.2) until the KMS sealer at MD
@@ -387,6 +389,9 @@ module "service" {
         SES_CONFIGURATION_SET     = module.mail.configuration_set_name
         # The Telegram channel (FEAT-037 §5.6): webhooks arrive at /hooks/telegram/<id>.
         PUBLIC_HOOKS_URL = local.public_url
+        # The operator console (FEAT-070): same origin as /ops/v1 until MD names its own
+        # hostname (design §8).
+        OPERATOR_CONSOLE_URL = local.public_url
         # "Verify audit chain" lists the anchors (FEAT-060 §5.6).
         AUDIT_ANCHOR_BUCKET = module.storage.bucket_names["audit-anchors"]
         # A completed deletion shows when backups age out (FEAT-061 D12): the database's retention.
@@ -462,6 +467,9 @@ module "service" {
       SMTP_URL               = local.secret["smtp-url"]
       MFA_SECRET_KEY         = local.secret["mfa-secret-key"]
       CHANNEL_SECRET_KEY     = local.secret["channel-secret-key"]
+      # The operator console's API, /ops/v1 (FEAT-070 D1).
+      OPERATOR_DATABASE_URL = local.secret["operator-database-url"]
+      OPERATOR_LINK_SECRET  = local.secret["operator-link-secret"]
     }
     realtime = {
       DASHBOARD_DATABASE_URL = local.secret["dashboard-database-url"]

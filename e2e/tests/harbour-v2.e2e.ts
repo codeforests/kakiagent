@@ -101,10 +101,16 @@ test('Inter is served from the dashboard and operator origins, never Google Font
   expect(fonts.length).toBeGreaterThan(0);
   for (const u of fonts) expect(new URL(u).origin).toBe(new URL(page.url()).origin);
 
+  // Signed out, the console opens on its sign-in screen (FEAT-070 SCR-OPS-001), whose
+  // heading is Inter 500 (--type-heading-weight); its font files come from its own origin.
+  const before = requests.length;
   await page.goto(OPERATOR);
-  await expect(page.getByRole('heading', { name: 'Tenants', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Operator sign-in' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  expect(await page.evaluate(() => document.fonts.check('600 14px Inter'))).toBe(true);
+  expect(await page.evaluate(() => document.fonts.check('500 14px Inter'))).toBe(true);
+  const opsFonts = requests.slice(before).filter((u) => u.endsWith('.woff2'));
+  expect(opsFonts.length).toBeGreaterThan(0);
+  for (const u of opsFonts) expect(new URL(u).origin).toBe(new URL(OPERATOR).origin);
   expect(requests.some((u) => /fonts\.(googleapis|gstatic)\.com/.test(u))).toBe(false);
 });
 
@@ -211,8 +217,10 @@ test('the restyled screens pass axe at 1440 and 375 px', async ({ page }) => {
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  // Signed out, the console opens on its sign-in screen (FEAT-070 SCR-OPS-001); the signed-in
+  // shell and Tenants screen are axe-checked in operator-console.e2e.ts at both widths.
   await page.goto(OPERATOR);
-  await expect(page.getByRole('heading', { name: 'Tenants', level: 1 })).toBeVisible();
-  await expect(page.locator('.ops__nav-item[aria-current="page"]')).toHaveText('Tenants');
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole('heading', { name: 'Operator sign-in' })).toBeVisible();
   await expectNoSeriousA11yViolations(page);
 });

@@ -16,6 +16,11 @@ export interface AuthContext {
   /** The active membership's tenant and role; null without one (no workspace yet). */
   tenantId: string | null;
   role: Role | null;
+  /**
+   * The active tenant's status (FEAT-070 §5.5); null without an active membership. The API
+   * refuses tenant routes and realtime refuses sockets while it is `suspended`.
+   */
+  tenantStatus: 'active' | 'suspended' | null;
   /** The Owner's grant to an Agent to decide approvals (D3; FEAT-007); false without one. */
   approvalRights: boolean;
   /**
@@ -46,6 +51,7 @@ interface Row extends Record<string, unknown> {
   role: Role | null;
   membership_status: string | null;
   approval_rights: boolean | null;
+  tenant_status: 'active' | 'suspended' | null;
   mfa_enrolled: boolean;
   mfa_passed: boolean;
   tenant_requires_mfa: boolean;
@@ -69,6 +75,8 @@ export async function authenticate(idDb: ZoneDb, token: string | undefined): Pro
           s.last_seen_at <= now() - interval '12 hours' as idle,
           s.last_seen_at < now() - interval '60 seconds' as stale,
           m.tenant_id, m.role, m.status as membership_status, m.approval_rights,
+          (select w.status from user_workspaces(s.user_id) w
+            where w.tenant_id = s.active_tenant_id) as tenant_status,
           f.id is not null as mfa_enrolled,
           s.mfa_at is not null as mfa_passed,
           exists (select 1 from user_mfa_required_by(s.user_id) r
@@ -101,6 +109,7 @@ export async function authenticate(idDb: ZoneDb, token: string | undefined): Pro
       displayName: r.display_name,
       tenantId: member ? r.tenant_id : null,
       role: member ? r.role : null,
+      tenantStatus: member ? r.tenant_status : null,
       approvalRights: member && r.approval_rights === true,
       mfa: mfaState(r),
       mfaEnrolled: r.mfa_enrolled,

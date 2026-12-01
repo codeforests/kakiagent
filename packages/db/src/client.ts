@@ -16,9 +16,13 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
  *   exists (FEAT-005 D2);
  * - `ingest`: the ingest worker's crawl, extract and promote stages (FEAT-012);
  * - `export`: the ingest worker's tenant data export, read-only on the exported tables
- *   (FEAT-062 D2).
+ *   (FEAT-062 D2);
+ * - `operator`: the operator console (`/ops/v1`): its own platform tables, the plan and
+ *   suspension columns of `tenants`, and cross-tenant metadata only through `ops_tenants()`
+ *   and `ops_tenant()` (FEAT-070 D1, D6).
  */
-export type TrustZone = 'dashboard' | 'visitor' | 'outbox' | 'identity' | 'ingest' | 'export';
+export type TrustZone =
+  'dashboard' | 'visitor' | 'outbox' | 'identity' | 'ingest' | 'export' | 'operator';
 
 export interface ZoneDb {
   zone: TrustZone;
