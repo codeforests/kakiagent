@@ -2114,8 +2114,6 @@ export type SessionEndedEvent = z.infer<typeof SessionEndedEvent>;
  */
 export const TenantSuspendedEvent = z.object({ type: z.literal('tenant_suspended') });
 export type TenantSuspendedEvent = z.infer<typeof TenantSuspendedEvent>;
-/** The WebSocket close for a suspended tenant (FEAT-070 §5.5); the dashboard refetches `/me`. */
-export const WS_TENANT_SUSPENDED = { code: 4403, reason: 'tenant_suspended' } as const;
 
 // ---- Queue payloads (outbox → SQS; ADR-012) --------------------------------------
 
@@ -5007,5 +5005,8 @@ export const OpsErrorBody = z.object({
 });
 export type OpsErrorBody = z.infer<typeof OpsErrorBody>;
 
-/** Published on the tenant's realtime channel when an operator suspends it (§5.5). */
+/**
+ * The WebSocket close code (reason `tenant_suspended`) after `TenantSuspendedEvent` on the
+ * tenant's realtime channel (§5.5); the dashboard refetches `/me`.
+ */
 export const TENANT_SUSPENDED_CLOSE = 4403;

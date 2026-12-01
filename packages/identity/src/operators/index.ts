@@ -2,9 +2,14 @@
 export { addOperator, disableOperator, resetOperatorTwoStep } from './admin.js';
 export {
   assertOperatorAudit,
+  listOperatorAudit,
+  listOperators,
+  OPS_AUDIT_PAGE,
   operatorAudit,
   OperatorAuditError,
+  type OperatorAuditFilter,
   type OperatorAuditInput,
+  type OperatorAuditRecord,
   type OpsAuditAction,
 } from './audit.js';
 export { OperatorError, type OperatorErrorCode } from './errors.js';

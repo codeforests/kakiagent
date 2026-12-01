@@ -261,6 +261,17 @@ ALTER FUNCTION ops_tenant(uuid) OWNER TO kaki_ops_read;--> statement-breakpoint
 REVOKE ALL ON FUNCTION ops_tenant(uuid) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION ops_tenant(uuid) TO app_operator;--> statement-breakpoint
 
+-- Tenant names for the operator audit page (§3 OpsAuditEntry.tenant): id and name only, for
+-- the given IDs. A deleted tenant simply has no row.
+CREATE FUNCTION ops_tenant_names(p_ids uuid[])
+  RETURNS TABLE (id uuid, name text)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $$ SELECT t.id, t.name FROM tenants t WHERE t.id = ANY(p_ids) $$;--> statement-breakpoint
+ALTER FUNCTION ops_tenant_names(uuid[]) OWNER TO kaki_ops_read;--> statement-breakpoint
+REVOKE ALL ON FUNCTION ops_tenant_names(uuid[]) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION ops_tenant_names(uuid[]) TO app_operator;--> statement-breakpoint
+
 -- The send gate (D8): visitor_tenant_state() gains `suspended`, so aiAllowed closes for a
 -- suspended tenant as for the kill switch. Same body as 0019 otherwise; same grants.
 GRANT SELECT (status) ON tenants TO kaki_tenant_state;--> statement-breakpoint

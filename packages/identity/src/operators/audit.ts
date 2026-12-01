@@ -1,4 +1,6 @@
-import { schema, type Db, type Tx } from '@kaki/db';
+import { schema, sql, type Db, type Tx, type ZoneDb } from '@kaki/db';
+
+type SQL = ReturnType<typeof sql>;
 
 /**
  * The operator audit (DSH-06; FEAT-070 §5.3, D9): the only writer of `operator_audit`.
@@ -90,4 +92,106 @@ export async function operatorAudit(tx: Tx | Db, e: OperatorAuditInput): Promise
     detail,
     ip: e.ip ?? null,
   });
+}
+
+export const OPS_AUDIT_PAGE = 50;
+
+export interface OperatorAuditFilter {
+  operator?: string | undefined;
+  action?: OpsAuditAction | undefined;
+  tenant?: string | undefined;
+  /** SGT dates (`YYYY-MM-DD`), inclusive. */
+  from?: string | undefined;
+  to?: string | undefined;
+  /** The last `seq` of the previous page. */
+  cursor?: number | undefined;
+}
+
+export interface OperatorAuditRecord {
+  seq: number;
+  at: Date;
+  actor: 'operator' | 'cli';
+  operator: { id: string; name: string } | null;
+  action: OpsAuditAction;
+  /** Null for operator actions; a deleted tenant keeps its ID with the ID as its name. */
+  tenant: { id: string; name: string } | null;
+  detail: Record<string, string>;
+  ip: string | null;
+}
+
+interface AuditRow extends Record<string, unknown> {
+  seq: string | number;
+  at: Date;
+  actor: 'operator' | 'cli';
+  operator_id: string | null;
+  operator_name: string | null;
+  action: OpsAuditAction;
+  target_tenant_id: string | null;
+  detail: Record<string, string>;
+  ip: string | null;
+}
+
+/**
+ * The operator audit page (§3 `GET /audit`): 50 a page, newest first, keyset on `seq`.
+ * Tenant names come from `ops_tenant_names()` (the zone can't read `tenants.name`).
+ */
+export async function listOperatorAudit(
+  opDb: ZoneDb,
+  f: OperatorAuditFilter,
+): Promise<{ items: OperatorAuditRecord[]; nextCursor: number | null }> {
+  const where: SQL[] = [sql`true`];
+  if (f.operator) where.push(sql`a.operator_id = ${f.operator}`);
+  if (f.action) where.push(sql`a.action = ${f.action}`);
+  if (f.tenant) where.push(sql`a.target_tenant_id = ${f.tenant}`);
+  if (f.from) where.push(sql`a.at >= (${f.from}::date::timestamp at time zone 'Asia/Singapore')`);
+  if (f.to) where.push(sql`a.at < ((${f.to}::date + 1)::timestamp at time zone 'Asia/Singapore')`);
+  if (f.cursor) where.push(sql`a.seq < ${f.cursor}`);
+  const { rows } = await opDb.db.execute<AuditRow>(
+    sql`select a.seq, a.at, a.actor, a.operator_id, o.display_name as operator_name, a.action,
+               a.target_tenant_id, a.detail, host(a.ip) as ip
+          from operator_audit a left join operators o on o.id = a.operator_id
+         where ${sql.join(where, sql` and `)}
+         order by a.seq desc
+         limit ${OPS_AUDIT_PAGE + 1}`,
+  );
+  const page = rows.slice(0, OPS_AUDIT_PAGE);
+  const ids = [...new Set(page.map((r) => r.target_tenant_id).filter((x): x is string => !!x))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const res = await opDb.db.execute<{ id: string; name: string }>(
+      sql`select id, name from ops_tenant_names(${`{${ids.join(',')}}`}::uuid[])`,
+    );
+    for (const r of res.rows) names.set(r.id, r.name);
+  }
+  const items = page.map((r) => ({
+    seq: Number(r.seq),
+    at: new Date(r.at),
+    actor: r.actor,
+    operator:
+      r.operator_id && r.operator_name !== null
+        ? { id: r.operator_id, name: r.operator_name }
+        : null,
+    action: r.action,
+    tenant: r.target_tenant_id
+      ? { id: r.target_tenant_id, name: names.get(r.target_tenant_id) ?? r.target_tenant_id }
+      : null,
+    detail: r.detail,
+    ip: r.ip,
+  }));
+  return {
+    items,
+    nextCursor: rows.length > OPS_AUDIT_PAGE ? items[items.length - 1]!.seq : null,
+  };
+}
+
+/** Every operator, for the audit page's filter (§3 `GET /operators`). */
+export async function listOperators(
+  opDb: ZoneDb,
+): Promise<{ id: string; name: string; status: 'active' | 'disabled' }[]> {
+  const { rows } = await opDb.db.execute<{
+    id: string;
+    name: string;
+    status: 'active' | 'disabled';
+  }>(sql`select id, display_name as name, status from operators order by lower(display_name), id`);
+  return rows;
 }

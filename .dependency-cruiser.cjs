@@ -22,6 +22,9 @@ module.exports = {
           '^packages/platform/src/(config|outbox|pii-mask|secrets|notifications/index)\\.ts$',
           '^packages/db/src/(setup|testing)\\.ts$',
           '^packages/identity/src/testing\\.ts$',
+          // FEAT-070: the operator console's identity and tenant administration.
+          '^packages/identity/src/operators/index\\.ts$',
+          '^packages/tenancy/src/admin/index\\.ts$',
           '^packages/kb/src/(stale|gap-cluster)\\.ts$',
           '^packages/channels/src/(theme/index|contract-suite|telegram/fake|contacts/index|handoff/index|tracking/index)\\.ts$',
           '^packages/ui/src/(styles|fonts)\\.css$',

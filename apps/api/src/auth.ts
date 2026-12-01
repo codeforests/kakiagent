@@ -47,6 +47,8 @@ export class UnauthenticatedError extends Error {
 }
 /** Signed in, but no active workspace (403 `no_workspace`, FEAT-005 §3.6). */
 export class NoWorkspaceError extends Error {}
+/** The active tenant is suspended by an operator (403 `tenant_suspended`, FEAT-070 §5.5). */
+export class TenantSuspendedError extends Error {}
 /** Too many sign-in links (429, AUTH-01). */
 export class RateLimitedError extends Error {}
 /** A dependency the request can't do without is down (503). */
@@ -166,6 +168,9 @@ export function registerAuth(app: App, deps: Deps) {
   async function sessionFrom(req: FastifyRequest): Promise<TenantSession> {
     const a = await authFrom(req);
     if (!a.tenantId || !a.role) throw new NoWorkspaceError();
+    // Tenant routes close while suspended; authFrom routes (/me, account, workspaces,
+    // sign-out) stay open so a member can sign out or switch workspace (FEAT-070 §5.5).
+    if (a.tenantStatus === 'suspended') throw new TenantSuspendedError();
     return {
       sessionId: a.sessionId,
       userId: a.userId,

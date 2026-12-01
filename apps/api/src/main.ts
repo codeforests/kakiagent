@@ -34,6 +34,7 @@ const deps = {
     onUsage: usageSink(dashboardDb, logger),
   }),
   identityDb: createZoneDb('identity', config.IDENTITY_DATABASE_URL),
+  operatorDb: createZoneDb('operator', config.OPERATOR_DATABASE_URL, 3),
   mailer: createSmtpMailer(config.SMTP_URL, config.EMAIL_FROM),
   rateLimiter: createRateLimiter(config.VALKEY_URL),
   auditAnchors: createS3AnchorStore({
@@ -66,6 +67,7 @@ async function shutdown() {
     deps.dashboardDb.pool.end(),
     deps.visitorDb.pool.end(),
     deps.identityDb.pool.end(),
+    deps.operatorDb.pool.end(),
     deps.publisher.close(),
     deps.mailer.close(),
     deps.rateLimiter.close(),

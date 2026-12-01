@@ -27,6 +27,8 @@ export interface Deps {
   llm: LlmGateway;
   /** Sign-in, sessions and workspace creation (FEAT-005). */
   identityDb: ZoneDb;
+  /** The operator console's trust zone (FEAT-070 D1): `/ops/v1` only. */
+  operatorDb: ZoneDb;
   mailer: Mailer;
   rateLimiter: RateLimiter;
   /** Null when Google sign-in isn't configured. */

@@ -36,6 +36,8 @@ const s = {
   VISITOR_TOKEN_SECRET: prev.VISITOR_TOKEN_SECRET ?? rand() + rand(),
   SESSION_SECRET: prev.SESSION_SECRET ?? rand() + rand(),
   MAGIC_LINK_SECRET: prev.MAGIC_LINK_SECRET ?? rand() + rand(),
+  // Operator console sign-in links (FEAT-070).
+  OPERATOR_LINK_SECRET: prev.OPERATOR_LINK_SECRET ?? rand() + rand(),
   MFA_SECRET_KEY: prev.MFA_SECRET_KEY ?? randomBytes(32).toString('base64url'),
   // Seals channel credentials (FEAT-037); the api, agent-worker and scheduler share it.
   CHANNEL_SECRET_KEY: prev.CHANNEL_SECRET_KEY ?? randomBytes(32).toString('base64url'),
@@ -81,6 +83,8 @@ const files = {
     DASHBOARD_DATABASE_URL: pg('app_dashboard', s.APP_DASHBOARD_PASSWORD),
     VISITOR_DATABASE_URL: pg('app_agent_visitor', s.APP_AGENT_VISITOR_PASSWORD),
     OPERATOR_DATABASE_URL: pg('app_operator', s.APP_OPERATOR_PASSWORD),
+    OPERATOR_LINK_SECRET: s.OPERATOR_LINK_SECRET,
+    OPERATOR_CONSOLE_URL: 'http://localhost:5174',
     VISITOR_TOKEN_SECRET: s.VISITOR_TOKEN_SECRET,
     SESSION_SECRET: s.SESSION_SECRET,
     MFA_SECRET_KEY: s.MFA_SECRET_KEY,

@@ -101,6 +101,10 @@ run "launch_profile" {
     error_message = "POST /hooks/* must reach the api (FEAT-037 §5.6)."
   }
   assert {
+    condition     = contains(module.edge.routes.api_paths, "/ops/v1/*") && contains(module.edge.routes.alb_paths, "/ops/v1/*") && contains(module.service["api"].secret_names, "OPERATOR_DATABASE_URL") && contains(module.service["api"].secret_names, "OPERATOR_LINK_SECRET") && module.service["api"].environment.OPERATOR_CONSOLE_URL != ""
+    error_message = "The operator API /ops/v1/* must reach the api with its zone URL, link secret and console URL (FEAT-070 §5.7)."
+  }
+  assert {
     condition     = contains(module.edge.routes.waf_rules, "body-size")
     error_message = "The WAF must keep the 8 KB body limit outside /hooks/*."
   }
