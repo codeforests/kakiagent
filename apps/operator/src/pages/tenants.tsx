@@ -118,6 +118,7 @@ export function TenantsPage() {
             ['', 'All'],
             ['active', 'Active'],
             ['suspended', 'Suspended'],
+            ['deleting', 'Deleting'],
           ]}
         />
         <Select

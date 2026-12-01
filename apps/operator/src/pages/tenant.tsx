@@ -10,6 +10,7 @@ import {
   codeText,
   count,
   dateTime,
+  deletionText,
   dayDate,
   PLAN_NAMES,
   reasonText,
@@ -149,8 +150,18 @@ export function TenantPage() {
               </Button>
             </div>
           )}
+          {t.deletion && (
+            <div className="alert alert--danger" data-testid="deletion-alert">
+              <p className="alert__title">Scheduled for deletion</p>
+              <p>{deletionText(t.deletion)}</p>
+            </div>
+          )}
           <div className="tenant-grid">
-            <PlanCard t={t} onChange={() => setOpen('plan')} />
+            {/* Plan and suspend are closed while the tenant is deleting (FEAT-010 D12). */}
+            <PlanCard
+              t={t}
+              onChange={t.status === 'deleting' ? undefined : () => setOpen('plan')}
+            />
             <UsageCard t={t} />
             <ChannelsCard t={t} />
             <AccountCard t={t} />
@@ -204,7 +215,7 @@ export function TenantPage() {
   );
 }
 
-function PlanCard({ t, onChange }: { t: OpsTenantDetail; onChange: () => void }) {
+function PlanCard({ t, onChange }: { t: OpsTenantDetail; onChange: (() => void) | undefined }) {
   const trial =
     t.planState === 'trial' && t.trialEndsAt
       ? `Ends ${shortDate(t.trialEndsAt)}`
@@ -232,9 +243,11 @@ function PlanCard({ t, onChange }: { t: OpsTenantDetail; onChange: () => void })
           { label: 'Fair use', value: `${count(t.fairUse)} conversations a month` },
         ]}
       />
-      <Button variant="secondary" onClick={onChange}>
-        Change plan…
-      </Button>
+      {onChange && (
+        <Button variant="secondary" onClick={onChange}>
+          Change plan…
+        </Button>
+      )}
     </section>
   );
 }

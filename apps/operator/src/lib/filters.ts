@@ -8,7 +8,7 @@ import type { TenantListParams } from './api.ts';
 export interface TenantFilters {
   q: string;
   plan: '' | 'trial' | (typeof PLAN_TIERS)[number];
-  state: '' | 'active' | 'suspended';
+  state: '' | 'active' | 'suspended' | 'deleting';
   health: '' | 'degraded';
   overFairUse: boolean;
   sort: OpsTenantSort;
@@ -33,7 +33,7 @@ export function filtersFromSearch(search: URLSearchParams): TenantFilters {
   return {
     q: (search.get('q') ?? '').slice(0, 100),
     plan: oneOf(search.get('plan'), ['', 'trial', ...PLAN_TIERS] as const, ''),
-    state: oneOf(search.get('state'), ['', 'active', 'suspended'] as const, ''),
+    state: oneOf(search.get('state'), ['', 'active', 'suspended', 'deleting'] as const, ''),
     health: oneOf(search.get('health'), ['', 'degraded'] as const, ''),
     overFairUse: search.get('overFairUse') === 'true',
     sort: oneOf(search.get('sort'), OPS_TENANT_SORTS, 'name'),

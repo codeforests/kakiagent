@@ -49,3 +49,9 @@ describe('tenant filters ↔ query string', () => {
     expect(rangeText(1, 50, 0)).toBe('0 of 0');
   });
 });
+
+describe('state filter (FEAT-010)', () => {
+  it('keeps deleting', () => {
+    expect(filtersFromSearch(new URLSearchParams('state=deleting')).state).toBe('deleting');
+  });
+});

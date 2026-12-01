@@ -18,9 +18,11 @@ export function PlanChip({
   );
 }
 
-export function StateChip({ status }: { status: 'active' | 'suspended' }) {
+export function StateChip({ status }: { status: 'active' | 'suspended' | 'deleting' }) {
   return status === 'suspended' ? (
     <span className="chip chip--danger">Suspended</span>
+  ) : status === 'deleting' ? (
+    <span className="chip chip--danger">Deleting</span>
   ) : (
     <span className="chip chip--success">Active</span>
   );
