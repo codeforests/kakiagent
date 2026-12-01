@@ -1,7 +1,7 @@
 # Tasks: FEAT-010 — Ownership transfer and tenant deletion
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-01 (build, UI)
+> Status: accepted · Last updated: 2026-12-01 (verify)
 
 - [x] T1 — Schema: `0065_ownership_deletion.sql` + Drizzle (design §4): the one-Owner index (with the pre-check), `ownership_transfers` (checks, partial unique index, forced RLS, `TENANT_SCOPED_TABLES`, dashboard grants), `ownership_swap()` (`kaki_ownership`), the `tenants` deletion columns and check plus dashboard/export grants, `visitor_tenant_state().deleting`, `email_route()`/`channel_hook_route()` refusing deleting tenants, `ops_tenants()`/`ops_tenant()` state `deleting`, `tenant_deletions`, `tenant_deletion_due()` (`kaki_tenant_timer`), `tenant_purge_chain()`/`tenant_purge()` (`kaki_tenant_purge`), the re-created `audit_entries_immutable()`, the four notification kinds and two subject types (AC-3, AC-5, AC-8, AC-9, AC-10)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with `ownership_transfers` in the RLS suite and a new `ownership and deletion (FEAT-010)` block: a second Owner is refused; `ownership_swap` swaps and raises KO001–KO005 for each bad case; DELETE on `audit_entries` fails for every app role and for `kaki_tenant_purge` on an unclaimed tenant; `tenant_deletion_due` claims a due tenant once; `visitor_tenant_state().deleting` is true while scheduled.
