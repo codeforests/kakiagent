@@ -263,6 +263,8 @@ test('ownership moves to an Admin and back; a business is scheduled for deletion
   await back.getByRole('button', { name: 'Send request' }).click();
   await confirmByEmail(admin, adminContext, member);
   await expect(back).toBeHidden();
+  // The request is sent once the re-auth lands; wait for it before the old Owner looks.
+  await expect(admin.getByTestId('transfer-card')).toContainText('Waiting for');
   await page.goto(`/ownership/accept?workspace=${BAKERY}`);
   await expect(
     page.getByRole('heading', { name: `Become the Owner of ${BAKERY_NAME}?`, level: 1 }),
