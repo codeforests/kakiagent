@@ -14,6 +14,14 @@ export {
   type Tone,
 } from './assistant.js';
 
+export {
+  PLAN_FAIR_USE,
+  PLAN_TIERS,
+  planState,
+  TRIAL_DAYS,
+  type PlanState,
+  type PlanTier,
+} from './admin/plans.js';
 export { ReviewIntervals, reviewIntervals, saveReviewIntervals } from './review-intervals.js';
 export {
   HORIZON_DAYS,
