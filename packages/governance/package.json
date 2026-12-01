@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Audit chain, PII store, DSR, retention, kill switch, incidents (architecture \u00a75.2). Built: the audit hash chain, audit_pii, anchors and verification (FEAT-002); privacy notice, purpose wordings, sub-processor registry and documents (FEAT-058).",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tenant-purge": "./src/tenant-purge/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

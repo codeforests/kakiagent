@@ -475,7 +475,20 @@ export const Me = z.object({
   user: z.object({ id: z.uuid(), email: z.string(), displayName: z.string().nullable() }),
   role: Role.nullable(),
   tenant: z
-    .object({ id: z.uuid(), name: z.string(), status: z.enum(['active', 'suspended']) })
+    .object({
+      id: z.uuid(),
+      name: z.string(),
+      /** FEAT-010: `deleting` while the business is scheduled for deletion (AUTH-07). */
+      status: z.enum(['active', 'suspended', 'deleting']),
+      /** FEAT-010 §3: the schedule while `deleting`; null otherwise. */
+      deletion: z
+        .object({
+          requestedAt: z.iso.datetime({ offset: true }),
+          deleteAfter: z.iso.datetime({ offset: true }),
+        })
+        .nullable()
+        .default(null),
+    })
     .nullable(),
   /** Owner, Admin, or an Agent with the Owner's grant (D3; FEAT-007 §3). FEAT-055 reads it. */
   canApprove: z.boolean(),
@@ -490,6 +503,15 @@ export const Me = z.object({
       areas: z.array(z.enum(['conversations', 'knowledge'])),
       expiresAt: z.iso.datetime({ offset: true }),
       inUse: z.boolean(),
+    })
+    .nullable()
+    .default(null),
+  /** FEAT-010 §3: a pending ownership transfer to this member in this workspace (Home notice). */
+  incomingTransfer: z
+    .object({
+      id: z.uuid(),
+      fromName: z.string().nullable(),
+      expiresAt: z.iso.datetime({ offset: true }),
     })
     .nullable()
     .default(null),
@@ -2126,6 +2148,12 @@ export type SessionEndedEvent = z.infer<typeof SessionEndedEvent>;
  */
 export const TenantSuspendedEvent = z.object({ type: z.literal('tenant_suspended') });
 export type TenantSuspendedEvent = z.infer<typeof TenantSuspendedEvent>;
+/**
+ * The Owner scheduled the tenant for deletion (FEAT-010 §3), on `channels.inbox`: the
+ * realtime role closes the tenant's sockets with 4403 `tenant_deleting`. Never sent to clients.
+ */
+export const TenantDeletingEvent = z.object({ type: z.literal('tenant_deleting') });
+export type TenantDeletingEvent = z.infer<typeof TenantDeletingEvent>;
 
 // ---- Queue payloads (outbox → SQS; ADR-012) --------------------------------------
 
@@ -3113,6 +3141,8 @@ export const MemberEvent = z.discriminatedUnion('type', [
     by: InboxMember,
   }),
   z.object({ type: z.literal('taken_from_you'), conversationId: z.uuid(), by: InboxMember }),
+  /** FEAT-010 §3: an accepted ownership transfer changed this member's role; refetch `/me`. */
+  z.object({ type: z.literal('role_changed') }),
 ]);
 export type MemberEvent = z.infer<typeof MemberEvent>;
 
@@ -4861,6 +4891,8 @@ export const OPS_ERRORS = [
   'tenant_suspended',
   'support_ended',
   'area_not_granted',
+  // FEAT-010 §3: plan and suspension changes refused while the tenant is being deleted (D12).
+  'tenant_deleting',
 ] as const;
 export type OpsErrorCode = (typeof OPS_ERRORS)[number];
 
@@ -4911,7 +4943,8 @@ export const OpsTenantRow = z.object({
   id: z.uuid(),
   name: z.string(),
   slug: z.string(),
-  status: z.enum(['active', 'suspended']),
+  /** FEAT-010: `deleting` while scheduled for deletion. */
+  status: z.enum(['active', 'suspended', 'deleting']),
   plan: z.enum(PLAN_TIERS),
   planState: z.enum(PLAN_STATES),
   trialEndsAt: OpsTime.nullable(),
@@ -4938,7 +4971,7 @@ const QueryBool = z.enum(['true', 'false']).transform((v) => v === 'true');
 export const OpsTenantQuery = z.strictObject({
   q: z.string().trim().max(100).optional(),
   plan: z.enum([...PLAN_TIERS, 'trial']).optional(),
-  state: z.enum(['active', 'suspended']).optional(),
+  state: z.enum(['active', 'suspended', 'deleting']).optional(),
   health: z.literal('degraded').optional(),
   overFairUse: QueryBool.optional(),
   sort: z.enum(OPS_TENANT_SORTS).default('name'),
@@ -4989,6 +5022,9 @@ export const OpsTenantDetail = OpsTenantRow.extend({
     })
     // Optional for FEAT-070 payloads; the api always sends it.
     .optional(),
+  /** FEAT-010 §3: the deletion schedule while `deleting`. */
+  // Optional for earlier payloads; the api always sends it.
+  deletion: z.object({ requestedAt: OpsTime, deleteAfter: OpsTime }).nullable().optional(),
 });
 export type OpsTenantDetail = z.infer<typeof OpsTenantDetail>;
 
@@ -5167,3 +5203,106 @@ export const SupportFactQuery = FactListQuery.pick({
   cursor: true,
 }).strict();
 export type SupportFactQuery = z.infer<typeof SupportFactQuery>;
+
+// ---- Ownership and deletion (AUTH-06, AUTH-07; FEAT-010 §3) ------------------------------------
+// Dashboard: `/api/v1/ownership*` (Owner; the target answers under `incoming`) and
+// `/api/v1/tenant/deletion*` (Owner schedules and restores; every member reads the schedule).
+
+export const TRANSFER_STATES = ['pending', 'accepted', 'declined', 'cancelled', 'expired'] as const;
+export type TransferState = (typeof TRANSFER_STATES)[number];
+/** Days a transfer stays open for the Admin's answer (UC-07 3a, D1). */
+export const TRANSFER_DAYS = 7;
+/** Days between scheduling and the purge (AUTH-07). */
+export const DELETION_GRACE_DAYS = 30;
+/** Days before the purge the Owner is reminded (D10). */
+export const DELETION_REMINDER_DAYS = 7;
+export const OWNERSHIP_ERRORS = [
+  'not_admin',
+  'transfer_pending',
+  'not_pending',
+  'transfer_expired',
+  'owner_changed',
+  'tenant_deleting',
+  'name_mismatch',
+  'already_scheduled',
+  'not_scheduled',
+  'purge_started',
+  'tenant_suspended',
+] as const;
+export type OwnershipErrorCode = (typeof OWNERSHIP_ERRORS)[number];
+
+const OwnershipTime = z.iso.datetime({ offset: true });
+
+export const OwnershipTransfer = z.object({
+  id: z.uuid(),
+  to: z.object({ userId: z.uuid(), name: z.string().nullable(), email: z.string() }),
+  from: z.object({ userId: z.uuid(), name: z.string().nullable() }),
+  /** `expired` is computed: a pending transfer past `expiresAt`. */
+  state: z.enum(TRANSFER_STATES),
+  createdAt: OwnershipTime,
+  expiresAt: OwnershipTime,
+  answeredAt: OwnershipTime.nullable(),
+});
+export type OwnershipTransfer = z.infer<typeof OwnershipTransfer>;
+
+export const TenantDeletion = z.object({
+  requestedAt: OwnershipTime,
+  deleteAfter: OwnershipTime,
+  requestedBy: z.object({ userId: z.uuid(), name: z.string().nullable() }).nullable(),
+  /** Before `deleteAfter` and not yet claimed by the purge. */
+  restorable: z.boolean(),
+});
+export type TenantDeletion = z.infer<typeof TenantDeletion>;
+
+/** `GET /ownership` (Owner). */
+export const OwnershipView = z.object({
+  /** Active Admins, the only possible targets (AUTH-06). */
+  admins: z.array(z.object({ userId: z.uuid(), name: z.string().nullable(), email: z.string() })),
+  /** The pending transfer, or the last one that ended within the last 7 days. */
+  transfer: OwnershipTransfer.nullable(),
+  deletion: TenantDeletion.nullable(),
+});
+export type OwnershipView = z.infer<typeof OwnershipView>;
+
+export const RequestTransferBody = z.strictObject({ userId: z.uuid() });
+export type RequestTransferBody = z.infer<typeof RequestTransferBody>;
+export const TransferParams = z.strictObject({ id: z.uuid() });
+
+/** `GET /ownership/incoming`: the pending transfer to the caller in this workspace, or null. */
+export const IncomingTransfer = z.object({
+  id: z.uuid(),
+  from: z.object({ name: z.string().nullable(), email: z.string() }),
+  business: z.string(),
+  expiresAt: OwnershipTime,
+  state: z.enum(TRANSFER_STATES),
+});
+export type IncomingTransfer = z.infer<typeof IncomingTransfer>;
+export const AcceptTransferResponse = z.object({ role: z.literal('owner') });
+
+/** The business name typed to confirm (D8): compared trimmed and case-insensitively. */
+export const ScheduleDeletionBody = z.strictObject({
+  confirmName: z.string().trim().min(1).max(120),
+});
+export type ScheduleDeletionBody = z.infer<typeof ScheduleDeletionBody>;
+export const RestoreDeletionResponse = z.object({
+  restored: z.literal(true),
+  /** Channels that were live when the deletion was scheduled; the Owner turns them back on. */
+  channelsToReconnect: z.array(ChannelKind),
+});
+export type RestoreDeletionResponse = z.infer<typeof RestoreDeletionResponse>;
+
+/**
+ * The purge job (FEAT-010 §5.3): queued by `tenant_deletion_due()` on the `ingest` topic,
+ * group `purge:<tenantId>`, once the 30 days are over.
+ */
+export const TenantPurgeJob = z.object({
+  kind: z.literal('tenant_purge'),
+  tenantId: z.uuid(),
+});
+export type TenantPurgeJob = z.infer<typeof TenantPurgeJob>;
+
+/** Whether a typed confirmation matches the business name (trimmed, case-insensitive; D8). */
+export function namesMatch(typed: string, name: string): boolean {
+  const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+  return norm(typed) === norm(name) && norm(name) !== '';
+}

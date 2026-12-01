@@ -220,6 +220,7 @@ describe('cross-tenant reads (AC-6)', () => {
         'channels',
         'conversationsThisMonth',
         'createdAt',
+        'deletion',
         'fairUse',
         'id',
         'lastActiveAt',

@@ -2,6 +2,7 @@ import { sql, withTenant, type Tx, type ZoneDb } from '@kaki/db';
 import { audit, auditCode } from '@kaki/governance';
 import { can, type Role } from './capabilities.js';
 import { TeamError } from './errors.js';
+import { cancelTransferToMember } from './ownership.js';
 import { listInvitations, type InvitableRole, type InvitationView } from './invitations.js';
 
 /** A member as the Team page lists them (contract `TeamMember`, FEAT-007 §3). */
@@ -140,6 +141,15 @@ export async function updateMember(
         action: deactivated ? 'member.deactivated' : 'member.reactivated',
       });
       endSessions = deactivated;
+    }
+
+    // FEAT-010 §5.1: a pending ownership transfer to this member no longer fits them.
+    if (endSessions) {
+      await cancelTransferToMember(tx, {
+        tenantId: actor.tenantId,
+        actorId: actor.userId,
+        memberId,
+      });
     }
 
     let revoked = 0;

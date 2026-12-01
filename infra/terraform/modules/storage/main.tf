@@ -99,3 +99,41 @@ resource "aws_s3_bucket_lifecycle_configuration" "quarantine" {
     }
   }
 }
+
+# Versions a delete leaves behind are gone after 35 days (ADR-015 decision 6, NFR-08), so a
+# purged tenant's files (FEAT-010 §5.3) and erased attachments leave no copy past backups.
+resource "aws_s3_bucket_lifecycle_configuration" "noncurrent" {
+  for_each = toset(["sources", "attachments"])
+  bucket   = aws_s3_bucket.this[each.key].id
+  rule {
+    id     = "expire-noncurrent"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 35
+    }
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+}
+
+# A deleted tenant's PII-free chain archive (FEAT-010 §5.3, architecture Q5): Object Lock
+# keeps it 365 days; then this rule deletes it. Only `archive/`; anchors under `audit/` keep
+# the bucket's default retention and no expiry.
+resource "aws_s3_bucket_lifecycle_configuration" "audit_archive" {
+  bucket = aws_s3_bucket.this["audit-anchors"].id
+  rule {
+    id     = "expire-tenant-archives"
+    status = "Enabled"
+    filter {
+      prefix = "archive/"
+    }
+    expiration {
+      days = 366
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
+}

@@ -132,7 +132,7 @@ Feature IDs are in definition order and are permanent: they are never renumbered
 | FEAT-007 | Team, invitations, roles, approval-rights grants, tenant switcher | M | DSH-03, AUTH-04, AUTH-02 (p) | UC-06 | SCR-APP-004, -045 | `/team/*` | invitations, memberships |
 | FEAT-008 | My account: profile, email change, sessions list | M | AUTH-05, AUTH-02 (p) | UC-02 | SCR-APP-055 | `/me/*` | users, sessions |
 | FEAT-009 | Business profile, hours, SG holidays, F&B industry template (D1): suggested FAQs only; FEAT-054 adds the template's boundary rules and FEAT-049 its lead fields | M | ONB-03, ONB-06 (p, F&B only) | UC-03 | SCR-APP-044, SCR-APP-006 (p) | `tenancy` | business_profiles, holidays |
-| FEAT-010 | Ownership transfer and tenant deletion with 30-day grace and restore | M | AUTH-06, AUTH-07 | UC-07, UC-08 | SCR-APP-053, -060 | scheduler hard-delete job | tenants (all tables on delete) |
+| FEAT-010 | Ownership transfer and tenant deletion with 30-day grace and restore | M | AUTH-06, AUTH-07, AUTH-03 (p: re-auth to transfer, accept, delete and restore), GOV-01 (p: transfer and deletion in the chain; chain archived 12 months after the purge) | UC-07, UC-08 | SCR-APP-053, -060 | scheduler hard-delete job | tenants (all tables on delete) |
 
 ### E2 — Knowledge base (`kb`, ingest-worker; ADR-010, -018, -019)
 

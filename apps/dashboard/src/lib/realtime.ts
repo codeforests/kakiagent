@@ -31,9 +31,11 @@ export class ApprovalNotice extends Event {
 
 /** Events for the signed-in member only (FEAT-043): the shell turns them into toasts. */
 export const memberEvents = new EventTarget();
+/** The member events about a conversation (not FEAT-010's `role_changed`). */
+export type ConversationMemberEvent = Exclude<MemberEvent, { type: 'role_changed' }>;
 export class MemberEventNotice extends Event {
-  readonly event: MemberEvent;
-  constructor(event: MemberEvent) {
+  readonly event: ConversationMemberEvent;
+  constructor(event: ConversationMemberEvent) {
     super('member');
     this.event = event;
   }
@@ -128,9 +130,17 @@ export function useInboxSocket(enabled = true): void {
         }
         const member = MemberEvent.safeParse(data);
         if (member.success) {
+          const m = member.data;
+          if (m.type === 'role_changed') {
+            // An accepted ownership transfer (FEAT-010): my role changed, so does what I see.
+            void queryClient.invalidateQueries({ queryKey: ['me'] });
+            void queryClient.invalidateQueries({ queryKey: ['ownership'] });
+            void queryClient.invalidateQueries({ queryKey: ['ownership-incoming'] });
+            return;
+          }
           // Taken from me: the open thread's dock becomes the owned bar.
-          void queryClient.invalidateQueries({ queryKey: threadKey(member.data.conversationId) });
-          memberEvents.dispatchEvent(new MemberEventNotice(member.data));
+          void queryClient.invalidateQueries({ queryKey: threadKey(m.conversationId) });
+          memberEvents.dispatchEvent(new MemberEventNotice(m));
           return;
         }
         const event = RealtimeEvent.safeParse(data);

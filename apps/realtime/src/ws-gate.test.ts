@@ -30,3 +30,19 @@ describe('dashboard sockets and tenant suspension (FEAT-070 §5.5, AC-7)', () =>
     expect(closeForInboxEvent({ type: 'conversation' })).toBeNull();
   });
 });
+
+describe('dashboard sockets and tenant deletion (FEAT-010 §3, AC-6)', () => {
+  it('refuses a tenant scheduled for deletion with 4403 tenant_deleting', () => {
+    expect(wsRefusal({ mfa: 'ok', tenantId: T, tenantStatus: 'deleting' })).toEqual({
+      code: 4403,
+      reason: 'tenant_deleting',
+    });
+  });
+
+  it('closes open sockets with 4403 on the tenant_deleting event', () => {
+    expect(closeForInboxEvent({ type: 'tenant_deleting' })).toEqual({
+      code: 4403,
+      reason: 'tenant_deleting',
+    });
+  });
+});

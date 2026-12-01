@@ -18,6 +18,8 @@ import {
   consumeMagicLink,
   createWorkspace,
   CURRENT_TERMS,
+  incomingTransfer,
+  memberContacts,
   OAUTH_COOKIE,
   OAUTH_COOKIE_TTL_S,
   requestMagicLink,
@@ -50,6 +52,11 @@ export class UnauthenticatedError extends Error {
 export class NoWorkspaceError extends Error {}
 /** The active tenant is suspended by an operator (403 `tenant_suspended`, FEAT-070 §5.5). */
 export class TenantSuspendedError extends Error {}
+/**
+ * The active tenant is scheduled for deletion (403 `tenant_deleting`, FEAT-010 §3, §5.4): every
+ * tenant route but the deletion and export routes (`allowDeleting`).
+ */
+export class TenantDeletingError extends Error {}
 /** Too many sign-in links (429, AUTH-01). */
 export class RateLimitedError extends Error {}
 /** A dependency the request can't do without is down (503). */
@@ -66,14 +73,21 @@ export interface TenantSession {
   /** For `requireReauth` (AUTH-03; FEAT-006 §5.3). */
   reauthFresh: boolean;
   mfaEnrolled: boolean;
+  /** Scheduled for deletion (FEAT-010): only `allowDeleting` routes see a session with it set. */
+  deleting: boolean;
 }
+
+/** FEAT-010 §5.4: only the deletion and export routes pass `allowDeleting`. */
+export interface SessionOpts {
+  allowDeleting?: boolean;
+}
+export type SessionFrom = (req: FastifyRequest, opts?: SessionOpts) => Promise<TenantSession>;
 
 /** Which pending two-step states a route accepts (FEAT-006 §3); none by default. */
 export interface AuthOpts {
   allow?: readonly ('challenge' | 'enrol')[];
 }
 export type AuthFrom = (req: FastifyRequest, opts?: AuthOpts) => Promise<AuthContext>;
-export type SessionFrom = (req: FastifyRequest) => Promise<TenantSession>;
 export type MeOf = (a: AuthContext) => Promise<Me>;
 
 export const LINK_WINDOW_MS = 15 * 60_000;
@@ -166,12 +180,15 @@ export function registerAuth(app: App, deps: Deps) {
     return r.auth;
   }
 
-  async function sessionFrom(req: FastifyRequest): Promise<TenantSession> {
+  async function sessionFrom(req: FastifyRequest, opts: SessionOpts = {}): Promise<TenantSession> {
     const a = await authFrom(req);
     if (!a.tenantId || !a.role) throw new NoWorkspaceError();
     // Tenant routes close while suspended; authFrom routes (/me, account, workspaces,
     // sign-out) stay open so a member can sign out or switch workspace (FEAT-070 §5.5).
     if (a.tenantStatus === 'suspended') throw new TenantSuspendedError();
+    // And while scheduled for deletion, except the routes that allow it (FEAT-010 §5.4).
+    const deleting = a.tenantStatus === 'deleting';
+    if (deleting && !opts.allowDeleting) throw new TenantDeletingError();
     return {
       sessionId: a.sessionId,
       userId: a.userId,
@@ -180,6 +197,7 @@ export function registerAuth(app: App, deps: Deps) {
       approvalRights: a.approvalRights,
       reauthFresh: a.reauthFresh,
       mfaEnrolled: a.mfaEnrolled,
+      deleting,
     };
   }
 
@@ -309,9 +327,10 @@ export function registerAuth(app: App, deps: Deps) {
   async function meOf(a: AuthContext): Promise<Me> {
     let tenant = null;
     let supportAccess = null;
+    let incoming = null;
     if (a.tenantId) {
       const tenantId = a.tenantId;
-      const [row, live] = await withTenant(
+      const [row, live, transfer] = await withTenant(
         dashboardDb,
         tenantId,
         async (tx) =>
@@ -319,11 +338,36 @@ export function registerAuth(app: App, deps: Deps) {
             (await tx.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId)))[0],
             // FEAT-063 §3: the support banner for every member (D7).
             await liveGrant(tx),
+            // FEAT-010 §3: the Home notice for a pending transfer to this member.
+            await incomingTransfer(tx, tenantId, a.userId),
           ] as const,
       );
       if (row) {
-        tenant = { id: row.id, name: row.name, status: row.status };
+        // FEAT-010 §3: `deleting` while scheduled (suspended wins: they can't both start).
+        const deleting = row.status === 'active' && row.deleteAfter !== null;
+        tenant = {
+          id: row.id,
+          name: row.name,
+          status: deleting ? ('deleting' as const) : row.status,
+          deletion:
+            deleting && row.deletionRequestedAt && row.deleteAfter
+              ? {
+                  requestedAt: row.deletionRequestedAt.toISOString(),
+                  deleteAfter: row.deleteAfter.toISOString(),
+                }
+              : null,
+        };
         supportAccess = live;
+        if (transfer) {
+          const names = await withTenant(identityDb, tenantId, (tx) =>
+            memberContacts(tx, [transfer.fromUser]),
+          );
+          incoming = {
+            id: transfer.id,
+            fromName: names.get(transfer.fromUser)?.name ?? null,
+            expiresAt: transfer.expiresAt,
+          };
+        }
       }
     }
     return Me.parse({
@@ -334,6 +378,7 @@ export function registerAuth(app: App, deps: Deps) {
         tenant && a.role ? canApprove({ role: a.role, approvalRights: a.approvalRights }) : false,
       canReassign: tenant && a.role ? can(a.role, 'inbox.reassign') : false,
       supportAccess,
+      incomingTransfer: incoming,
     });
   }
 

@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { ApiError, UnauthorizedError } from './lib/api.ts';
+import { refetchMeIfDeleting } from './lib/deleting.ts';
 import { refetchMeIfSuspended } from './lib/suspended.ts';
 import { router } from './router.tsx';
 
@@ -34,6 +35,8 @@ function twoStep(path: string) {
 function routeAuthError(err: Error) {
   // A suspended workspace (FEAT-070 §5.5): `/me` says so and the shell shows SCR-APP-059.
   if (refetchMeIfSuspended(queryClient, err)) return;
+  // Scheduled for deletion (FEAT-010 §5.4): the same, with the scheduled state or closed page.
+  if (refetchMeIfDeleting(queryClient, err)) return;
   const to =
     err instanceof UnauthorizedError
       ? err.code === 'session_expired'
@@ -61,7 +64,8 @@ const isAuthError = (err: Error) =>
   (err instanceof ApiError &&
     (err.code === 'no_workspace' ||
       err.code === 'mfa_enrolment_required' ||
-      err.code === 'tenant_suspended'));
+      err.code === 'tenant_suspended' ||
+      err.code === 'tenant_deleting'));
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: routeAuthError }),

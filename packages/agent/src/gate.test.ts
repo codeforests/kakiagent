@@ -31,10 +31,11 @@ describe('stored task kinds (FEAT-042 D4)', () => {
 
 describe('the send gate and tenant suspension (FEAT-070 D8, AC-7)', () => {
   const tenant = (o: Partial<VisitorTenantState>) =>
-    ({ aiPaused: false, suspended: false, ...o }) as VisitorTenantState;
+    ({ aiPaused: false, suspended: false, deleting: false, ...o }) as VisitorTenantState;
   it('a suspended tenant is closed with the kill switch off; unknown tenants fail closed', () => {
     expect(tenantOpen(tenant({}))).toBe(true);
     expect(tenantOpen(tenant({ suspended: true }))).toBe(false);
+    expect(tenantOpen(tenant({ deleting: true }))).toBe(false);
     expect(tenantOpen(tenant({ aiPaused: true }))).toBe(false);
     expect(tenantOpen(null)).toBe(false);
   });

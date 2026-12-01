@@ -59,6 +59,10 @@ export const EXPORT_STORES: Record<string, ExportStoreEntry> = {
       // Operator IDs (FEAT-070 §4): the plan and suspension themselves are exported.
       'plan_assigned_by',
       'suspended_by',
+      // FEAT-010 §4: the schedule's dates are exported; who asked and the timer's marks aren't.
+      'deletion_requested_by',
+      'deletion_reminded_at',
+      'purge_started_at',
     ],
   }),
   business_profiles: settings('settings/business-profile.json', ['tenant_id'], { single: true }),
@@ -79,6 +83,11 @@ export const EXPORT_STORES: Record<string, ExportStoreEntry> = {
   support_sessions: at('settings', 'settings/support-sessions.csv', 'csv', ['started_at', 'id'], {
     omit: ['operator_id', 'operator_session_id'],
   }),
+  // FEAT-010 §4: user IDs as in team.csv, which names them.
+  ownership_transfers: at('settings', 'settings/ownership-transfers.csv', 'csv', [
+    'created_at',
+    'id',
+  ]),
   // kb/
   facts: at('kb', 'kb/facts.jsonl', 'jsonl', ['id']),
   fact_versions: {

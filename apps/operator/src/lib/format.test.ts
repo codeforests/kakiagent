@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deletionText,
   channelsText,
   dateTimeSeconds,
   fairUseLevel,
@@ -78,5 +79,15 @@ describe('other texts', () => {
   });
   it('shows audit times in SGT with seconds', () => {
     expect(dateTimeSeconds('2026-12-03T06:05:12Z')).toBe('3 Dec 2026, 14:05:12');
+  });
+});
+
+describe('deletionText', () => {
+  it('gives both dates in SGT', () => {
+    expect(
+      deletionText({ requestedAt: '2026-12-02T16:30:00Z', deleteAfter: '2027-01-01T16:30:00Z' }),
+    ).toBe(
+      'The Owner asked on 3 Dec 2026; data is permanently deleted on 2 Jan 2027. Only the Owner can restore it.',
+    );
   });
 });

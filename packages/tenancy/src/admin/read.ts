@@ -18,7 +18,7 @@ interface RowBase extends Record<string, unknown> {
   id: string;
   name: string;
   slug: string;
-  status: 'active' | 'suspended';
+  status: 'active' | 'suspended' | 'deleting';
   plan: PlanTier;
   plan_assigned_at: Date | string | null;
   created_at: Date | string;
@@ -49,6 +49,9 @@ interface DetailRow extends RowBase {
   spend_usd_30d: string | number;
   members: number;
   owners: { name: string | null; email: string }[];
+  /** FEAT-010: the deletion schedule (0065). */
+  deletion_requested_at: Date | string | null;
+  delete_after: Date | string | null;
   channel_list: {
     kind: string;
     state: string;
@@ -154,6 +157,10 @@ export async function tenantDetail(
       spendUsdThisMonth: usd(r.spend_usd_this_month),
       spendUsd30d: usd(r.spend_usd_30d),
     },
+    deletion:
+      r.deletion_requested_at !== null && r.delete_after !== null
+        ? { requestedAt: iso(r.deletion_requested_at), deleteAfter: iso(r.delete_after) }
+        : null,
     channelList: r.channel_list.map((c) => ({
       ...c,
       degradedSince: c.degradedSince === null ? null : iso(c.degradedSince),

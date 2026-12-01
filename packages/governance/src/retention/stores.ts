@@ -61,6 +61,10 @@ const DEFINED: Record<string, RetentionStoreEntry> = {
     action: 'keep',
     why: 'support access record, kept with the audit log (FEAT-063 D9)',
   },
+  ownership_transfers: {
+    action: 'keep',
+    why: 'ownership record, kept with the audit log (FEAT-010 §4)',
+  },
 };
 
 /** Every other table is `keep`, for the reason `DSR_STORES` gives (or D9's for the KB). */

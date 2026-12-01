@@ -149,6 +149,12 @@ import {
   ExportDownload,
   ExportOverview,
   SupportAccessView,
+  OwnershipView,
+  OwnershipTransfer,
+  IncomingTransfer,
+  AcceptTransferResponse,
+  TenantDeletion,
+  RestoreDeletionResponse,
   SupportGrant,
   type CreateSupportGrantBody,
   TenantExport,
@@ -556,6 +562,28 @@ export const api = {
     request('POST', '/api/v1/support-access', SupportGrant, body),
   revokeSupport: (id: string) =>
     request('POST', `/api/v1/support-access/${encodeURIComponent(id)}/revoke`, SupportGrant, {}),
+  /** FEAT-010 §3: SCR-APP-053 Ownership and deletion (Owner; transfer and delete need re-auth). */
+  ownership: () => getJson('/api/v1/ownership', OwnershipView),
+  requestTransfer: (userId: string) =>
+    request('POST', '/api/v1/ownership/transfer', OwnershipTransfer, { userId }),
+  cancelTransfer: async (id: string) =>
+    void (await send('POST', `/api/v1/ownership/transfer/${encodeURIComponent(id)}/cancel`, {})),
+  /** SCR-APP-060: the pending transfer to me in this workspace, or null. */
+  incomingTransfer: () => getJson('/api/v1/ownership/incoming', IncomingTransfer.nullable()),
+  acceptTransfer: (id: string) =>
+    request(
+      'POST',
+      `/api/v1/ownership/incoming/${encodeURIComponent(id)}/accept`,
+      AcceptTransferResponse,
+      {},
+    ),
+  declineTransfer: async (id: string) =>
+    void (await send('POST', `/api/v1/ownership/incoming/${encodeURIComponent(id)}/decline`, {})),
+  tenantDeletion: () => getJson('/api/v1/tenant/deletion', TenantDeletion.nullable()),
+  scheduleDeletion: (confirmName: string) =>
+    request('POST', '/api/v1/tenant/deletion', TenantDeletion, { confirmName }),
+  restoreDeletion: () =>
+    request('POST', '/api/v1/tenant/deletion/restore', RestoreDeletionResponse, {}),
   /** FEAT-062 §3: SCR-APP-051 Export all data (request and download need a fresh sign-in). */
   exportOverview: () => getJson('/api/v1/exports', ExportOverview),
   requestExport: () => request('POST', '/api/v1/exports', TenantExport, {}),

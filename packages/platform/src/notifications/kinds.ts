@@ -25,7 +25,12 @@ export function muteEvent(kind: NotificationKind): AlertEvent | null {
     kind === 'test' ||
     kind === 'dsr_due_soon' ||
     kind === 'export_ready' ||
-    kind === 'export_failed'
+    kind === 'export_failed' ||
+    // FEAT-010 D10: ownership and deletion concern the whole business, so never muted.
+    kind === 'ownership_transfer_requested' ||
+    kind === 'ownership_transfer_answered' ||
+    kind === 'tenant_deletion_scheduled' ||
+    kind === 'tenant_deletion_reminder'
   )
     return null;
   if (kind === 'escalation_reminder') return 'escalation';

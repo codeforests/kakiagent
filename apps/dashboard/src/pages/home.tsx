@@ -12,6 +12,7 @@ export function HomePage() {
   return (
     <>
       <h1 className="page-title">Home</h1>
+      <IncomingTransferNotice />
       <ContinueSetup />
       <EmptyState
         title="Your assistant is running locally"
@@ -29,6 +30,24 @@ export function HomePage() {
         </div>
       )}
     </>
+  );
+}
+
+/** FEAT-010: a pending ownership transfer to me (`/me.incomingTransfer`); not dismissible. */
+function IncomingTransferNotice() {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const incoming = me.data?.incomingTransfer;
+  const tenantId = me.data?.tenant?.id;
+  if (!incoming || !tenantId) return null;
+  return (
+    <div className="alert alert--info" data-testid="incoming-transfer">
+      <p>
+        {incoming.fromName || 'The Owner'} wants to make you the Owner of this business.{' '}
+        <Link to={`/ownership/accept?workspace=${encodeURIComponent(tenantId)}`}>
+          Review<span className="sr-only"> the ownership request</span>
+        </Link>
+      </p>
+    </div>
   );
 }
 

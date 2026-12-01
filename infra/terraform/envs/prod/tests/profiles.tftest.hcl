@@ -38,6 +38,10 @@ run "launch_profile" {
     error_message = "The ingest worker builds exports with its own zone's URL and the api signs downloads, both on the exports bucket (FEAT-062)."
   }
   assert {
+    condition     = module.service["ingest-worker"].environment.AUDIT_ANCHOR_BUCKET == module.storage.bucket_names["audit-anchors"] && contains(module.service["ingest-worker"].task_policy_names, "purge") && module.storage.purge_lifecycle.archive_prefix == "archive/" && module.storage.purge_lifecycle.archive_days == 366 && module.storage.purge_lifecycle.noncurrent_days["sources"] == 35 && module.storage.purge_lifecycle.noncurrent_days["attachments"] == 35
+    error_message = "The ingest worker purges deleted tenants (archive in the audit bucket, expiring after a year) and deleted file versions expire within 35 days (FEAT-010)."
+  }
+  assert {
     condition     = module.storage.exports_lifecycle.expiration_days == 2 && module.storage.exports_lifecycle.abort_days == 1
     error_message = "Export files expire after 2 days as the sweep's backstop, unfinished uploads after 1 (FEAT-062 D12)."
   }

@@ -5,6 +5,7 @@ import {
   ExportDeleteJob,
   IngestJob,
   TenantExportJob,
+  TenantPurgeJob,
   ThemeDetectJob,
 } from '@kaki/contracts';
 import { createZoneDb, ping } from '@kaki/db';
@@ -17,6 +18,11 @@ import {
   type FileDeps,
 } from '@kaki/kb';
 import { deleteExportObject, runTenantExport } from '@kaki/governance';
+import {
+  createS3ArchiveStore,
+  createS3ObjectPurgeStore,
+  runTenantPurge,
+} from '@kaki/governance/tenant-purge';
 import { gatewayFromEnv } from '@kaki/llm-gateway';
 import {
   createLogger,
@@ -67,6 +73,8 @@ const config = loadConfig(
       ATTACHMENTS_BUCKET: z.string().min(3),
       /** Tenant data exports, deleted 24 hours after they are ready (FEAT-062 §5.4). */
       EXPORTS_BUCKET: z.string().min(3),
+      /** The Object Lock bucket; a deleted tenant's chain is archived under `archive/` (FEAT-010 §5.3). */
+      AUDIT_ANCHOR_BUCKET: z.string().min(3),
       /** ClamAV locally (and ADR-019's fallback); GuardDuty Malware Protection at MD. */
       MALWARE_SCANNER: z.enum(['clamav', 'guardduty']).default('clamav'),
       CLAMAV_HOST: z.string().default('127.0.0.1'),
@@ -146,6 +154,21 @@ const exportFiles = {
   sources: s3ObjectReader({ s3: store.s3, bucket: config.SOURCES_BUCKET }),
   attachments: s3ObjectReader({ s3: store.s3, bucket: config.ATTACHMENTS_BUCKET }),
 };
+// Tenant deletion's purge (AUTH-07; FEAT-010 §5.3): the chain archive, then every file under
+// the tenant's prefixes, then every row (through the ingest zone's tenant_purge()).
+const purgeDeps = {
+  zdb,
+  archive: createS3ArchiveStore({ s3: store.s3, bucket: config.AUDIT_ANCHOR_BUCKET }),
+  objects: createS3ObjectPurgeStore({
+    s3: store.s3,
+    buckets: {
+      quarantine: config.QUARANTINE_BUCKET,
+      sources: config.SOURCES_BUCKET,
+      attachments: config.ATTACHMENTS_BUCKET,
+      exports: config.EXPORTS_BUCKET,
+    },
+  }),
+};
 // Tesseract's languages don't change while the worker runs: checked once (§5.8).
 const ocrReady = ocr.healthy();
 void ocrReady.then((ok) => {
@@ -216,6 +239,21 @@ const consuming = queue.consume<unknown>(
       logger.info(
         { outboxId: msg.id, tenantId: job.tenantId, exportId: job.exportId, outcome },
         'tenant export done',
+      );
+      return;
+    }
+    if ((msg.body as { kind?: unknown } | null)?.kind === 'tenant_purge') {
+      const job = TenantPurgeJob.parse(msg.body);
+      const outcome = await runTenantPurge(purgeDeps, job);
+      // Counts only: the tenant's name and people are gone with its rows.
+      logger.info(
+        {
+          outboxId: msg.id,
+          tenantId: job.tenantId,
+          status: outcome.status,
+          ...(outcome.status === 'purged' ? { objects: outcome.objects } : {}),
+        },
+        'tenant purge done',
       );
       return;
     }

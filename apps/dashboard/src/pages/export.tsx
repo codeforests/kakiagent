@@ -76,33 +76,7 @@ export function ExportPage() {
           {toast}
         </div>
       )}
-      <section
-        className="card stack export-card"
-        aria-labelledby="export-title"
-        aria-busy={overview.isPending || undefined}
-        data-testid="export-card"
-      >
-        <h2 className="section-title" id="export-title">
-          Your data export
-        </h2>
-        {overview.isPending ? (
-          <div className="stack" aria-label="Loading your exports">
-            <div className="skeleton-line export-skeleton__line" />
-            <div className="skeleton-field export-skeleton__button" />
-          </div>
-        ) : overview.isError ? (
-          <ErrorState
-            title="We couldn't load your exports."
-            action={
-              <Button variant="secondary" onClick={() => void overview.refetch()}>
-                Try again
-              </Button>
-            }
-          />
-        ) : (
-          <ExportState data={overview.data} onToast={setToast} />
-        )}
-      </section>
+      <ExportPanel overview={overview} onToast={setToast} />
       <section className="card stack" aria-labelledby="export-contents-title">
         <h2 className="section-title" id="export-contents-title">
           What's in the export
@@ -118,6 +92,48 @@ export function ExportPage() {
         </p>
       </section>
     </div>
+  );
+}
+
+/**
+ * The export card (FEAT-062), also on the scheduled-for-deletion page (FEAT-010 ui-design):
+ * the newest export's state with request and download (both re-auth).
+ */
+export function ExportPanel({
+  overview,
+  onToast,
+}: {
+  overview: ReturnType<typeof useExportOverview>;
+  onToast: (m: string) => void;
+}) {
+  return (
+    <section
+      className="card stack export-card"
+      aria-labelledby="export-title"
+      aria-busy={overview.isPending || undefined}
+      data-testid="export-card"
+    >
+      <h2 className="section-title" id="export-title">
+        Your data export
+      </h2>
+      {overview.isPending ? (
+        <div className="stack" aria-label="Loading your exports">
+          <div className="skeleton-line export-skeleton__line" />
+          <div className="skeleton-field export-skeleton__button" />
+        </div>
+      ) : overview.isError ? (
+        <ErrorState
+          title="We couldn't load your exports."
+          action={
+            <Button variant="secondary" onClick={() => void overview.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : (
+        <ExportState data={overview.data} onToast={onToast} />
+      )}
+    </section>
   );
 }
 

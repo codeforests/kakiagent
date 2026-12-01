@@ -34,7 +34,9 @@ export type Capability =
   /** Log and work data-subject requests: find, export, correct, delete (GOV-05; FEAT-061). Owner and Admin. */
   | 'dsr.manage'
   /** Grant and revoke support access, and see its history (DSH-06; FEAT-063 D1, D11). Owner only. */
-  | 'support.manage';
+  | 'support.manage'
+  /** Transfer ownership, schedule and restore the business's deletion (AUTH-06, AUTH-07; FEAT-010). Owner only. */
+  | 'tenant.ownership';
 
 const POLICY: Record<Role, ReadonlySet<Capability>> = {
   owner: new Set([
@@ -55,6 +57,7 @@ const POLICY: Record<Role, ReadonlySet<Capability>> = {
     'audit.read',
     'dsr.manage',
     'support.manage',
+    'tenant.ownership',
   ]),
   admin: new Set([
     'inbox.read',

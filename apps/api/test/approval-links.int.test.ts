@@ -39,9 +39,10 @@ const cookieOf = (res: { cookies: { name: string; value: string }[] }) => {
 const open = (token: string, cookie?: string) =>
   req('POST', '/api/v1/approval-links/open', cookie, { token });
 
+// An Admin: a tenant has exactly one Owner (FEAT-010 AC-3), and Admins can approve too.
 async function member(email: string, tenantId = TENANT_A) {
   const u = await owner.query(`insert into users (email) values ($1) returning id`, [email]);
-  await owner.query(`insert into memberships (tenant_id, user_id, role) values ($1, $2, 'owner')`, [
+  await owner.query(`insert into memberships (tenant_id, user_id, role) values ($1, $2, 'admin')`, [
     tenantId,
     u.rows[0].id,
   ]);
@@ -121,7 +122,7 @@ describe('POST /api/v1/approval-links/open (AC-2–AC-7)', () => {
 
     const both = await member('both@links.test', TENANT_B);
     await owner.query(
-      `insert into memberships (tenant_id, user_id, role) values ($1, $2, 'owner')`,
+      `insert into memberships (tenant_id, user_id, role) values ($1, $2, 'admin')`,
       [TENANT_A, both],
     );
     await owner.query(`update users set status = 'active' where id = $1`, [both]);

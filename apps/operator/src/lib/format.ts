@@ -51,6 +51,11 @@ export function shortDate(iso: string) {
 /** "3 Dec 2026, 2:05 pm". */
 export const dateTime = (iso: string) => `${dayDate(iso)}, ${clockTime(iso)}`;
 
+/** SCR-OPS-003's alert for a tenant scheduled for deletion (FEAT-010 ui-design). */
+export function deletionText(d: { requestedAt: string; deleteAfter: string }) {
+  return `The Owner asked on ${dayDate(d.requestedAt)}; data is permanently deleted on ${dayDate(d.deleteAfter)}. Only the Owner can restore it.`;
+}
+
 /** "3 Dec 2026, 14:05:12" (the audit table). */
 export function dateTimeSeconds(iso: string) {
   const p = parts(SECONDS, iso);

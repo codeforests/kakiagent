@@ -27,6 +27,9 @@ module.exports = {
           // FEAT-063: support access grants and sessions.
           '^packages/identity/src/support/index\\.ts$',
           '^packages/tenancy/src/admin/index\\.ts$',
+          // FEAT-010: tenant deletion (scheduling, restore) and its purge.
+          '^packages/tenancy/src/deletion\\.ts$',
+          '^packages/governance/src/tenant-purge/index\\.ts$',
           '^packages/kb/src/(stale|gap-cluster)\\.ts$',
           '^packages/channels/src/(theme/index|contract-suite|telegram/fake|contacts/index|handoff/index|tracking/index)\\.ts$',
           '^packages/ui/src/(styles|fonts)\\.css$',

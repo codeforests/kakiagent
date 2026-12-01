@@ -1,15 +1,14 @@
-import type { MemberEvent } from '@kaki/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { memberToastText } from '../lib/inbox.ts';
-import { memberEvents, MemberEventNotice } from '../lib/realtime.ts';
+import { memberEvents, MemberEventNotice, type ConversationMemberEvent } from '../lib/realtime.ts';
 
 /**
  * Hand-over requests and take-overs from me, on any page (FEAT-043). Stays 10 s, and not
  * while focus is inside it; announced through a live region that is always mounted.
  */
 export function MemberToasts() {
-  const [event, setEvent] = useState<MemberEvent | null>(null);
+  const [event, setEvent] = useState<ConversationMemberEvent | null>(null);
   const [focused, setFocused] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
