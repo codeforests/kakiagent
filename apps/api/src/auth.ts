@@ -34,6 +34,7 @@ import {
   type MagicLinkConfig,
   type Role,
 } from '@kaki/identity';
+import { liveGrant } from '@kaki/identity/support';
 import { channels, type Publisher } from '@kaki/platform';
 import { createHash } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from 'fastify';
@@ -307,12 +308,23 @@ export function registerAuth(app: App, deps: Deps) {
   /** `Me` for an authenticated session; also the answer to accept and switch (FEAT-007 §3). */
   async function meOf(a: AuthContext): Promise<Me> {
     let tenant = null;
+    let supportAccess = null;
     if (a.tenantId) {
       const tenantId = a.tenantId;
-      const [row] = await withTenant(dashboardDb, tenantId, (tx) =>
-        tx.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId)),
+      const [row, live] = await withTenant(
+        dashboardDb,
+        tenantId,
+        async (tx) =>
+          [
+            (await tx.select().from(schema.tenants).where(eq(schema.tenants.id, tenantId)))[0],
+            // FEAT-063 §3: the support banner for every member (D7).
+            await liveGrant(tx),
+          ] as const,
       );
-      if (row) tenant = { id: row.id, name: row.name, status: row.status };
+      if (row) {
+        tenant = { id: row.id, name: row.name, status: row.status };
+        supportAccess = live;
+      }
     }
     return Me.parse({
       user: { id: a.userId, email: a.email, displayName: a.displayName },
@@ -321,6 +333,7 @@ export function registerAuth(app: App, deps: Deps) {
       canApprove:
         tenant && a.role ? canApprove({ role: a.role, approvalRights: a.approvalRights }) : false,
       canReassign: tenant && a.role ? can(a.role, 'inbox.reassign') : false,
+      supportAccess,
     });
   }
 

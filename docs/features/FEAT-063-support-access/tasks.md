@@ -1,7 +1,7 @@
 # Tasks: FEAT-063 — Support access grants
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: designed · Last updated: 2026-12-01 (design)
+> Status: in build (backend T1–T5 done; UI T6–T9 next) · Last updated: 2026-12-01 (build, backend)
 
 - [x] T1 — Schema: `0064_support_access.sql` + Drizzle (`support_grants`, `support_sessions` with checks and indexes, forced RLS + `tenant_isolation`, `TENANT_SCOPED_TABLES`); dashboard and operator grants of §4; NOLOGIN `kaki_support_check` with `support_access_open(tenant, area)`; RESTRICTIVE `support_read` policies on the area tables; `ops_support_state(tenant, operator)` owned by `kaki_ops_read`; `operator_audit_action_ck` with the three new actions; `withSupport` in `packages/db/src/client.ts` (design §4, §5.2; AC-3, AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with the two tables in the RLS suite and a new `support access (FEAT-063)` block: as `app_operator` with the tenant set, each content table returns 0 rows with no session, rows of the granted area only with an open session, 0 rows for another tenant, another operator's session, an ended / idle (last_seen 31 min ago) / revoked / expired grant, a revoked operator session, and an ungranted area; INSERT/UPDATE/DELETE on a content table is refused; `app_dashboard` cannot EXECUTE `support_access_open`.
@@ -25,6 +25,20 @@
 - [ ] T9 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-063`; status `developer-done`
       Done when: all pass; Verification evidence below has one bullet per AC.
 
+## Build notes (backend session, 2026-12-01)
+
+- T1: the FEAT-070 test "app_operator cannot read %s" no longer lists `conversations`, `messages`, `facts`: they are now SELECT-granted behind the restrictive `support_read` policy, and the new `support access (FEAT-063)` block proves 0 rows without an open session (stronger than the old permission check for these tables, not weaker). D13/D14 recorded (decision log rows 73–74). `ops_open_support_sessions()` added for sign-out.
+- T5: `apps/operator/src/lib/audit.ts` got texts and a "Support access" filter group for the three new `OPS_AUDIT_ACTIONS` (its test requires one per code); the UI session owns the final wording. `Me.supportAccess` defaults to null and `OpsTenantDetail.support` is optional in the contract (older fixtures parse); the api always sends both.
+- Not run here: `governance` `anchors.int.test.ts` (needs LocalStack S3 via Docker; unrelated). E2E and renders: verify stage's CI.
+
 ## Verification evidence
 
-- AC-1 … AC-9: (build fills in)
+- AC-1: `apps/api/test/support-access.int.test.ts` "grants only with a fresh re-auth…" (403 `reauth_required`, nothing written; Admin/Agent 403; 400 shapes; 409 `grant_exists`; chain `{ areas, hours }` without the note); `packages/identity/test/support.int.test.ts` grants block (concurrent grants leave one live).
+- AC-2: api "every member sees the banner state… revoke…" and "a revoked session answers support_ended…"; identity "ends a revoked/expired session once, in both logs".
+- AC-3: `packages/db/test/rls.int.test.ts` `support access (FEAT-063)`: 0 rows without a session, granted area only, other tenant/operator, ended/idle/revoked/expired/revoked- or expired-console-session/bound-to-another all 0 rows, no INSERT/UPDATE/DELETE, functions executable by `app_operator` only.
+- AC-4: api "needs step-up and a grant; binds to one operator; refuses a suspended tenant", "reads the granted areas…", "reads facts and sources under a knowledge grant…".
+- AC-5: api "End session… sign-out…", the idle/expired/revoked cases; identity "sign-out closes this console session's support sessions; everywhere closes all".
+- AC-6: api "reads the granted areas… each read audited once in both logs" (4 reads → +4 chain, +4 operator audit; no filter text) and `verifyChain` ok at the end of the End/sign-out case.
+- AC-7: api `/me.supportAccess` (null → live → `inUse` → null) and `GET /support-access` history with the session ended `revoked` (D13). Audit texts: UI session (T6).
+- AC-8: `TENANT_SCOPED_TABLES` + RLS suite (schema guard passes); governance registries unit tests; `export-build.int.test.ts` support CSVs without operator IDs; contracts test reads 0064 for `OPS_AUDIT_ACTIONS`, areas and end reasons.
+- AC-9: UI session.

@@ -44,6 +44,7 @@ import {
   type OperatorAuth,
   type OperatorTwoStepDeps,
 } from '@kaki/identity/operators';
+import { SupportError } from '@kaki/identity/support';
 import { channels } from '@kaki/platform';
 import { localSealer } from '@kaki/platform/secrets';
 import {
@@ -60,41 +61,11 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
 import { LINK_WINDOW_MS, LINKS_PER_EMAIL, sha256 } from './auth.js';
+import { OPS_ERRORS, OpsHttpError } from './ops-errors.js';
+import { registerSupportOpsRoutes, supportStateOf } from './support-ops.js';
 import type { App, Deps } from './server.js';
 
 const LINKS_PER_IP = 20;
-
-/** An operator API error (§3): `{ error, message }` plus the extras the code carries. */
-export class OpsHttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: OpsErrorCode,
-    readonly extra: Record<string, unknown> = {},
-  ) {
-    super(code);
-  }
-}
-
-/** Status and message per code (§3). */
-export const OPS_ERRORS: Record<OpsErrorCode, { status: number; message: string }> = {
-  bad_request: { status: 400, message: 'Invalid request' },
-  rate_limited: { status: 429, message: 'Too many sign-in links. Try again in a few minutes.' },
-  link_invalid: {
-    status: 400,
-    message: 'This sign-in link has expired or was already used. Ask for a new one.',
-  },
-  unauthenticated: { status: 401, message: 'Sign in to continue' },
-  expired: { status: 401, message: 'Your session has ended. Sign in again.' },
-  two_step_required: { status: 403, message: 'Enter your authenticator code first.' },
-  step_up_required: { status: 403, message: 'Confirm with a fresh authenticator code.' },
-  wrong_state: { status: 409, message: 'This step does not apply to your session.' },
-  code_invalid: { status: 400, message: "That code didn't work. Check it and try again." },
-  locked: { status: 423, message: 'Too many wrong codes. Try again later.' },
-  not_found: { status: 404, message: 'Not found' },
-  same_plan: { status: 409, message: 'The tenant is already on this plan.' },
-  already_suspended: { status: 409, message: 'The tenant is already suspended.' },
-  not_suspended: { status: 409, message: 'The tenant is not suspended.' },
-};
 
 type OpState = OperatorAuth['state'];
 
@@ -144,6 +115,16 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
         if (err instanceof SamePlanError) return send('same_plan');
         if (err instanceof AlreadySuspendedError) return send('already_suspended');
         if (err instanceof NotSuspendedError) return send('not_suspended');
+        if (err instanceof SupportError) {
+          if (err.code === 'not_found') return send('not_found');
+          if (
+            err.code === 'no_grant' ||
+            err.code === 'grant_in_use' ||
+            err.code === 'tenant_suspended'
+          )
+            return send(err.code);
+          return send('wrong_state');
+        }
         const status = (err as { statusCode?: number }).statusCode;
         if (status && status >= 400 && status < 500) return send('bad_request');
         req.log.error({ err }, 'operator request failed');
@@ -288,7 +269,11 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
       ops.get('/tenants/:id', async (req) => {
         const op = await opFrom(req);
         const { id } = OpsTenantParams.parse(req.params);
-        const detail = await tenantDetail(operatorDb, id);
+        const detail = {
+          ...(await tenantDetail(operatorDb, id)),
+          // FEAT-063 §3: the live support grant and this operator's open session.
+          support: await supportStateOf(operatorDb, id, op.operatorId),
+        };
         // Opening a tenant is recorded (D9); list views are not.
         await operatorAudit(operatorDb.db, {
           actor: 'operator',
@@ -352,6 +337,9 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
           nextCursor: page.nextCursor,
         });
       });
+
+      // FEAT-063: support sessions and the read-only support reads.
+      registerSupportOpsRoutes(ops, deps, { opFrom: (req) => opFrom(req), requireStepUp, ipOf });
 
       ops.get('/operators', async (req) => {
         await opFrom(req);

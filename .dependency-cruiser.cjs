@@ -24,6 +24,8 @@ module.exports = {
           '^packages/identity/src/testing\\.ts$',
           // FEAT-070: the operator console's identity and tenant administration.
           '^packages/identity/src/operators/index\\.ts$',
+          // FEAT-063: support access grants and sessions.
+          '^packages/identity/src/support/index\\.ts$',
           '^packages/tenancy/src/admin/index\\.ts$',
           '^packages/kb/src/(stale|gap-cluster)\\.ts$',
           '^packages/channels/src/(theme/index|contract-suite|telegram/fake|contacts/index|handoff/index|tracking/index)\\.ts$',
