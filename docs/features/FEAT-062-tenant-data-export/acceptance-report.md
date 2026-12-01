@@ -1,6 +1,6 @@
 # Acceptance report: FEAT-062 — Tenant data export
 
-> Verified: 2026-12-01 · Verifier: independent verify session (did not write the code) · Branch `feat/FEAT-062-tenant-data-export` at code head `55e6d81` (origin/main `7790572`, #81, merged in) · PR #82
+> Verified: 2026-12-01 · Verifier: independent verify session (did not write the code) · Branch `feat/FEAT-062-tenant-data-export` at code head `1137803` (verified at `55e6d81`; the only later code change is the FEAT-061 E2E spec fix below) (origin/main `7790572`, #81, merged in) · PR #82
 
 ## Verdict summary
 
@@ -34,7 +34,7 @@ Design `technical-design.md` §6 (AC-1..AC-11) and D1–D16, `ui-design.md` (SCR
 
 ## Corrected tests
 
-None.
+- `e2e/tests/data-requests.e2e.ts` (FEAT-061, pre-existing): the visitor typed "Can someone call me about a cake?", which the fake triage reads as `escalate`; `cardForReply` offers the consent card on an escalation only after hours, so the spec passed only outside 8 am–7 pm SGT on weekdays and failed in all three browsers in CI run 153 (08:59 SGT). The visitor now types "Can someone get back to me about a cake?" (`capture_lead`, as `lead-capture` and `consent-withdrawal` do); every assertion is unchanged. Not caused by this feature's diff (run 152 on main was green at 05:53 SGT).
 
 ## Independent execution
 
@@ -64,4 +64,5 @@ Test ref appended to GOV-12, AUTH-03 (partial: tenant data export re-auth) and G
 
 ## CI
 
-CI_LINE
+- Run 153 at `55e6d81` (2026-12-01): 10 of 11 jobs green incl. integration, coverage, Terraform, build/size, eval; the three E2E jobs failed only on FEAT-061's `data-requests.e2e.ts` (Corrected tests); all three `export.e2e.ts` tests passed in every browser.
+- Run 154 at `1137803` (2026-12-01): RUN154_PENDING
