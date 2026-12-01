@@ -123,6 +123,7 @@ Routes under `/api/v1/exports`, session auth, capability `settings.manage` (Owne
 - **D13 — The page lives at `/settings/export` under Settings › Privacy and data** (row "Export all data", managers only); FEAT-010's delete-business flow links to it.
 - **D14 — Mockup not reviewed by Ken** (autonomous run); committed at `mockup/export-mockup.html`; the UI build follows ui-design.md.
 - **D15 (build) — The team list comes from NOLOGIN `kaki_export_team`'s `export_team()`,** so `app_export` gets no grant on `users` (§4's "identity's member names" read); the sweep function inserts the `export_delete` outbox row itself, and export alerts go only to a requester who is still an active member. Rejected: an `app_export` policy on `users`; INSERT on `outbox` for `app_outbox`. Revisit: cheap. (M5 decision log row 45.)
+- **D16 (build, UI) — The audit text for `export.completed` is "Data export ready" without "({n} files)",** because `lib/audit.ts` `eventText` words an event from its code only; the entry's detail slide-over still shows the payload counts. The progress bar is the dashboard's existing `.progress` `role=progressbar` (add-files), named "Export progress" with `aria-valuetext`, not a native `<progress>`. Rejected: passing the payload into `eventText` for one event (touches every audit list caller). Revisit: cheap. (M5 decision log row 46.)
 
 ## 8. Escalations and open items
 
