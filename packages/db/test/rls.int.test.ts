@@ -381,6 +381,8 @@ describe('facts and the visitor views', () => {
         holidays: {},
         // FEAT-070: the send gate closes for a suspended tenant (D8).
         suspended: false,
+        // FEAT-010: and for one scheduled for deletion (AUTH-07).
+        deleting: false,
       },
     ]);
     const none = await asRole(
@@ -1070,7 +1072,8 @@ describe('identity zone', () => {
       order by 1`);
     expect(rows).toEqual([
       { table: 'magic_links', forced: true, roles: ['app_identity'] },
-      { table: 'sessions', forced: true, roles: ['app_identity'] },
+      // FEAT-010: the purge nulls a deleted workspace on members' sessions (D15).
+      { table: 'sessions', forced: true, roles: ['app_identity', 'kaki_tenant_purge'] },
       // FEAT-062: export_team() reads this tenant's members' names and emails through the
       // NOLOGIN owner of that function; no other login role reads users directly.
       // FEAT-070: ops_tenant() shows the Owners' names and emails to operators (D6).
@@ -7387,5 +7390,418 @@ describe('support access (FEAT-063)', () => {
       await q(`delete from support_sessions`);
       await q(`delete from support_grants`);
     }
+  });
+});
+
+describe('ownership and deletion (FEAT-010)', () => {
+  const q = <T extends pg.QueryResultRow = Record<string, unknown>>(
+    sql: string,
+    args: unknown[] = [],
+  ) => owner.query<T>(sql, args);
+
+  async function newUser(role: 'owner' | 'admin' | 'agent' | null, t: string = TENANT_A) {
+    const id = (
+      await q<{ id: string }>(
+        `insert into users (email, display_name) values ($1, 'Ownership RLS') returning id`,
+        [`own-rls-${randomUUID()}@example.test`],
+      )
+    ).rows[0]!.id;
+    if (role)
+      await q(`insert into memberships (tenant_id, user_id, role) values ($1, $2, $3)`, [
+        t,
+        id,
+        role,
+      ]);
+    return id;
+  }
+
+  async function newTenant(extra = '') {
+    const slug = `del-${randomUUID().slice(0, 8)}`;
+    return (
+      await q<{ id: string }>(
+        `insert into tenants (slug, name, widget_key${extra ? ', deletion_requested_at, delete_after' : ''})
+         values ($1, 'Deleting Co', $2${extra ? `, ${extra}` : ''}) returning id`,
+        [slug, `wk_${slug}`],
+      )
+    ).rows[0]!.id;
+  }
+
+  const ownerOf = async (t: string) =>
+    (
+      await q<{ user_id: string }>(
+        `select user_id from memberships where tenant_id = $1 and role = 'owner'`,
+        [t],
+      )
+    ).rows[0]!.user_id;
+
+  async function transfer(
+    t: string,
+    from: string,
+    to: string,
+    extra: { status?: string; created?: string; expires?: string } = {},
+  ) {
+    return (
+      await q<{ id: string }>(
+        `insert into ownership_transfers (tenant_id, from_user, to_user, status, cancel_reason, created_at, expires_at)
+         values ($1, $2, $3, $4, $5, ${extra.created ?? 'now()'}, ${extra.expires ?? "now() + interval '7 days'"}) returning id`,
+        [t, from, to, extra.status ?? 'pending', extra.status === 'cancelled' ? 'owner' : null],
+      )
+    ).rows[0]!.id;
+  }
+
+  /** ownership_swap as app_dashboard in tenant t with app.user_id = user (rolled back). */
+  const swap = (t: string, user: string, id: string) =>
+    asRole('app_dashboard', t, async (c) => {
+      await c.query(`select set_config('app.user_id', $1, true)`, [user]);
+      const r = await c.query(`select * from ownership_swap($1)`, [id]);
+      const roles = await c.query<{ user_id: string; role: string }>(
+        `select user_id, role from memberships where tenant_id = $1 and role in ('owner', 'admin')`,
+        [t],
+      );
+      const st = await c.query(`select status from ownership_transfers where id = $1`, [id]);
+      return { swapped: r.rows[0], roles: roles.rows, status: st.rows[0]?.status };
+    });
+
+  it('ownership_transfers is tenant-isolated', async () => {
+    const a = await transfer(TENANT_A, await ownerOf(TENANT_A), await newUser('admin'));
+    const b = await transfer(TENANT_B, await ownerOf(TENANT_B), await newUser('admin', TENANT_B));
+    try {
+      for (const role of ['app_dashboard', 'app_export'] as const) {
+        const rows = await asRole(
+          role,
+          TENANT_A,
+          async (c) => (await c.query(`select id from ownership_transfers`)).rows,
+        );
+        expect(rows.map((r) => r.id)).toEqual([a]);
+      }
+      // Cross-tenant writes fail the policy's check.
+      await expect(
+        asRole('app_dashboard', TENANT_A, (c) =>
+          c.query(
+            `insert into ownership_transfers (tenant_id, from_user, to_user, expires_at)
+             values ($1, gen_random_uuid(), gen_random_uuid(), now() + interval '1 day')`,
+            [TENANT_B],
+          ),
+        ),
+      ).rejects.toThrow(/row-level security/);
+      const n = await asRole(
+        'app_dashboard',
+        TENANT_A,
+        async (c) =>
+          (await c.query(`update ownership_transfers set status = 'declined' where id = $1`, [b]))
+            .rowCount,
+      );
+      expect(n).toBe(0);
+    } finally {
+      await q(`delete from ownership_transfers`);
+    }
+  });
+
+  it('refuses a second Owner in a tenant', async () => {
+    await expect(newUser('owner')).rejects.toThrow(/memberships_one_owner_uq/);
+  });
+
+  it('ownership_swap swaps the roles and raises KO001–KO005 for each bad case', async () => {
+    const from = await ownerOf(TENANT_A);
+    const to = await newUser('admin');
+    const other = await newUser('admin');
+    try {
+      const ok = await transfer(TENANT_A, from, to);
+      const r = await swap(TENANT_A, to, ok);
+      expect(r.swapped).toEqual({ from_user: from, to_user: to });
+      expect(r.status).toBe('accepted');
+      expect(r.roles.find((m) => m.role === 'owner')!.user_id).toBe(to);
+      expect(r.roles.find((m) => m.user_id === from)!.role).toBe('admin');
+      // Rolled back: the seeded Owner is still the Owner.
+      expect(await ownerOf(TENANT_A)).toBe(from);
+
+      // KO005: not the target (and unknown IDs, and no user setting).
+      await expect(swap(TENANT_A, other, ok)).rejects.toMatchObject({ code: 'KO005' });
+      await expect(swap(TENANT_A, to, randomUUID())).rejects.toMatchObject({ code: 'KO005' });
+      await expect(swap(TENANT_B, to, ok)).rejects.toMatchObject({ code: 'KO005' });
+      await q(`delete from ownership_transfers`);
+
+      // KO001: not pending.
+      const declined = await transfer(TENANT_A, from, to, { status: 'declined' });
+      await expect(swap(TENANT_A, to, declined)).rejects.toMatchObject({ code: 'KO001' });
+      await q(`delete from ownership_transfers`);
+
+      // KO002: expired.
+      const old = await transfer(TENANT_A, from, to, {
+        created: "now() - interval '8 days'",
+        expires: "now() - interval '1 day'",
+      });
+      await expect(swap(TENANT_A, to, old)).rejects.toMatchObject({ code: 'KO002' });
+      await q(`delete from ownership_transfers`);
+
+      // KO003: the target is no longer an active Admin.
+      const t3 = await transfer(TENANT_A, from, to);
+      await q(`update memberships set role = 'agent' where user_id = $1`, [to]);
+      await expect(swap(TENANT_A, to, t3)).rejects.toMatchObject({ code: 'KO003' });
+      await q(`update memberships set role = 'admin', status = 'deactivated' where user_id = $1`, [
+        to,
+      ]);
+      await expect(swap(TENANT_A, to, t3)).rejects.toMatchObject({ code: 'KO003' });
+      await q(`update memberships set status = 'active' where user_id = $1`, [to]);
+      await q(`delete from ownership_transfers`);
+
+      // KO004: the sender is no longer the Owner.
+      const t4 = await transfer(TENANT_A, other, to);
+      await expect(swap(TENANT_A, to, t4)).rejects.toMatchObject({ code: 'KO004' });
+    } finally {
+      await q(`delete from ownership_transfers`);
+    }
+  });
+
+  it('the dashboard cannot change roles to owner directly or call the purge functions', async () => {
+    for (const stmt of [
+      `select * from tenant_deletion_due()`,
+      `select tenant_purge('${TENANT_A}', 0, '', 'k', '{}', true)`,
+      `select * from tenant_purge_chain('${TENANT_A}', 0, 10)`,
+      `delete from tenant_deletions`,
+    ])
+      await expect(
+        asRole('app_dashboard', TENANT_A, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+    await expect(
+      asRole('app_operator', TENANT_A, (c) =>
+        c.query(`select * from ownership_swap($1)`, [randomUUID()]),
+      ),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  describe('the audit log stays append-only', () => {
+    let t: string;
+    beforeAll(async () => {
+      t = await newTenant();
+      await owner.query('begin');
+      await owner.query(`select set_config('app.tenant_id', $1, true)`, [t]);
+      const h = (await owner.query(`select * from audit_head_lock()`)).rows[0];
+      await owner.query(
+        `insert into audit_entries (tenant_id, seq, ts, actor_type, event_type, subject_refs, payload, prev_hash, hash)
+         values ($1, $2, now(), 'system', 'test.entry', '{}', '{}', $3, $4)`,
+        [t, Number(h.seq) + 1, h.hash, 'a'.repeat(64)],
+      );
+      await owner.query('commit');
+    });
+
+    it('refuses DELETE for every app role and for kaki_tenant_purge on an unclaimed tenant', async () => {
+      for (const role of [
+        'app_dashboard',
+        'app_agent_visitor',
+        'app_outbox',
+        'app_identity',
+        'app_ingest',
+        'app_export',
+        'app_operator',
+      ] as const) {
+        const n = await asRole(role, t, async (c) => {
+          try {
+            return (await c.query(`delete from audit_entries`)).rowCount;
+          } catch (e) {
+            return (e as { code: string }).code;
+          }
+        });
+        expect(['42501', 0], role).toContain(n);
+      }
+      await owner.query('begin');
+      try {
+        await owner.query(`set local role kaki_tenant_purge`);
+        await owner.query(`select set_config('app.tenant_id', $1, true)`, [t]);
+        await expect(
+          owner.query(`delete from audit_entries where tenant_id = $1`, [t]),
+        ).rejects.toThrow(/append-only/);
+      } finally {
+        await owner.query('rollback');
+      }
+      for (const stmt of [`update audit_entries set payload = '{}'`, `truncate audit_entries`])
+        await expect(owner.query(stmt), stmt).rejects.toThrow(/append-only/);
+      expect(
+        (await q(`select count(*)::int as n from audit_entries where tenant_id = $1`, [t])).rows[0],
+      ).toEqual({ n: 1 });
+    });
+
+    it('tenant_purge_chain and tenant_purge refuse an unclaimed tenant (KT000)', async () => {
+      await expect(
+        asRole('app_outbox', null, (c) =>
+          c.query(`select * from tenant_purge_chain($1, 0, 10)`, [t]),
+        ),
+      ).rejects.toMatchObject({ code: 'KT000' });
+      await expect(
+        asRole('app_outbox', null, (c) =>
+          c.query(`select tenant_purge($1, 1, $2, 'k', '{}', true)`, [t, 'a'.repeat(64)]),
+        ),
+      ).rejects.toMatchObject({ code: 'KT000' });
+    });
+
+    it('a claimed tenant: the chain pages, a moved head refuses (KT001), then the purge deletes it', async () => {
+      await q(
+        `update tenants set deletion_requested_at = now() - interval '31 days',
+                delete_after = now() - interval '1 minute', purge_started_at = now() where id = $1`,
+        [t],
+      );
+      const chain = await asRole(
+        'app_outbox',
+        null,
+        async (c) =>
+          (await c.query(`select seq, hash from tenant_purge_chain($1, 0, 10)`, [t])).rows,
+      );
+      expect(chain).toEqual([{ seq: '1', hash: 'a'.repeat(64) }]);
+      await expect(
+        asRole('app_outbox', null, (c) =>
+          c.query(`select tenant_purge($1, 1, $2, 'k', '{}', true)`, [t, 'b'.repeat(64)]),
+        ),
+      ).rejects.toMatchObject({ code: 'KT001' });
+      const c = new pg.Client({ connectionString: tdb.urlFor('app_outbox') });
+      await c.connect();
+      try {
+        const counts = (
+          await c.query(
+            `select tenant_purge($1, 1, $2, 'archive/x', '{"sources": 0}', true) as c`,
+            [t, 'a'.repeat(64)],
+          )
+        ).rows[0].c;
+        expect(counts).toMatchObject({ audit_entries: 1, audit_heads: 1, tenants: 1 });
+        // A rerun returns the recorded counts; the chain answers KT002.
+        expect(
+          (await c.query(`select tenant_purge($1, 1, $2, 'archive/x', '{}', true) as c`, [t, 'x']))
+            .rows[0].c,
+        ).toEqual(counts);
+        await expect(
+          c.query(`select * from tenant_purge_chain($1, 0, 10)`, [t]),
+        ).rejects.toMatchObject({ code: 'KT002' });
+      } finally {
+        await c.end();
+      }
+      expect(
+        (await q(`select count(*)::int as n from tenants where id = $1`, [t])).rows[0],
+      ).toEqual({
+        n: 0,
+      });
+      expect(
+        (await q(`select count(*)::int as n from audit_entries where tenant_id = $1`, [t])).rows[0],
+      ).toEqual({
+        n: 0,
+      });
+      const rec = (await q(`select * from tenant_deletions where deleted_tenant_id = $1`, [t]))
+        .rows[0]!;
+      expect(rec).toMatchObject({
+        chain_seq: '1',
+        chain_hash: 'a'.repeat(64),
+        chain_ok: true,
+        archive_key: 'archive/x',
+      });
+      expect(Object.keys(rec)).not.toContain('name');
+    });
+  });
+
+  it('tenant_deletion_due claims a due tenant once, queues its purge and marks the reminder once', async () => {
+    const due = await newTenant(`now() - interval '30 days', now() - interval '1 minute'`);
+    const soon = await newTenant(`now() - interval '25 days', now() + interval '5 days'`);
+    const soonOwner = await newUser('owner', soon);
+    const later = await newTenant(`now(), now() + interval '30 days'`);
+    const sweep = () =>
+      asRole('app_outbox', null, async (c) => {
+        await c.query('commit');
+        const r = await c.query<{ tenant_id: string; action: string; owner_id: string | null }>(
+          `select tenant_id, action, owner_id from tenant_deletion_due()`,
+        );
+        await c.query('begin');
+        return r.rows.filter((x) => [due, soon, later].includes(x.tenant_id));
+      });
+    expect(await sweep()).toEqual(
+      expect.arrayContaining([
+        { tenant_id: due, action: 'claimed', owner_id: null },
+        { tenant_id: soon, action: 'remind', owner_id: soonOwner },
+      ]),
+    );
+    expect(await sweep()).toEqual([]);
+    const job = (
+      await q<{ payload: unknown; topic: string; group_key: string }>(
+        `select payload, topic, group_key from outbox where tenant_id = $1`,
+        [due],
+      )
+    ).rows;
+    expect(job).toEqual([
+      {
+        payload: { kind: 'tenant_purge', tenantId: due },
+        topic: 'ingest',
+        group_key: `purge:${due}`,
+      },
+    ]);
+    const states = (
+      await q(
+        `select id, purge_started_at is not null as claimed, deletion_reminded_at is not null as reminded
+               from tenants where id = any($1) order by delete_after`,
+        [[due, soon, later]],
+      )
+    ).rows;
+    expect(states).toEqual([
+      { id: due, claimed: true, reminded: false },
+      { id: soon, claimed: false, reminded: true },
+      { id: later, claimed: false, reminded: false },
+    ]);
+  });
+
+  it('visitor_tenant_state().deleting is true while scheduled, and inbound routes resolve nothing', async () => {
+    const t = await newTenant();
+    const conn = async (kind: string) =>
+      (
+        await q<{ id: string }>(
+          `insert into channel_connections (tenant_id, kind, state) values ($1, $2, 'live') returning id`,
+          [t, kind],
+        )
+      ).rows[0]!.id;
+    const tg = await conn('telegram');
+    const em = await conn('email');
+    const local = `own-rls-${randomUUID().slice(0, 8)}`;
+    await q(
+      `insert into telegram_settings (tenant_id, connection_id, bot_id, bot_username, bot_name, webhook_secret_hash)
+       values ($1, $2, $3, 'own_rls_bot', 'Own RLS', decode(repeat('00', 32), 'hex'))`,
+      [t, tg, Math.floor(Math.random() * 1e9) + 1e9],
+    );
+    await q(
+      `insert into email_settings (tenant_id, connection_id, forwarding_local) values ($1, $2, $3)`,
+      [t, em, local],
+    );
+    const read = () =>
+      asRole('app_agent_visitor', t, async (c) => {
+        return (await c.query(`select deleting, suspended from visitor_tenant_state()`)).rows[0];
+      });
+    const routes = () =>
+      asRole('app_agent_visitor', null, async (c) => ({
+        email: (await c.query(`select tenant_id from email_route($1)`, [local])).rows,
+        hook: (await c.query(`select tenant_id from channel_hook_route($1, 'telegram')`, [tg]))
+          .rows,
+      }));
+    expect(await read()).toEqual({ deleting: false, suspended: false });
+    expect(await routes()).toEqual({ email: [{ tenant_id: t }], hook: [{ tenant_id: t }] });
+    await q(
+      `update tenants set deletion_requested_at = now(), delete_after = now() + interval '30 days' where id = $1`,
+      [t],
+    );
+    expect(await read()).toEqual({ deleting: true, suspended: false });
+    expect(await routes()).toEqual({ email: [], hook: [] });
+    await q(`update tenants set deletion_requested_at = null, delete_after = null where id = $1`, [
+      t,
+    ]);
+    expect(await routes()).toEqual({ email: [{ tenant_id: t }], hook: [{ tenant_id: t }] });
+  });
+
+  it('the operator list and detail report state deleting with the dates', async () => {
+    const t = await newTenant(`now(), now() + interval '30 days'`);
+    const rows = await asRole('app_operator', null, async (c) => ({
+      list: (
+        await c.query(
+          `select id, status from ops_tenants(null, null, 'deleting', null, null, null, 1)`,
+        )
+      ).rows,
+      one: (await c.query(`select status, delete_after is not null as d from ops_tenant($1)`, [t]))
+        .rows[0],
+    }));
+    expect(rows.list).toContainEqual({ id: t, status: 'deleting' });
+    expect(rows.list.every((r) => r.status === 'deleting')).toBe(true);
+    expect(rows.one).toEqual({ status: 'deleting', d: true });
   });
 });

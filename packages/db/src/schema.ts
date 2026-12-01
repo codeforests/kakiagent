@@ -96,8 +96,24 @@ export const tenants = pgTable(
       onDelete: 'set null',
     }),
     suspendReason: text('suspend_reason', { enum: SUSPEND_REASONS }),
+    /**
+     * Deletion schedule (AUTH-07, FEAT-010 §4): set by the Owner, cleared by a restore before
+     * `delete_after`. A tenant is "deleting" while `delete_after` is set; `purge_started_at`
+     * is set when the scheduler claims it, after which restore is impossible.
+     */
+    deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }),
+    deletionRequestedBy: uuid('deletion_requested_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    deleteAfter: timestamp('delete_after', { withTimezone: true }),
+    deletionRemindedAt: timestamp('deletion_reminded_at', { withTimezone: true }),
+    purgeStartedAt: timestamp('purge_started_at', { withTimezone: true }),
   },
   (t) => [
+    check(
+      'tenants_deletion_ck',
+      sql`(${t.deletionRequestedAt} is null) = (${t.deleteAfter} is null) and (${t.deleteAfter} is not null or (${t.deletionRequestedBy} is null and ${t.deletionRemindedAt} is null and ${t.purgeStartedAt} is null))`,
+    ),
     check('tenants_plan_ck', sql`${t.plan} in ('starter', 'growth', 'pro')`),
     check(
       'tenants_suspend_reason_ck',
@@ -1071,6 +1087,10 @@ export const memberships = pgTable(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.userId] }),
     index('memberships_user_idx').on(t.userId),
+    // AUTH-06, FEAT-010 D3: at most one Owner per tenant; ownership_swap() demotes first.
+    uniqueIndex('memberships_one_owner_uq')
+      .on(t.tenantId)
+      .where(sql`role = 'owner'`),
     check('memberships_role_ck', sql`${t.role} in ('owner', 'admin', 'agent')`),
     check('memberships_status_ck', sql`${t.status} in ('active', 'deactivated')`),
     check('memberships_rights_ck', sql`${t.approvalRights} = false or ${t.role} = 'agent'`),
@@ -1880,6 +1900,11 @@ export const NOTIFICATION_KINDS = [
   // FEAT-062 §5.6: the requester asked for it, never muted, so not an alert event.
   'export_ready',
   'export_failed',
+  // FEAT-010 D10: ownership and deletion, never muted, so not alert events.
+  'ownership_transfer_requested',
+  'ownership_transfer_answered',
+  'tenant_deletion_scheduled',
+  'tenant_deletion_reminder',
 ] as const;
 export const NOTIFICATION_STATUSES = [
   'pending',
@@ -1897,6 +1922,8 @@ export const NOTIFICATION_SUBJECTS = [
   'channel',
   'data_request',
   'export',
+  'ownership_transfer',
+  'tenant',
 ] as const;
 
 /**
@@ -3522,6 +3549,68 @@ export const supportSessions = pgTable(
   ],
 );
 
+/** Ownership transfer states as stored; `expired` is computed from `expires_at` (FEAT-010 §4). */
+export const TRANSFER_STATUSES = ['pending', 'accepted', 'declined', 'cancelled'] as const;
+export const TRANSFER_CANCEL_REASONS = ['owner', 'member_changed', 'deletion', 'expired'] as const;
+
+/**
+ * Ownership transfers (AUTH-06, FEAT-010 §4, D1): one pending per tenant, 7 days to answer.
+ * The role swap happens only in `ownership_swap()`.
+ */
+export const ownershipTransfers = pgTable(
+  'ownership_transfers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    fromUser: uuid('from_user')
+      .notNull()
+      .references(() => users.id),
+    toUser: uuid('to_user')
+      .notNull()
+      .references(() => users.id),
+    status: text('status', { enum: TRANSFER_STATUSES }).notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason', { enum: TRANSFER_CANCEL_REASONS }),
+  },
+  (t) => [
+    uniqueIndex('ownership_transfers_pending_uq')
+      .on(t.tenantId)
+      .where(sql`status = 'pending'`),
+    index('ownership_transfers_tenant_created_idx').on(t.tenantId, t.createdAt.desc()),
+    check('ownership_transfers_status_ck', sql`${t.status} in (${inList(TRANSFER_STATUSES)})`),
+    check(
+      'ownership_transfers_cancel_ck',
+      sql`(${t.status} = 'cancelled') = (${t.cancelReason} is not null) and (${t.cancelReason} is null or ${t.cancelReason} in (${inList(TRANSFER_CANCEL_REASONS)}))`,
+    ),
+    check('ownership_transfers_users_ck', sql`${t.fromUser} <> ${t.toUser}`),
+    check('ownership_transfers_expiry_ck', sql`${t.expiresAt} > ${t.createdAt}`),
+  ],
+);
+
+/**
+ * The record of a purged tenant (AUTH-07, FEAT-010 §4, D16): platform data, **no PII** (no
+ * name, slug, email or user ID) and no FK, since the tenant row is gone. Written only by
+ * `tenant_purge()`.
+ */
+export const tenantDeletions = pgTable('tenant_deletions', {
+  /** Not `tenant_id`: the row outlives the tenant and is not tenant-scoped (no RLS). */
+  deletedTenantId: uuid('deleted_tenant_id').primaryKey(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull(),
+  deleteAfter: timestamp('delete_after', { withTimezone: true }).notNull(),
+  purgeStartedAt: timestamp('purge_started_at', { withTimezone: true }).notNull(),
+  purgedAt: timestamp('purged_at', { withTimezone: true }).notNull().defaultNow(),
+  chainSeq: bigint('chain_seq', { mode: 'number' }).notNull(),
+  chainHash: text('chain_hash').notNull(),
+  chainOk: boolean('chain_ok').notNull(),
+  archiveKey: text('archive_key').notNull(),
+  rows: jsonb('rows').$type<Record<string, number>>().notNull(),
+  objects: jsonb('objects').$type<Record<string, number>>().notNull(),
+});
+
 export const TENANT_SCOPED_TABLES = [
   'tenants',
   'conversations',
@@ -3584,4 +3673,5 @@ export const TENANT_SCOPED_TABLES = [
   'tenant_exports',
   'support_grants',
   'support_sessions',
+  'ownership_transfers',
 ] as const;

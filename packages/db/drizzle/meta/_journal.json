@@ -456,6 +456,13 @@
       "when": 1796115270782,
       "tag": "0064_support_access",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796129836489,
+      "tag": "0065_ownership_deletion",
+      "breakpoints": true
     }
   ]
 }
