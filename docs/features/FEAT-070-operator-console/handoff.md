@@ -1,5 +1,5 @@
 # Handoff: FEAT-070 — Operator console
-Branch: feat/FEAT-070-operator-console · PR: PR_LINK · Updated: 2026-12-01 by build (UI)
+Branch: feat/FEAT-070-operator-console · PR: https://github.com/codeforests/kakiagent/pull/83 · Updated: 2026-12-01 by build (UI)
 Stage done: build (T1–T9 of 9; developer-done)
 Next: verify — kickoff: "Verify FEAT-070 on branch feat/FEAT-070-operator-console. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
