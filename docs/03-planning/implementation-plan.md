@@ -221,7 +221,7 @@ Feature IDs are in definition order and are permanent: they are never renumbered
 | FEAT-060 | Audit log viewer, chain verification and export | M | GOV-02, GOV-01 (p: the Verify audit chain action), AUTH-03 (p: audit export re-auth) | UC-32 | SCR-APP-050, SCR-APP-014 (p) | `/audit/*` (re-auth on export) | audit_entries |
 | FEAT-061 | Data-subject requests: find, export, correct, delete across stores | M | GOV-05, LED-07 (p: chat deletion request opens a DSR), AUTH-03 (p: PDPA deletion and DSR export re-auth), GOV-01 (p: deletion leaves the chain verifiable) | UC-30 | SCR-APP-048, -049 | `governance.dsr.*` | dsr_requests; all PII stores |
 | FEAT-062 | Tenant data export | M | GOV-12, AUTH-03 (p: tenant data export re-auth), GOV-01 (p: the export is audited) | UC-24 | SCR-APP-051 | export job → S3 link (24 h) | exports |
-| FEAT-063 | Support access grants (tenant side and operator session) | M | DSH-06 (p) | UC-33 | SCR-APP-052, SCR-OPS-004 | grant-scoped read-only role | support_grants |
+| FEAT-063 | Support access grants (tenant side and operator session) | M | DSH-06 (p), AUTH-03 (p: re-auth to grant support access), GOV-01 (p: support access in the chain) | UC-33 | SCR-APP-052, SCR-OPS-004 | grant-scoped read-only role | support_grants |
 | FEAT-064 | Monthly oversight review | S | GOV-09 | UC-36 | SCR-APP-035 | scheduler; findings → corrections | oversight_reviews |
 
 ### E9 — Insights and plans (`analytics`, `tenancy`)
