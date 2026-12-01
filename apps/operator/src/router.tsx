@@ -1,5 +1,7 @@
 import { EmptyState } from '@kaki/ui';
 import { createBrowserRouter, Navigate } from 'react-router';
+import { TenantPage } from './pages/tenant.tsx';
+import { TenantsPage } from './pages/tenants.tsx';
 import { SignInPage } from './pages/sign-in.tsx';
 import { TwoStepSetupPage } from './pages/two-step-setup.tsx';
 import { TwoStepPage } from './pages/two-step.tsx';
@@ -16,14 +18,8 @@ export const router = createBrowserRouter([
     element: <OperatorShell />,
     children: [
       { index: true, element: <Navigate to="/tenants" replace /> },
-      {
-        path: '/tenants',
-        element: (
-          <main id="main" className="ops__main">
-            <h1 className="page-title">Tenants</h1>
-          </main>
-        ),
-      },
+      { path: '/tenants', element: <TenantsPage /> },
+      { path: '/tenants/:id', element: <TenantPage /> },
       {
         path: '*',
         element: (
