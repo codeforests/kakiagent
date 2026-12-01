@@ -32,7 +32,7 @@ The `agentic-sdlc-kit:acceptance-verification` skill is not installed in this en
 | AC-2 | UC-33 3 | api "every member sees the banner state… revoke… 409 the second time"; identity revoke `not_active`/`not_found`, expired grant shows `expired`, a revoked or expired session ends once with that reason | Pass |
 | AC-3 | DSH-06 (no access without a grant), ADR-005 | `packages/db/test/rls.int.test.ts` `support access (FEAT-063)`, run here against real Postgres 16: as `app_operator` with the tenant set, the 9 content tables return 0 rows without a session; with a live grant and an open session in place but not named (tenant only, operator only, session only, a random session, no tenant) also 0 rows (verify case, added); granted area only; other tenant, other operator, ended, idle, revoked, expired, revoked or expired console session, and a grant bound to another operator all return 0; INSERT, UPDATE and DELETE refused on every content table inside a session; the check functions are not executable by the six other zones | Pass |
 | AC-4 | UC-33 2 | api "needs step-up and a grant; binds to one operator; refuses a suspended tenant", "reads the granted areas of its tenant only…", "reads facts and sources under a knowledge grant…" (`area_not_granted`); verify case "an open session reads nothing once its tenant is suspended (D4)" | Pass |
-| AC-5 | UC-33 3, AUTH-02 (operators) | api "End session ends it (operator) and sign-out ends it (signed_out)"; identity: idle, expired and revoked ends audited once, sign-out closes this console session's support sessions, sign-out everywhere closes all | Pass |
+| AC-5 | UC-33 3, D4 (session ends) | api "End session ends it (operator) and sign-out ends it (signed_out)"; identity: idle, expired and revoked ends audited once, sign-out closes this console session's support sessions, sign-out everywhere closes all | Pass |
 | AC-6 | UC-33 4, DSH-06 (audit), GOV-01 (p) | api: 4 reads add 4 chain entries and 4 `operator_audit` rows, with no filter text; `verifyChain` ok after a grant, a session, reads, an end and a sign-out; identity: start and end write one row in each log | Pass |
 | AC-7 | DSH-06 (visible to the tenant) | api `/me.supportAccess` null → live → `inUse` → null for an Agent; `GET /support-access` history with sessions (D13 derived end reason); `apps/dashboard/src/lib/support-access.test.ts`; the five `support.*` texts in `lib/audit.ts`; the E2E checks the Audit log wording | Pass |
 | AC-8 | Registries, ADR-014 | schema guard and RLS suite (both tables in `TENANT_SCOPED_TABLES`); governance registry unit tests; `export-build.int.test.ts`: support CSVs without operator IDs; RLS "the export zone reads both tables without operator IDs"; contracts test reads 0064 for `OPS_AUDIT_ACTIONS` | Pass |
@@ -62,7 +62,7 @@ Local results (cloud session: no Docker, so integration tests ran through `scrip
 
 - `scripts/check-summary.sh`: `pnpm format:check`, `pnpm lint` (ESLint, dependency-cruiser, RTM), `pnpm typecheck` and `pnpm test` all PASS.
 - Coverage: `@kaki/identity` (13 files, 139 tests), `@kaki/db` (5 files, 286 tests), `@kaki/kb` (31 files, 376 tests) PASS.
-- LOCAL_RESULTS_PLACEHOLDER
+- Integration: `@kaki/api` (50 files, 463 tests, `uploads.int` excluded), `@kaki/inbox` (9 files, 97 tests), `@kaki/governance` (33 files, 205 tests, `anchors.int` excluded) PASS; `@kaki/contracts` coverage PASS; `@kaki/operator` (42 tests) and `@kaki/dashboard` (383 tests) unit PASS.
 - `@kaki/governance` `anchors.int.test.ts` and `@kaki/api` `uploads.int.test.ts` need LocalStack (Docker) and ran in GitHub CI.
 
 ## Direct verification
@@ -87,7 +87,7 @@ Local results (cloud session: no Docker, so integration tests ran through `scrip
 
 1. **Fixed (D17):** an open session kept serving reads after its tenant was suspended. Fix in `apps/api/src/support-ops.ts` `openSession`; test "an open session reads nothing once its tenant is suspended (D4)"; the operator console's `endedOf` closes the view with "Not available while the account is suspended." (unit test).
 2. **Follow-up (not blocking):** the suspension check is in the API, not in `support_access_open`. The grant still bounds such a session by its expiry (at most 24 h), and the session idles out after 30 minutes.
-3. **Follow-up (not blocking):** an operator's support sessions left open by a disabled operator or an expired console session stay open in the table until `supportSessionState` or sign-out closes them. They read nothing meanwhile (the database check). The Owner's page shows them as live until then, with `lastSeenAt` stale.
+3. **Follow-up (not blocking):** an operator's support sessions left open by a disabled operator or an expired console session stay open in the table until `supportSessionState` or sign-out closes them. They read nothing meanwhile (the database check). The Owner's page shows such a session as live for up to 30 minutes after its last request, then as ended `idle` (D13's derived reason).
 
 ## RTM
 

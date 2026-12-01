@@ -1,7 +1,7 @@
 # Tasks: FEAT-063 — Support access grants
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-01 (build, UI)
+> Status: accepted · Last updated: 2026-12-01 (verify)
 
 - [x] T1 — Schema: `0064_support_access.sql` + Drizzle (`support_grants`, `support_sessions` with checks and indexes, forced RLS + `tenant_isolation`, `TENANT_SCOPED_TABLES`); dashboard and operator grants of §4; NOLOGIN `kaki_support_check` with `support_access_open(tenant, area)`; RESTRICTIVE `support_read` policies on the area tables; `ops_support_state(tenant, operator)` owned by `kaki_ops_read`; `operator_audit_action_ck` with the three new actions; `withSupport` in `packages/db/src/client.ts` (design §4, §5.2; AC-3, AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with the two tables in the RLS suite and a new `support access (FEAT-063)` block: as `app_operator` with the tenant set, each content table returns 0 rows with no session, rows of the granted area only with an open session, 0 rows for another tenant, another operator's session, an ended / idle (last_seen 31 min ago) / revoked / expired grant, a revoked operator session, and an ungranted area; INSERT/UPDATE/DELETE on a content table is refused; `app_dashboard` cannot EXECUTE `support_access_open`.
