@@ -9,7 +9,7 @@ import type {
 import { Button, EmptyState, ErrorState } from '@kaki/ui';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, NavLink, Outlet, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
 import { api } from '../lib/api.ts';
 import { channelName, dateTime, relativeTime } from '../lib/format.ts';
 import {
@@ -65,6 +65,8 @@ export function SupportLayout() {
   });
   const tenant = useQuery({ queryKey: ['ops-tenant', id], queryFn: () => api.tenant(id) });
   const [ended, setEnded] = useState<string | null>(null);
+  // "Conversations" stays current on a conversation's page too.
+  const onKnowledge = useLocation().pathname.endsWith('/support/knowledge');
   const sessionEnded = session.error ? endedOf(session.error) : null;
   const reason = ended ?? sessionEnded;
   const [report] = useState(() => (err: unknown) => {
@@ -121,14 +123,22 @@ export function SupportLayout() {
         <h1 className="page-title">{s.tenant.name}</h1>
         <nav className="tabs" aria-label="Support areas">
           {s.areas.includes('conversations') && (
-            <NavLink className="tabs__tab" to={`/tenants/${id}/support`} end>
+            <Link
+              className="tabs__tab"
+              to={`/tenants/${id}/support`}
+              aria-current={onKnowledge ? undefined : 'page'}
+            >
               Conversations
-            </NavLink>
+            </Link>
           )}
           {s.areas.includes('knowledge') && (
-            <NavLink className="tabs__tab" to={`/tenants/${id}/support/knowledge`}>
+            <Link
+              className="tabs__tab"
+              to={`/tenants/${id}/support/knowledge`}
+              aria-current={onKnowledge ? 'page' : undefined}
+            >
               Knowledge
-            </NavLink>
+            </Link>
           )}
         </nav>
         <Outlet />

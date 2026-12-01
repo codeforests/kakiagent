@@ -20,7 +20,7 @@
       Done when: `pnpm --filter @kaki/dashboard test` (unit: grant validation, state and end-reason texts, banner text) and `pnpm --filter @kaki/dashboard typecheck` pass.
 - [x] T7 — Operator console: SCR-OPS-003 Support access card (open session with step-up), SCR-OPS-004 `pages/support.tsx` (tabs Conversations and Knowledge, conversation read view, `parts/support-banner.tsx`, ended state) (ui-design.md; AC-4, AC-9)
       Done when: `pnpm --filter @kaki/operator test` and typecheck pass.
-- [ ] T8 — E2E `e2e/support-access.e2e.ts`: Owner grants (re-auth) and sees the banner; operator (dev seed, through Mailpit and TOTP) opens a session, reads a conversation and facts; Owner revokes; operator sees "Support access ended"; axe at 1440 and 375 on SCR-APP-052 and SCR-OPS-004 (AC-9)
+- [x] T8 — E2E `e2e/support-access.e2e.ts`: Owner grants (re-auth) and sees the banner; operator (dev seed, through Mailpit and TOTP) opens a session, reads a conversation and facts; Owner revokes; operator sees "Support access ended"; axe at 1440 and 375 on SCR-APP-052 and SCR-OPS-004 (AC-9)
       Done when: the spec typechecks and lints. Note: runs in the verify stage's GitHub CI (no Docker here). Inputs must not depend on the time of day (STATE.md).
 - [ ] T9 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-063`; status `developer-done`
       Done when: all pass; Verification evidence below has one bullet per AC.
