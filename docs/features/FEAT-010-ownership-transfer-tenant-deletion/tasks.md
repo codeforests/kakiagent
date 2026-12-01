@@ -1,7 +1,7 @@
 # Tasks: FEAT-010 — Ownership transfer and tenant deletion
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: in build (backend T1–T6 done; UI T7–T10 next) · Last updated: 2026-12-01 (build, backend)
+> Status: developer-done · Last updated: 2026-12-01 (build, UI)
 
 - [x] T1 — Schema: `0065_ownership_deletion.sql` + Drizzle (design §4): the one-Owner index (with the pre-check), `ownership_transfers` (checks, partial unique index, forced RLS, `TENANT_SCOPED_TABLES`, dashboard grants), `ownership_swap()` (`kaki_ownership`), the `tenants` deletion columns and check plus dashboard/export grants, `visitor_tenant_state().deleting`, `email_route()`/`channel_hook_route()` refusing deleting tenants, `ops_tenants()`/`ops_tenant()` state `deleting`, `tenant_deletions`, `tenant_deletion_due()` (`kaki_tenant_timer`), `tenant_purge_chain()`/`tenant_purge()` (`kaki_tenant_purge`), the re-created `audit_entries_immutable()`, the four notification kinds and two subject types (AC-3, AC-5, AC-8, AC-9, AC-10)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with `ownership_transfers` in the RLS suite and a new `ownership and deletion (FEAT-010)` block: a second Owner is refused; `ownership_swap` swaps and raises KO001–KO005 for each bad case; DELETE on `audit_entries` fails for every app role and for `kaki_tenant_purge` on an unclaimed tenant; `tenant_deletion_due` claims a due tenant once; `visitor_tenant_state().deleting` is true while scheduled.
@@ -27,9 +27,22 @@
       Done when: `pnpm --filter @kaki/operator test` and typecheck pass.
 - [x] T9 — E2E `e2e/ownership-deletion.e2e.ts`: the bakery Owner invites a fresh Admin (unique email, accepted through Mailpit; no dev-seed change), requests a transfer (re-auth), the Admin accepts (re-auth via Mailpit) and sees Owner-only settings, then transfers back; the second tenant's Owner schedules deletion (export step, typed name, re-auth), sees the scheduled page and banner, another member sees the closed page, the operator console shows "Deleting", the Owner restores and sees "Reconnect your channels"; axe at 1440 and 375 on SCR-APP-053 (both states), SCR-APP-060 and the closed page (AC-11)
       Done when: the spec typechecks and lints. Note: runs in the verify stage's GitHub CI (no Docker here). Inputs must not depend on the time of day; the spec restores what it deletes and returns ownership, so later specs see the dev tenants unchanged.
-- [ ] T10 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-010`; `code-map.md` entries (Schema 0065, Domain ownership/deletion/tenant-purge, Workers, API, Dashboard); status `developer-done`
+- [x] T10 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-010`; `code-map.md` entries (Schema 0065, Domain ownership/deletion/tenant-purge, Workers, API, Dashboard); status `developer-done`
       Done when: all pass; Verification evidence below has one bullet per AC.
 
 ## Verification evidence
 
-(filled by the build's T10)
+Backend suites were written and run in the backend build session (T1–T6, 2026-12-01); the verify stage re-runs them fresh. UI evidence is from this session (2026-12-01).
+
+- **AC-1** request with re-auth, role 403s, `not_admin`/`transfer_pending`/`tenant_deleting`, chain entry and notification: `packages/identity/test/ownership.int.test.ts`, `apps/api/test/ownership-deletion.int.test.ts`. UI: transfer dialog ("Choose an Admin.", re-auth, toast) in `e2e/tests/ownership-deletion.e2e.ts`; error texts in `apps/dashboard/src/lib/ownership.test.ts`.
+- **AC-2** accept swaps roles in one transaction, `role_changed` to both, another member 404: identity and API suites above; `role_changed` → `me` refetch in `lib/realtime.ts`; E2E accept from Home with re-auth, then Owner-only page.
+- **AC-3** one Owner enforced by `memberships_one_owner_uq`; parallel accepts and accept-vs-cancel: `packages/db/test/rls.int.test.ts` (FEAT-010 block), identity suite.
+- **AC-4** decline, 7-day expiry (`transfer_expired`), cancel reasons, `owner_changed`: identity suite; the "last answer" texts in `lib/ownership.test.ts`.
+- **AC-5** schedule with typed name and re-auth, channels offline, Telegram cleared, transfer cancelled, grant revoked, routes refused: `packages/tenancy/test/deletion.int.test.ts`, `packages/channels/test/deletion.int.test.ts`, API suite. UI: name match (`namesMatch`) and consequences unit-tested; E2E typed name, re-auth, scheduled page and banner.
+- **AC-6** 403 `tenant_deleting` on tenant routes, `/me` dates, `/ws` 4403, operator 409s and `deleting` state: API suite, `apps/realtime/src/ws-gate.test.ts`; dashboard `lib/deleting.test.ts`; operator `filters.test.ts`, `format.test.ts`; E2E closed page and operator "Deleting".
+- **AC-7** restore with re-auth, row counts equal, channels stay offline, `purge_started`/`not_scheduled`: tenancy and API suites; `reconnectText` unit-tested; E2E restore lands on Channels with the reconnect alert.
+- **AC-8** sweep claims once, archive with retention, objects and rows gone, rerun completes, `KT001`: `packages/governance/test/tenant-purge.int.test.ts`, `apps/scheduler-worker/src/tenant-deletion.test.ts`.
+- **AC-9** `audit_entries` immutable except `kaki_tenant_purge` on a claimed tenant; chain verifies after transfer, schedule and restore: RLS suite, governance and API suites.
+- **AC-10** registries (`TENANT_SCOPED_TABLES`, `DSR_STORES`, `RETENTION_STORES`, `EXPORT_STORES`), reminder once, kinds never muted: RLS and governance suites, `packages/platform/src/notifications/templates.test.ts`.
+- **AC-11** screens per ui-design.md: `pnpm --filter @kaki/dashboard test` (398 passed) and typecheck; `pnpm --filter @kaki/operator test` (44 passed) and typecheck; a stubbed-API Playwright run of SCR-APP-053 (both cards, "Choose an Admin.", step 2 focuses its title, delete enabled only on a name match, scheduled state with banner/date/toast), restore → Channels ("Reconnect your channels: Website chat, Telegram."), SCR-APP-060 (h1 focused, decline → declined state), no page errors. E2E with axe at 1440 and 375 × 5000 is `e2e/tests/ownership-deletion.e2e.ts` (typechecks and lints here; runs in the verify stage's GitHub CI, no Docker in this session).
+- **Full checks (T10)**: `pnpm format:check`, `pnpm lint` (with the RTM check), `pnpm typecheck` and `pnpm test` (208 files, 2149 tests) all pass; `node scripts/check-rtm.mjs FEAT-010` passes.
