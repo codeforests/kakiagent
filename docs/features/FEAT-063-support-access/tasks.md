@@ -1,7 +1,7 @@
 # Tasks: FEAT-063 — Support access grants
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: in build (backend T1–T5 done; UI T6–T9 next) · Last updated: 2026-12-01 (build, backend)
+> Status: developer-done · Last updated: 2026-12-01 (build, UI)
 
 - [x] T1 — Schema: `0064_support_access.sql` + Drizzle (`support_grants`, `support_sessions` with checks and indexes, forced RLS + `tenant_isolation`, `TENANT_SCOPED_TABLES`); dashboard and operator grants of §4; NOLOGIN `kaki_support_check` with `support_access_open(tenant, area)`; RESTRICTIVE `support_read` policies on the area tables; `ops_support_state(tenant, operator)` owned by `kaki_ops_read`; `operator_audit_action_ck` with the three new actions; `withSupport` in `packages/db/src/client.ts` (design §4, §5.2; AC-3, AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with the two tables in the RLS suite and a new `support access (FEAT-063)` block: as `app_operator` with the tenant set, each content table returns 0 rows with no session, rows of the granted area only with an open session, 0 rows for another tenant, another operator's session, an ended / idle (last_seen 31 min ago) / revoked / expired grant, a revoked operator session, and an ungranted area; INSERT/UPDATE/DELETE on a content table is refused; `app_dashboard` cannot EXECUTE `support_access_open`.
@@ -22,7 +22,7 @@
       Done when: `pnpm --filter @kaki/operator test` and typecheck pass.
 - [x] T8 — E2E `e2e/support-access.e2e.ts`: Owner grants (re-auth) and sees the banner; operator (dev seed, through Mailpit and TOTP) opens a session, reads a conversation and facts; Owner revokes; operator sees "Support access ended"; axe at 1440 and 375 on SCR-APP-052 and SCR-OPS-004 (AC-9)
       Done when: the spec typechecks and lints. Note: runs in the verify stage's GitHub CI (no Docker here). Inputs must not depend on the time of day (STATE.md).
-- [ ] T9 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-063`; status `developer-done`
+- [x] T9 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-063`; status `developer-done`
       Done when: all pass; Verification evidence below has one bullet per AC.
 
 ## Build notes (backend session, 2026-12-01)
@@ -30,6 +30,14 @@
 - T1: the FEAT-070 test "app_operator cannot read %s" no longer lists `conversations`, `messages`, `facts`: they are now SELECT-granted behind the restrictive `support_read` policy, and the new `support access (FEAT-063)` block proves 0 rows without an open session (stronger than the old permission check for these tables, not weaker). D13/D14 recorded (decision log rows 73–74). `ops_open_support_sessions()` added for sign-out.
 - T5: `apps/operator/src/lib/audit.ts` got texts and a "Support access" filter group for the three new `OPS_AUDIT_ACTIONS` (its test requires one per code); the UI session owns the final wording. `Me.supportAccess` defaults to null and `OpsTenantDetail.support` is optional in the contract (older fixtures parse); the api always sends both.
 - Not run here: `governance` `anchors.int.test.ts` and `api` `uploads.int.test.ts` (need LocalStack S3 via Docker; unrelated). The rest of the api integration suite passed (50 of 51 files). E2E and renders: verify stage's CI.
+
+## Build notes (UI session, 2026-12-01)
+
+- T6: `pages/support-access.tsx` + `lib/support-access.ts` (unit tests `lib/support-access.test.ts`), Settings row (Owner only, `owner` flag), `useSupportBanner` (#4) in `shell/banners.tsx` from `/me.supportAccess` (Owner gets "Manage", not on the page itself), `.banner--info` in app.css, five `support.*` texts in `lib/audit.ts`. Grant: `useReauthGuard`; 409 `grant_exists` → info alert in the dialog + refresh; revoke 409 `not_active`/404 → toast "Access had already ended." Focus: h1 after grant/revoke, trigger on cancel.
+- T7: `pages/tenant-support.tsx` (card; step-up dialog only when `stepUpFresh` is false or the server answers `step_up_required`; 409s inline), `pages/support.tsx` (layout + tabs + conversations + conversation + knowledge; ended state on any `support_ended`, session re-read every 30 s), `parts/support-banner.tsx`, `lib/support.ts` (+ tests), routes in `router.tsx`, banner/tabs/thread CSS copied into the console's app.css. D15, D16 (decision log rows 75–76).
+- Stubbed-API Playwright (Chromium, operator console, not committed): SCR-OPS-004 list, conversation, knowledge and ended state axe-clean at 1440 and 375 × 5000, no horizontal scroll; it caught the Conversations tab not being current on a conversation page (fixed in T8's commit).
+- Modern Web Guidance: `pnpx modern-web-guidance@1.0.1 search` was refused by the session's permission classifier (as in design); no guide used.
+- T9: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (204 files, 2119 tests) and `node scripts/check-rtm.mjs FEAT-063` all pass. E2E `support-access.e2e.ts` and axe on SCR-APP-052 run in the verify stage's GitHub CI (no Docker here).
 
 ## Verification evidence
 
@@ -41,4 +49,5 @@
 - AC-6: api "reads the granted areas… each read audited once in both logs" (4 reads → +4 chain, +4 operator audit; no filter text) and `verifyChain` ok at the end of the End/sign-out case.
 - AC-7: api `/me.supportAccess` (null → live → `inUse` → null) and `GET /support-access` history with the session ended `revoked` (D13). Audit texts: UI session (T6).
 - AC-8: `TENANT_SCOPED_TABLES` + RLS suite (schema guard passes); governance registries unit tests; `export-build.int.test.ts` support CSVs without operator IDs; contracts test reads 0064 for `OPS_AUDIT_ACTIONS`, areas and end reasons.
-- AC-9: UI session.
+- AC-7 (audit texts): `apps/dashboard/src/lib/audit.ts` `support.*`; E2E checks "Support access granted"/"revoked" on the Audit log.
+- AC-9: `e2e/tests/support-access.e2e.ts` (CI): grant with validation + re-auth, banner, operator step-up and reads, "Viewing now", revoke, ended state; axe at 1440 and 375 × 5000 on SCR-APP-052 and SCR-OPS-003/004.

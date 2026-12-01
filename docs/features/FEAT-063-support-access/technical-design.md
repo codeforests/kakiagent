@@ -109,6 +109,8 @@ Dashboard: `pages/support-access.tsx` (SCR-APP-052) at `/settings/support-access
 
 - **D13 (build) — Support sessions are ended only by the operator zone** (End session, sign-out, or on the operator's next request once the grant is revoked or expired or the session idle; audited once in both logs there). Revoking only marks the grant revoked; access stops at once because the check reads the grant on every statement; the Support access page shows such a session as ended with the derived reason (`revoked` at `revokedAt`, `expired` at `expiresAt`, `idle` at `lastSeenAt` + 30 min). Rejected: the dashboard ending sessions (no write on `operator_audit`). Revisit: cheap.
 - **D14 (build) — The policy runs the check once per statement** (scalar subquery on the current tenant) rather than per row. Revisit: cheap.
+- **D15 (build, UI) — Knowledge is its own route** `/tenants/:id/support/knowledge`; the conversation list's Contact column shows the email subject or "Visitor" (no contact name in `ConversationSummary`). Revisit: cheap.
+- **D16 (build, UI) — One "See in Audit log" link under Past access** (`/settings/audit?actorType=operator`), not one per row; dashboard times use its existing "4:30 pm, 3 Dec" style. Revisit: cheap.
 
 ## 8. Escalations and open items
 

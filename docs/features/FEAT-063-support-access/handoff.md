@@ -1,25 +1,24 @@
 # Handoff: FEAT-063 — Support access grants
-Branch: feat/FEAT-063-support-access · PR: none · Updated: 2026-12-01 by build (backend)
-Stage done: build (T1–T5 of 9)
-Next: build (UI) — kickoff: "Build FEAT-063 (UI) on branch feat/FEAT-063-support-access. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
+Branch: feat/FEAT-063-support-access · PR: (draft, see below) · Updated: 2026-12-01 by build (UI)
+Stage done: build (T1–T9 of 9), status developer-done
+Next: verify — kickoff: "Verify FEAT-063 on branch feat/FEAT-063-support-access. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
 ## What the next stage needs
-- Dashboard routes: `GET/POST /api/v1/support-access` (Owner; POST needs re-auth → 403 `reauth_required`; 409 `grant_exists`; 400 shape), `POST /api/v1/support-access/:id/revoke` (409 `not_active`, 404). Contracts: `SupportAccessView`, `SupportGrant`, `CreateSupportGrantBody`, `SUPPORT_AREAS`/`SUPPORT_HOURS`/`SUPPORT_NOTE_MAX`. Admin/Agent get 403 `forbidden` on all three (D11).
-- `/api/v1/me` now has `supportAccess: { areas, expiresAt, inUse } | null` for every member (banner).
-- D13 (build): sessions are ended by the operator side only; the page shows an open session of a revoked/expired grant (or an idle one) as ended with the derived reason and time — `SupportGrant.sessions[].endedAt/endReason` already carry it, the UI just renders them.
-- Operator routes (in the `/ops/v1` scope, `apps/api/src/support-ops.ts`): `GET /tenants/:id` has `support: { grant: { id, areas, grantedAt, expiresAt, grantedByName, operator } | null, mySession }`; `POST /tenants/:id/support/sessions` (step-up → 403 `step_up_required`; 201 new, 200 resumed; 409 `no_grant`/`grant_in_use`/`tenant_suspended`); `GET …/support/session` → `SupportSession` or 403 `support_ended { reason }` (`reason` incl. `no_session`); `POST …/support/end` → 204; reads `GET …/support/conversations` (`SupportConversationPage`), `…/conversations/:cid` (`SupportConversation`), `…/conversations/:cid/messages?before` (`ThreadPage`), `…/facts` (`FactList`, `SupportFactQuery`), `…/sources` (`SourceList`); 403 `area_not_granted`. New `OPS_ERRORS` codes are in contracts and `operator.ts`.
-- Operator console: `apps/operator/src/lib/audit.ts` already has placeholder texts and a "Support access" filter group for `support.session_started|session_ended|viewed` (its test needs one per code); adjust wording per ui-design if needed.
-- Dashboard `lib/audit.ts` `eventText` still needs the five `support.*` texts (T6).
-- `@kaki/identity` capability `support.manage` (Owner only) exists; the dashboard can gate on `role === 'owner'` as the Settings row does.
+- Dashboard: `/settings/support-access` (`pages/support-access.tsx`, `lib/support-access.ts`), Settings row for Owners only, banner #4 `useSupportBanner` in `shell/banners.tsx` (`data-testid="support-banner"`), five `support.*` audit texts.
+- Operator: Support access card on SCR-OPS-003 (`pages/tenant-support.tsx`), SCR-OPS-004 under `/tenants/:id/support` (index = Conversations, `/knowledge`, `/conversations/:cid`; `pages/support.tsx`, `parts/support-banner.tsx`, `lib/support.ts`).
+- UI build decisions D15 (Knowledge route; "Visitor"/subject as Contact) and D16 (one audit link; dashboard time style), decision log rows 75–76. Backend D13/D14 rows 73–74.
+- E2E `e2e/tests/support-access.e2e.ts` creates its own conversation (SQL) and FAQ fact (API), revokes any live bakery grant before and after, enrols the dev operator afresh (like `operator-console.e2e.ts`, which it shares the operator with; workers = 1, so no overlap). It ages the operator step-up so the code dialog shows.
+- Local checks at build end: format, lint, typecheck, test (204 files / 2119 tests), `check-rtm FEAT-063` all PASS.
 
 ## Left to CI or later
-- E2E `support-access.e2e.ts` and axe renders (verify stage's GitHub CI; no Docker here). The operator in E2E signs in through Mailpit + TOTP (dev seed), as FEAT-070's spec does.
-- `governance` `anchors.int.test.ts` and `api` `uploads.int.test.ts` not run here (LocalStack S3); unrelated. `operator.ts` errors moved to `ops-errors.ts` (depcruise cycle).
+- E2E + axe for SCR-APP-052, banner and SCR-OPS-003/004 (no Docker here). SCR-OPS-004 was axe-checked with a stubbed API (clean at 1440 and 375 × 5000); the dashboard page was not rendered locally.
+- `governance` `anchors.int.test.ts`, `api` `uploads.int.test.ts` (LocalStack; unrelated) not run in build.
 
 ## Pending for Ken
-- None blocking. Review at the M5 log: D1, D2, D5 (design), D13, D14 (build, rows 73–74); the mockup is unreviewed (D10).
+- None blocking. M5 log review: D1, D2, D5 (design), D13–D16 (build, rows 73–76); mockup unreviewed (D10).
 
-## Token use (build backend, 2026-12-01; `/mnt/project-files` absent, so recorded here)
-- ~75 tool calls; context from ~85k to ~215k (≈130k new): FEAT-070 migration 0063 read whole (~6k, the pattern for 0064), inbox/kb reads by range (~8k), operator.ts and exports.ts by range (~8k), test neighbours (~10k), the rest my own writes (~45k output: migration, two domain files, two route files, four test files).
-- Compared with the design stage (≈80k new): bigger, as expected for five tasks with integration suites; no test reruns beyond two small fixes (pgcrypto not installed in tests; seed user without display name).
-- Saves next time: an index of the RLS suite's helpers in code-map (I read its header and one block, ~4k); `pnpm tokens` must run before `@kaki/api typecheck` in a fresh clone.
+## Token use (build UI, 2026-12-01; `/mnt/project-files` absent, so recorded here)
+- ~70 tool calls; context from ~85k to ~200k (≈115k new): STATE + skill (~12k), code-map Dashboard (~5k), dashboard export page and parts read as the pattern (~8k), contracts by range (~10k), operator tenant page + dialogs + api read whole (~12k), the FEAT-070 E2E read as the template (~6k), own writes (~45k: two pages, two libs + tests, E2E, CSS), one stubbed-API Playwright run (~4k, caught a tab bug).
+- Compared with backend build (≈130k) and design (≈80k): smaller than backend, as expected; the operator console's lack of shared CSS (tabs, banner) cost a copy.
+- Saves next time: a code-map line for the operator console's step-up dialog pattern (`useTenantAction` in `tenant-dialogs.tsx`) and for the E2E operator sign-in helpers (now duplicated in two specs; a shared helper in `e2e/tests/support.ts` would save ~3k).
+- Modern Web Guidance: skill listed (y); the pinned CLI search was refused by the permission classifier; 0 searches, 0 guides, no changes; ~0.5k tokens.
