@@ -142,6 +142,7 @@ Dashboard: `pages/ownership.tsx` (SCR-APP-053) at `/settings/ownership` with `li
 - **D16 — The deletion record is PII-free:** tenant ID, dates, chain head and archive key, row and object counts. No name, slug or person. Rejected: keeping the business name (it can be a person's name for sole traders). Revisit: cheap.
 - **D17 — Mockup not reviewed by Ken** (autonomous run); committed at `mockup/ownership-deletion-mockup.html`. The UI build follows ui-design.md.
 - **D18 — A suspended tenant can't be scheduled for deletion,** because its Owner can't reach the dashboard (FEAT-070 D8). An operator unsuspends first. While deleting, suspension is refused (D12), so the two states never overlap. Revisit: cheap.
+- **D19 — The purge functions run as `app_ingest`, not `app_outbox`** (build, T5). `tenant_purge_chain()` and `tenant_purge()` are called by the ingest-worker's job, which has only the ingest zone; EXECUTE moved there, and the scheduler keeps `tenant_deletion_due()` on `app_outbox`. Rejected: giving the ingest-worker a second (outbox) database credential, or granting both roles. Revisit: cheap (one migration line, one env var).
 
 ## 8. Escalations and open items
 

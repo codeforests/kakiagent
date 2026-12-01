@@ -97,6 +97,7 @@ import { PrivacyConflictError, privacyNoticeUrl, visitorPrivacy } from '@kaki/go
 import {
   NoWorkspaceError,
   RateLimitedError,
+  TenantDeletingError,
   TenantSuspendedError,
   registerAuth,
   UnauthenticatedError,
@@ -147,7 +148,9 @@ import { leadSettingsErrorReply, registerLeadRoutes, registerLeadSettingsRoutes 
 import { auditErrorReply, registerAuditRoutes } from './audit.js';
 import { dsrErrorReply, registerDataRequestRoutes } from './data-requests.js';
 import { exportErrorReply, registerExportRoutes } from './exports.js';
+import { ownershipErrorReply, registerOwnershipRoutes } from './ownership.js';
 import { registerSupportAccessRoutes, supportErrorReply } from './support-access.js';
+import { registerTenantDeletionRoutes } from './tenant-deletion.js';
 import {
   AttestationRequiredError,
   FileTooLargeError,
@@ -303,6 +306,11 @@ export async function buildApp(deps: Deps) {
       return reply
         .code(403)
         .send({ error: 'no_workspace', message: 'Create your workspace first.' });
+    if (err instanceof TenantDeletingError)
+      return reply.code(403).send({
+        error: 'tenant_deleting',
+        message: 'This business is scheduled for deletion.',
+      });
     if (err instanceof TenantSuspendedError)
       return reply.code(403).send({
         error: 'tenant_suspended',
@@ -428,7 +436,8 @@ export async function buildApp(deps: Deps) {
       dsrErrorReply(err) ??
       retentionErrorReply(err) ??
       exportErrorReply(err) ??
-      supportErrorReply(err);
+      supportErrorReply(err) ??
+      ownershipErrorReply(err, req.url);
     if (dsr) return reply.code(dsr.status).send(dsr.body);
     const auditErr = auditErrorReply(err);
     if (auditErr) {
@@ -751,6 +760,8 @@ export async function buildApp(deps: Deps) {
   registerDataRequestRoutes(app, deps, sessionFrom);
   registerExportRoutes(app, deps, sessionFrom);
   registerSupportAccessRoutes(app, deps, sessionFrom);
+  registerOwnershipRoutes(app, deps, sessionFrom);
+  registerTenantDeletionRoutes(app, deps, sessionFrom);
   await registerOperatorRoutes(app, deps);
 
   return app;

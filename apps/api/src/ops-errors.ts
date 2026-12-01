@@ -36,4 +36,6 @@ export const OPS_ERRORS: Record<OpsErrorCode, { status: number; message: string 
   tenant_suspended: { status: 409, message: 'The tenant is suspended.' },
   support_ended: { status: 403, message: 'Support access has ended.' },
   area_not_granted: { status: 403, message: 'This area was not included in the grant.' },
+  // FEAT-010 §3, D12.
+  tenant_deleting: { status: 409, message: 'The tenant is scheduled for deletion.' },
 };

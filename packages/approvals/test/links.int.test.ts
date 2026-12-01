@@ -26,11 +26,12 @@ const OTHER = '00000000-0000-4000-8000-0000000056a2';
 const LEFT = '00000000-0000-4000-8000-0000000056a3';
 const now = new Date();
 
+// Admins: each dev tenant already has its one Owner (FEAT-010 AC-3); Admins approve too.
 async function addMember(id: string, tenants: string[], status = 'active') {
   await owner.query(`insert into users (id, email) values ($1, $2)`, [id, `${id}@test.test`]);
   for (const t of tenants)
     await owner.query(
-      `insert into memberships (tenant_id, user_id, role, status) values ($1, $2, 'owner', $3)`,
+      `insert into memberships (tenant_id, user_id, role, status) values ($1, $2, 'admin', $3)`,
       [t, id, status],
     );
 }

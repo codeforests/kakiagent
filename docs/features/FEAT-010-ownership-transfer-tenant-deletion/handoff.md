@@ -1,27 +1,29 @@
 # Handoff: FEAT-010 — Ownership transfer and tenant deletion
-Branch: feat/FEAT-010-ownership-transfer-tenant-deletion · PR: none · Updated: 2026-12-01 by design
-Stage done: design (technical-design, tasks T1–T10, ui-design, mockup, manifest, RTM, plan §4)
-Next: build (backend, T1–T6) — kickoff: "Build FEAT-010 (backend) on branch feat/FEAT-010-ownership-transfer-tenant-deletion. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
+Branch: feat/FEAT-010-ownership-transfer-tenant-deletion · PR: none · Updated: 2026-12-01 by build (backend)
+Stage done: build (T1–T6 of 10, backend complete)
+Next: build (UI, T7–T10) — kickoff: "Build FEAT-010 (UI) on branch feat/FEAT-010-ownership-transfer-tenant-deletion. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
 
-## What the next stage needs
-- Migration is `0065_ownership_deletion.sql` (0064 is FEAT-063's). Three new NOLOGIN owners: `kaki_ownership`, `kaki_tenant_timer`, `kaki_tenant_purge` (design §4).
-- Deleting = `tenants.delete_after IS NOT NULL` (status stays `active`); `authenticate` reports `tenant_status: 'deleting'`. `sessionFrom(req, { allowDeleting: true })` only on the deletion routes and the export routes (Owner only while deleting).
-- The purge runs in the ingest-worker (it already has the data buckets); the scheduler only claims. `tenant_purge()` must delete every table with a `tenant_id` column: the catalogue test (§4, D14) is the safety net, so build it first in T5 and let it list what's missing.
-- `audit_entries_immutable()` gets one exception: DELETE by `kaki_tenant_purge` on a claimed tenant only (AC-9). Don't widen it.
-- Transfer swap order inside `ownership_swap()`: old Owner → admin first, then target → owner (the unique index).
-- Telegram `deleteWebhook` and SES domain removal run after commit, best effort (like `disconnectTelegram`).
-- The task list is 10 tasks; the backend session is T1–T6 and may stop at a task boundary (STATE.md) with a resume kickoff here.
-- The E2E (T9) creates its own Admin by invitation; no dev-seed change. It must restore what it deletes and hand ownership back.
+## What the UI session needs
+- Routes (`/api/v1`): `GET /ownership` (Owner) → `OwnershipView`; `POST /ownership/transfer` `{ userId }` (re-auth) → 201 `OwnershipTransfer`; `POST /ownership/transfer/:id/cancel`; `GET /ownership/incoming` → `IncomingTransfer | null`; `POST /ownership/incoming/:id/accept` (re-auth) → `{ role: 'owner' }`; `POST /ownership/incoming/:id/decline` → 204; `GET /tenant/deletion` (any member, open while deleting) → `TenantDeletion | null`; `POST /tenant/deletion` `{ confirmName }` (Owner, re-auth) → 201; `POST /tenant/deletion/restore` (Owner, re-auth) → `{ restored, channelsToReconnect }`.
+- Errors are `{ error, message }` with codes from `OWNERSHIP_ERRORS` (contracts). Accept by someone else is 404 `not_found`; accept's `not_admin` is 409. Every other tenant route answers 403 `tenant_deleting` while scheduled; `/me` (`tenant.status: 'deleting'`, `tenant.deletion`, `incomingTransfer`) stays open. Exports (`/exports*`) stay open for the Owner only.
+- Realtime: `/ws` refuses 4403 reason `tenant_deleting`; open sockets close with it. `MemberEvent { type: 'role_changed' }` arrives on both people's member channel after an accept → refetch `['me']`.
+- Operator: list filter `state=deleting`, `OpsTenantRow.status` `deleting`, `OpsTenantDetail.deletion { requestedAt, deleteAfter } | null`; plan/suspend/unsuspend → 409 `tenant_deleting` (`OPS_ERRORS`).
+- Audit event types for `lib/audit.ts` texts: `ownership.transfer_requested|transfer_cancelled|transfer_declined|transferred`, `tenant.deletion_scheduled` (`{ graceDays }`), `tenant.deletion_cancelled` (`{ channels }`), `channel.offline|channel.disconnected|channel.domain_removed` with `{ reason: 'tenant_deletion' }` (actor system).
+- Scheduling also closes channels (all offline, Telegram disconnected, custom email domain removed: D6), cancels a pending transfer and revokes a live support grant. Restore leaves channels offline.
+- Code: `@kaki/tenancy/deletion`, `@kaki/governance/tenant-purge`, `channels/src/deletion.ts`, `apps/api/src/{ownership,tenant-deletion}.ts`. T10 adds these to `code-map.md`.
+- Decision D19 (purge functions on `app_ingest`) added to the design and decision log row 90.
 
 ## Left to CI or later
-- E2E and screen renders run in the verify stage's GitHub CI (no Docker in cloud sessions).
-- Terraform changes are `terraform test` only (never applied before MD).
+- E2E (T9) and screen renders run in the verify stage's GitHub CI (no Docker here).
+- S3 suites (governance anchors/tenant purge, api uploads) were run here against moto (`/tmp`, not committed) via `KAKI_TEST_S3_ENDPOINT`; CI uses LocalStack.
+- Terraform: `terraform validate` and `terraform test` pass locally (providers from releases.hashicorp.com; the registry is blocked here). tflint not run here (CI runs it).
+- Full `pnpm lint`/`typecheck`/`test` run in T10.
 
-## Pending for Ken (none blocks the build; review in the M5 decision log rows 78–89)
-- D5 dashboard closed during grace; D6 Telegram/email domain removed at scheduling; D13 anchors outlive the 12-month archive (hashes only); D15 staff accounts kept.
-- /mnt/project-files is not mounted in this session: these items and the token notes are recorded here instead.
+## Pending for Ken (none blocks the UI build; review in the M5 decision log rows 78–90)
+- D5, D6, D13, D15 as listed by the design; D19 (build).
+- /mnt/project-files is not mounted: token notes are below instead of `reviews/feat-010-token-use.md`.
 
-## Token use (design session, 2026-12-01)
-- About 40 tool calls; the context grew by roughly 120k from the starting prompt (big reads: STATE.md, the skill, code-map, FEAT-063's design used as the pattern, schema/auth/channels excerpts).
-- Modern Web Guidance: skill present (y); the pinned `pnpx modern-web-guidance@1.0.1 search` was refused by the session's permission check, so no guide was consulted; no change to ui-design.md from guides.
-- Would save more: a code-map line for tenant-lifecycle code (suspension gate in `auth.ts`, `visitor_tenant_state`, object-key builders) — added by T10.
+## Token use (backend build session, 2026-12-01: T4–T6)
+- About 150 tool calls; the context grew by roughly 200k from the starting prompt. Biggest spends: reading the 0065 migration, the API auth/app/export patterns, and test-run output; installing moto and Terraform providers to run the S3 and Terraform checks locally (~10 calls).
+- Compared with the design session (~40 calls, ~120k), the backend build cost more per task because T4–T6 each spanned 3–5 packages.
+- Would save more: a code-map entry for "tenant lifecycle" (sessionFrom gate, `user_workspaces`, `visitor_tenant_state`, object-key builders), and a test-env option for an S3 endpoint (moto) so S3 suites run in cloud sessions without ad-hoc setup.

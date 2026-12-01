@@ -18,7 +18,7 @@ import {
 import { can, memberNames, requireReauth } from '@kaki/identity';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { TenantSession } from './auth.js';
+import { TenantDeletingError, type SessionFrom, type TenantSession } from './auth.js';
 import { s3DownloadSigner } from './email-channel.js';
 import { ForbiddenError } from './facts.js';
 import type { App, Deps, DownloadSigner } from './server.js';
@@ -71,17 +71,15 @@ function signerOf(deps: Deps): DownloadSigner {
  * request (re-auth, D7) and a 5-minute signed download (re-auth, D5). Owner and Admin
  * (`settings.manage`); tenant from the session only, another tenant's ID is 404.
  */
-export function registerExportRoutes(
-  app: App,
-  deps: Deps,
-  sessionFrom: (req: FastifyRequest) => Promise<TenantSession>,
-) {
+export function registerExportRoutes(app: App, deps: Deps, sessionFrom: SessionFrom) {
   const { dashboardDb, identityDb } = deps;
   const now = () => new Date();
   let signer: DownloadSigner | null = null;
 
   async function manager(req: FastifyRequest) {
-    const s = await sessionFrom(req);
+    // FEAT-010 D9: while the business is scheduled for deletion, the Owner can still export.
+    const s = await sessionFrom(req, { allowDeleting: true });
+    if (s.deleting && s.role !== 'owner') throw new TenantDeletingError();
     if (!can(s.role, 'settings.manage')) throw new ForbiddenError('settings.manage');
     return s;
   }

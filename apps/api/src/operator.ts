@@ -52,6 +52,7 @@ import {
   changePlan,
   listTenants,
   NotSuspendedError,
+  TenantDeletingError,
   SamePlanError,
   suspendTenant,
   tenantDetail,
@@ -115,6 +116,7 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
         if (err instanceof SamePlanError) return send('same_plan');
         if (err instanceof AlreadySuspendedError) return send('already_suspended');
         if (err instanceof NotSuspendedError) return send('not_suspended');
+        if (err instanceof TenantDeletingError) return send('tenant_deleting');
         if (err instanceof SupportError) {
           if (err.code === 'not_found') return send('not_found');
           if (
