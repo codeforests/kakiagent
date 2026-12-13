@@ -510,7 +510,7 @@ function DeleteDialog({
     <>
       <Button
         ref={trigger}
-        variant="danger"
+        variant="danger-ghost"
         onClick={() => {
           setStep(1);
           setTyped('');

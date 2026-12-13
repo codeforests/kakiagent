@@ -213,7 +213,7 @@ function Current({
         ]}
       />
       <div>
-        <Button variant="danger" onClick={() => setRevoking(true)}>
+        <Button variant="danger-ghost" onClick={() => setRevoking(true)}>
           Revoke access…
         </Button>
       </div>
