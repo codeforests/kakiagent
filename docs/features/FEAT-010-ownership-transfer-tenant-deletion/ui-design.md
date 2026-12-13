@@ -2,6 +2,7 @@
 
 > Screens: SCR-APP-053 (new), SCR-APP-060 (new), SCR-APP-059 (changed: "scheduled for deletion" for non-Owners), banner "Tenant scheduled for deletion" (design.md §4.3 `banner` 6), Home (changed: incoming-transfer notice), SCR-APP-050 (changed: audit texts), SCR-OPS-002 and SCR-OPS-003 (changed: "Deleting" state) · Design: [technical-design.md](technical-design.md) §3, §5.5 · Mockup: [mockup/ownership-deletion-mockup.html](mockup/ownership-deletion-mockup.html) (not reviewed by Ken, D17)
 > Status: designed · 2026-12-01
+> Mockup restyled to Harbour v2 on 2026-12-13 (Ken found the first mockup didn't follow FEAT-076; layout, copy and states unchanged). One open point for Ken: the page-level destructive trigger is drawn `danger-ghost` per design.md §4.1, where this spec and the shipped page use `btn-danger`.
 
 Read `docs/02-design/design.md` §4 `button` (`btn-danger`, `danger-ghost`), `field`, `radio`, `select`, section `card`, `meta-grid`, `chip`, §4.3 `alert`, `banner`, `dialog`, `confirm-dialog` (typed name for delete tenant), `reauth-dialog`, `toast`, §4.8 data-view states, §4.10 **sensitive-action pattern** (trigger → confirm with consequences → re-auth → server → toast; never optimistic) before building. Use only `var(--…)` tokens and existing `@kaki/ui` components (`Button`, `FormDialog`, `ConfirmDialog`, `MetaGrid`, `EmptyState`, `ErrorState`); no new tokens. Times are SGT in the dashboard's existing style ("4:30 pm, 3 Dec"); dates "3 Jan 2027".
 
