@@ -2,7 +2,7 @@
 
 > Screens: SCR-APP-052 (new), SCR-OPS-004 (new), SCR-OPS-003 (changed: Support access card), dashboard banner "Support access active" (design.md §4.3 `banner` 4), SCR-APP-050 (changed: audit texts) · Design: [technical-design.md](technical-design.md) §3, §5.6 · Mockup: [mockup/support-access-mockup.html](mockup/support-access-mockup.html) (not reviewed by Ken, D10)
 > Status: designed · 2026-12-01
-> Mockup restyled to Harbour v2 on 2026-12-13 (Ken found the first mockup didn't follow FEAT-076; layout, copy and states unchanged). One open point for Ken: the page-level destructive trigger is drawn `danger-ghost` per design.md §4.1, where this spec and the shipped page use `btn-danger`.
+> Mockup restyled to Harbour v2 on 2026-12-13 (Ken found the first mockup didn't follow FEAT-076; layout, copy and states unchanged). Ken decided on 2026-12-13 that the page-level destructive trigger is `danger-ghost` per design.md §4.1, with the filled `danger` button only in the confirm dialog; this overrides `btn-danger` for that trigger below. The shipped page still uses `btn-danger` there (follow-up for Ken to schedule).
 
 Read `docs/02-design/design.md` §4.3 (`banner`, `alert`, `dialog`, `toast`), §4 `button`, `checkbox`, `radio`, `textarea`, `table`, `chip`, `meta-grid`, section `card`, §4.7 `support-access-banner`, §4.8 data-view states, §4.9 OPS, and the sensitive-action sequence (trigger → confirm with consequences → re-auth → server → toast) before building. Only `var(--…)` tokens and existing `@kaki/ui` components (`Button`, `FormDialog`, `ConfirmDialog`, `MetaGrid`, `EmptyState`, `ErrorState`); no new tokens. Times are SGT, "16:30, 3 Dec" format via each app's existing date helpers.
 
