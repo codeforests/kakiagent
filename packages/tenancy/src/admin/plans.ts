@@ -26,3 +26,55 @@ export function planState(
   const trialEndsAt = new Date(t.createdAt.getTime() + TRIAL_DAYS * DAY_MS);
   return { state: now < trialEndsAt ? 'trial' : 'trial_ended', trialEndsAt };
 }
+
+/**
+ * Limits per plan (DSH-04, SRS D2; FEAT-067 §3, D1, D3), mirrored by SQL `plan_limit()` in
+ * migration 0066 (the test reads it). `channels` = live channels other than the widget, null =
+ * all; `pages` = included pages of website sources; `files` = file, spreadsheet and chat-export
+ * sources. Seats are unlimited. Conversations have the fair-use level only (`PLAN_FAIR_USE`).
+ */
+export const PLAN_LIMITS: Record<
+  PlanTier,
+  { channels: number | null; pages: number; files: number }
+> = {
+  starter: { channels: 1, pages: 100, files: 50 },
+  growth: { channels: null, pages: 500, files: 200 },
+  pro: { channels: null, pages: 2000, files: 1000 },
+};
+
+/** Plan features (SRS D2; D10): enforced by FEAT-030 and FEAT-053 through `planFeature`. */
+export const PLAN_FEATURES: Record<
+  PlanTier,
+  { proactiveGreetings: boolean; webhooks: boolean; prioritySupport: boolean }
+> = {
+  starter: { proactiveGreetings: false, webhooks: false, prioritySupport: false },
+  growth: { proactiveGreetings: true, webhooks: false, prioritySupport: false },
+  pro: { proactiveGreetings: true, webhooks: true, prioritySupport: true },
+};
+
+export const PLAN_METRICS = ['conversations', 'pages', 'files', 'channels'] as const;
+export type PlanMetric = (typeof PLAN_METRICS)[number];
+export type LimitedMetric = Exclude<PlanMetric, 'conversations'>;
+export type PlanFeature = keyof (typeof PLAN_FEATURES)[PlanTier];
+
+/** Days a downgrade over the new limits waits for the Owner's choice (D4). */
+export const DOWNGRADE_NOTICE_DAYS = 7;
+/** Usage levels (percent) that alert the Owner once each (D8). */
+export const USAGE_ALERT_LEVELS = [80, 100] as const;
+
+/** A metric's limit on a plan; for conversations the fair-use level. Null = unlimited. */
+export function planLimit(plan: PlanTier, metric: PlanMetric): number | null {
+  return metric === 'conversations' ? PLAN_FAIR_USE[plan] : PLAN_LIMITS[plan][metric];
+}
+
+/** The lower of two limits, null meaning unlimited. */
+export const lowerLimit = (a: number | null, b: number | null): number | null =>
+  a === null ? b : b === null ? a : Math.min(a, b);
+
+/** Whether every limited metric of `usage` fits `plan`. */
+export function fitsPlan(plan: PlanTier, usage: Record<LimitedMetric, number>): boolean {
+  return (['pages', 'files', 'channels'] as const).every((m) => {
+    const l = PLAN_LIMITS[plan][m];
+    return l === null || usage[m] <= l;
+  });
+}

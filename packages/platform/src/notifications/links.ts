@@ -52,6 +52,11 @@ export function linkFor(
     case 'tenant_deletion_scheduled':
     case 'tenant_deletion_reminder':
       return `${base}/settings/ownership`;
+    // FEAT-067 §5.3: Plan and usage (SCR-APP-046).
+    case 'plan_usage':
+    case 'plan_downgrade_scheduled':
+    case 'plan_downgrade_applied':
+      return `${base}/settings/plan`;
   }
 }
 

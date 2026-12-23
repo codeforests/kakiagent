@@ -183,3 +183,19 @@ describe('ownership and deletion alerts (FEAT-010 D10)', () => {
     );
   });
 });
+
+describe('plan alerts (FEAT-067 D8)', () => {
+  it('have their subject, line and Plan and usage link, and are never muted', () => {
+    const kinds = ['plan_usage', 'plan_downgrade_scheduled', 'plan_downgrade_applied'] as const;
+    for (const kind of kinds) {
+      expect(muteEvent(kind)).toBeNull();
+      expect(alertEmail(item({ kind }), ctx).subject).toMatch(/^\[Kaki <Bakery> & Co\] \w/);
+      expect(linkFor(kind, { type: 'plan', id: 'x' }, 'https://app.test/')).toBe(
+        'https://app.test/settings/plan',
+      );
+    }
+    expect(alertEmail(item({ kind: 'plan_downgrade_applied' }), ctx).text).toContain(
+      'paused, not deleted',
+    );
+  });
+});

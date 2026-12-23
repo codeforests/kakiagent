@@ -488,6 +488,21 @@ export const Me = z.object({
         })
         .nullable()
         .default(null),
+      /** FEAT-067 §3: the plan for banner 2 on every page (DSH-07). */
+      plan: z
+        .object({
+          tier: z.enum(['starter', 'growth', 'pro']),
+          state: z.enum(['trial', 'trial_ended', 'assigned']),
+          trialEndsAt: z.iso.datetime({ offset: true }).nullable(),
+          pending: z
+            .object({
+              to: z.enum(['starter', 'growth', 'pro']),
+              effectiveAt: z.iso.datetime({ offset: true }),
+            })
+            .nullable(),
+        })
+        .nullable()
+        .default(null),
     })
     .nullable(),
   /** Owner, Admin, or an Agent with the Owner's grant (D3; FEAT-007 §3). FEAT-055 reads it. */
@@ -5025,6 +5040,12 @@ export const OpsTenantDetail = OpsTenantRow.extend({
   /** FEAT-010 §3: the deletion schedule while `deleting`. */
   // Optional for earlier payloads; the api always sends it.
   deletion: z.object({ requestedAt: OpsTime, deleteAfter: OpsTime }).nullable().optional(),
+  /** FEAT-067 §3: a downgrade over the new limits, waiting for its date (DSH-07). */
+  // Optional for earlier payloads; the api always sends it.
+  pendingDowngrade: z
+    .lazy(() => PendingDowngrade)
+    .nullable()
+    .optional(),
 });
 export type OpsTenantDetail = z.infer<typeof OpsTenantDetail>;
 
@@ -5040,6 +5061,8 @@ export const OpsAuditDetail = z.object({
   reason: z.string().optional(),
   note: z.string().optional(),
   method: z.string().optional(),
+  /** FEAT-067: a plan change that waits as a pending downgrade. */
+  pending: z.boolean().optional(),
 });
 export const OpsAuditEntry = z.object({
   seq: z.number().int().positive(),
@@ -5306,3 +5329,182 @@ export function namesMatch(typed: string, name: string): boolean {
   const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
   return norm(typed) === norm(name) && norm(name) !== '';
 }
+
+// ---- Plans and usage (DSH-04, DSH-07, DSH-08; FEAT-067 §3) -------------------------------------
+// Dashboard: `/api/v1/plan*` (Owner and Admin read; the Owner chooses, applies and resumes).
+// Operator: `/ops/v1/tenants/:id/plan-preview`, `PUT …/plan` (now `PlanChangeResult`),
+// `DELETE …/plan/pending`. The limits themselves are `PLAN_LIMITS` in `@kaki/tenancy/admin`
+// (mirrored by SQL `plan_limit()`); the screens read them from `PlanView`.
+
+/** The same metrics as `PLAN_METRICS` in `@kaki/tenancy` and the `plan_usage_alerts` check. */
+export const PLAN_METRICS = ['conversations', 'pages', 'files', 'channels'] as const;
+export type PlanMetric = (typeof PLAN_METRICS)[number];
+/** The metrics a limit refuses (conversations have a fair-use level only, never a cut-off). */
+export const LIMITED_METRICS = ['pages', 'files', 'channels'] as const;
+export type LimitedMetric = (typeof LIMITED_METRICS)[number];
+export const PLAN_ERRORS = [
+  'plan_limit',
+  'over_limit',
+  'state_changed',
+  'no_pending_downgrade',
+  'invalid_selection',
+  'source_paused',
+  'channel_paused',
+  'not_paused',
+] as const;
+export type PlanErrorCode = (typeof PLAN_ERRORS)[number];
+
+const PlanTime = z.iso.datetime({ offset: true });
+
+export const PlanLimits = z.object({
+  /** Live channels other than the widget; null = all (D1). */
+  channels: z.number().int().positive().nullable(),
+  pages: z.number().int().positive(),
+  files: z.number().int().positive(),
+});
+export type PlanLimits = z.infer<typeof PlanLimits>;
+export const PlanFeatures = z.object({
+  proactiveGreetings: z.boolean(),
+  webhooks: z.boolean(),
+  prioritySupport: z.boolean(),
+});
+export type PlanFeatures = z.infer<typeof PlanFeatures>;
+/** For `conversations`, `limit` is the fair-use level (SRS D6). */
+export const UsageMetric = z.object({
+  used: z.number().int().min(0),
+  limit: z.number().int().positive().nullable(),
+});
+export type UsageMetric = z.infer<typeof UsageMetric>;
+
+export const PendingDowngrade = z.object({
+  id: z.uuid(),
+  from: z.enum(PLAN_TIERS),
+  to: z.enum(PLAN_TIERS),
+  effectiveAt: PlanTime,
+  chosenAt: PlanTime.nullable(),
+  chosenBy: z.object({ userId: z.uuid(), name: z.string().nullable() }).nullable(),
+  version: z.number().int().positive(),
+});
+export type PendingDowngrade = z.infer<typeof PendingDowngrade>;
+
+export const PausedSource = z.object({
+  id: z.uuid(),
+  kind: z.string(),
+  name: z.string(),
+  pages: z.number().int().min(0),
+  pausedAt: PlanTime,
+});
+export type PausedSource = z.infer<typeof PausedSource>;
+export const PausedChannel = z.object({ id: z.uuid(), kind: z.string(), pausedAt: PlanTime });
+export type PausedChannel = z.infer<typeof PausedChannel>;
+
+export const PlanView = z.object({
+  plan: z.enum(PLAN_TIERS),
+  state: z.enum(PLAN_STATES),
+  trialEndsAt: PlanTime.nullable(),
+  limits: PlanLimits,
+  features: PlanFeatures,
+  usage: z.object({
+    conversations: UsageMetric,
+    pages: UsageMetric,
+    files: UsageMetric,
+    channels: UsageMetric,
+  }),
+  /** The start of this calendar month in Asia/Singapore (conversations' period). */
+  periodStart: PlanTime,
+  pending: PendingDowngrade.nullable(),
+  paused: z.object({ sources: z.array(PausedSource), channels: z.array(PausedChannel) }),
+  /** Config `SUPPORT_EMAIL`, shown in the upgrade prompt (D9); null when unset. */
+  contact: z.string().nullable(),
+  /** The Owner (D7). */
+  canChoose: z.boolean(),
+});
+export type PlanView = z.infer<typeof PlanView>;
+
+export const PreviewSource = z.object({
+  id: z.uuid(),
+  kind: z.string(),
+  name: z.string(),
+  pages: z.number().int().min(0),
+  factsCount: z.number().int().min(0),
+  createdAt: PlanTime,
+  keep: z.boolean(),
+});
+export type PreviewSource = z.infer<typeof PreviewSource>;
+/** The widget is never listed (it is always live). */
+export const PreviewChannel = z.object({
+  id: z.uuid(),
+  kind: z.string(),
+  state: z.enum(['live', 'offline']),
+  keep: z.boolean(),
+});
+export type PreviewChannel = z.infer<typeof PreviewChannel>;
+export const DowngradePreview = z.object({
+  to: z.enum(PLAN_TIERS),
+  limits: PlanLimits,
+  sources: z.array(PreviewSource),
+  channels: z.array(PreviewChannel),
+  /** Totals of the current selection. */
+  keep: z.object({
+    pages: z.number().int().min(0),
+    files: z.number().int().min(0),
+    channels: z.number().int().min(0),
+  }),
+  fits: z.boolean(),
+});
+export type DowngradePreview = z.infer<typeof DowngradePreview>;
+
+export const DowngradeSelectionBody = z.strictObject({
+  keepSourceIds: z.array(z.uuid()).max(5000),
+  keepChannelIds: z.array(z.uuid()).max(10),
+  version: z.number().int().positive(),
+});
+export type DowngradeSelectionBody = z.infer<typeof DowngradeSelectionBody>;
+export const DowngradeApplyBody = z.strictObject({ version: z.number().int().positive() });
+export type DowngradeApplyBody = z.infer<typeof DowngradeApplyBody>;
+export const ResumeBody = z.strictObject({
+  kind: z.enum(['source', 'channel']),
+  id: z.uuid(),
+});
+export type ResumeBody = z.infer<typeof ResumeBody>;
+
+/** 409 when an addition would pass the plan's limit (DSH-04); the screen shows the prompt. */
+export const PlanLimitError = z.object({
+  error: z.literal('plan_limit'),
+  metric: z.enum(LIMITED_METRICS),
+  limit: z.number().int().min(0),
+  used: z.number().int().min(0),
+  plan: z.enum(PLAN_TIERS),
+});
+export type PlanLimitError = z.infer<typeof PlanLimitError>;
+/** 422 when a saved selection passes the new plan's limits. */
+export const OverLimitError = z.object({
+  error: z.literal('over_limit'),
+  metric: z.enum(LIMITED_METRICS),
+  limit: z.number().int().min(0),
+  keep: z.number().int().min(0),
+});
+export type OverLimitError = z.infer<typeof OverLimitError>;
+
+// Operator
+export const OpsPlanPreviewQuery = z.strictObject({ plan: z.enum(PLAN_TIERS) });
+const OverMetric = z.object({ used: z.number().int().min(0), limit: z.number().int().min(0) });
+export const OpsPlanPreview = z.object({
+  plan: z.enum(PLAN_TIERS),
+  fits: z.boolean(),
+  over: z.object({
+    pages: OverMetric.optional(),
+    files: OverMetric.optional(),
+    channels: OverMetric.optional(),
+  }),
+  /** Now when it fits, else now + `DOWNGRADE_NOTICE_DAYS`. */
+  effectiveAt: OpsTime,
+});
+export type OpsPlanPreview = z.infer<typeof OpsPlanPreview>;
+/** `PUT /ops/v1/tenants/:id/plan` (FEAT-067): applied now, or pending (with the detail). */
+export const PlanChangeResult = z.object({
+  applied: z.boolean(),
+  pending: PendingDowngrade.nullable(),
+  detail: OpsTenantDetail,
+});
+export type PlanChangeResult = z.infer<typeof PlanChangeResult>;

@@ -7,10 +7,21 @@ export {
   TenantNotFoundError,
 } from './errors.js';
 export {
+  DOWNGRADE_NOTICE_DAYS,
+  fitsPlan,
+  lowerLimit,
   PLAN_FAIR_USE,
+  PLAN_FEATURES,
+  PLAN_LIMITS,
+  PLAN_METRICS,
   PLAN_TIERS,
+  planLimit,
   planState,
   TRIAL_DAYS,
+  USAGE_ALERT_LEVELS,
+  type LimitedMetric,
+  type PlanFeature,
+  type PlanMetric,
   type PlanState,
   type PlanTier,
 } from './plans.js';
