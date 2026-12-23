@@ -10,11 +10,14 @@ import {
   OpsLinkBody,
   OpsOperatorList,
   OpsPlanBody,
+  OpsPlanPreview,
+  OpsPlanPreviewQuery,
   OpsRecoveryCodes,
   OpsSecondFactorBody,
   OpsStepUpResult,
   OpsSuspendBody,
   OpsTenantDetail,
+  PlanChangeResult,
   OpsTenantPage,
   OpsTenantParams,
   OpsTenantQuery,
@@ -49,7 +52,9 @@ import { channels } from '@kaki/platform';
 import { localSealer } from '@kaki/platform/secrets';
 import {
   AlreadySuspendedError,
+  cancelPending,
   changePlan,
+  planPreview,
   listTenants,
   NotSuspendedError,
   TenantDeletingError,
@@ -59,6 +64,7 @@ import {
   TenantNotFoundError,
   unsuspendTenant,
 } from '@kaki/tenancy/admin';
+import { NoPendingDowngradeError } from '@kaki/tenancy';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
 import { LINK_WINDOW_MS, LINKS_PER_EMAIL, sha256 } from './auth.js';
@@ -113,6 +119,7 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
           return send('wrong_state');
         }
         if (err instanceof TenantNotFoundError) return send('not_found');
+        if (err instanceof NoPendingDowngradeError) return send('not_found');
         if (err instanceof SamePlanError) return send('same_plan');
         if (err instanceof AlreadySuspendedError) return send('already_suspended');
         if (err instanceof NotSuspendedError) return send('not_suspended');
@@ -292,7 +299,26 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
         const { id } = OpsTenantParams.parse(req.params);
         const { plan } = OpsPlanBody.parse(req.body);
         requireStepUp(op);
-        const detail = await changePlan(operatorDb, id, plan, {
+        // FEAT-067 §3: applied at once, or pending for 7 days when usage is over the plan.
+        const result = await changePlan(operatorDb, id, plan, {
+          operatorId: op.operatorId,
+          ip: ipOf(req),
+        });
+        return PlanChangeResult.parse(result);
+      });
+
+      ops.get('/tenants/:id/plan-preview', async (req) => {
+        await opFrom(req);
+        const { id } = OpsTenantParams.parse(req.params);
+        const { plan } = OpsPlanPreviewQuery.parse(req.query);
+        return OpsPlanPreview.parse(await planPreview(operatorDb, id, plan));
+      });
+
+      ops.delete('/tenants/:id/plan/pending', async (req) => {
+        const op = await opFrom(req);
+        const { id } = OpsTenantParams.parse(req.params);
+        requireStepUp(op);
+        const detail = await cancelPending(operatorDb, id, {
           operatorId: op.operatorId,
           ip: ipOf(req),
         });

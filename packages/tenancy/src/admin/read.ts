@@ -4,8 +4,9 @@ import {
   type OpsTenantPage,
   type OpsTenantQuery,
   type OpsTenantRow,
+  type PendingDowngrade,
 } from '@kaki/contracts';
-import { sql, type ZoneDb } from '@kaki/db';
+import { sql, withTenant, type ZoneDb } from '@kaki/db';
 import { TenantNotFoundError } from './errors.js';
 import { planState, type PlanTier } from './plans.js';
 
@@ -123,6 +124,7 @@ export async function tenantDetail(
   );
   const r = rows[0];
   if (!r) throw new TenantNotFoundError();
+  const pendingDowngrade = await pendingDowngradeOf(opDb, tenantId);
   const channels = {
     live: r.channel_list.filter((c) => c.state === 'live').length,
     offline: r.channel_list.filter((c) => c.state === 'offline').length,
@@ -161,9 +163,42 @@ export async function tenantDetail(
       r.deletion_requested_at !== null && r.delete_after !== null
         ? { requestedAt: iso(r.deletion_requested_at), deleteAfter: iso(r.delete_after) }
         : null,
+    pendingDowngrade,
     channelList: r.channel_list.map((c) => ({
       ...c,
       degradedSince: c.degradedSince === null ? null : iso(c.degradedSince),
     })),
   };
+}
+
+/** The tenant's pending downgrade (FEAT-067 §3), read in its context on the operator zone. */
+async function pendingDowngradeOf(
+  opDb: ZoneDb,
+  tenantId: string,
+): Promise<PendingDowngrade | null> {
+  return withTenant(opDb, tenantId, async (tx) => {
+    const { rows } = await tx.execute<{
+      id: string;
+      from_plan: PlanTier;
+      to_plan: PlanTier;
+      effective_at: Date | string;
+      chosen_at: Date | string | null;
+      chosen_by: string | null;
+      version: number;
+    }>(
+      sql`select id, from_plan, to_plan, effective_at, chosen_at, chosen_by, version
+            from plan_downgrades where state = 'pending'`,
+    );
+    const p = rows[0];
+    if (!p) return null;
+    return {
+      id: p.id,
+      from: p.from_plan,
+      to: p.to_plan,
+      effectiveAt: iso(p.effective_at),
+      chosenAt: isoOrNull(p.chosen_at),
+      chosenBy: p.chosen_by ? { userId: p.chosen_by, name: null } : null,
+      version: p.version,
+    };
+  });
 }

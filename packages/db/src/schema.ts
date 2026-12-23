@@ -682,6 +682,11 @@ export const kbSources = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /**
+     * Paused by a plan downgrade (DSH-07, FEAT-067 §4, D2): its facts stay but leave
+     * `visitor_facts`, and it neither crawls nor retries until the Owner resumes it.
+     */
+    pausedAt: timestamp('paused_at', { withTimezone: true }),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -1752,6 +1757,8 @@ export const channelConnections = pgTable(
     credentialKeyRef: text('credential_key_ref'),
     /** AI replies per conversation per 24 h (CHN-10; FEAT-036 §4); null = no cap. */
     aiReplyCap: smallint('ai_reply_cap'),
+    /** Taken offline by a plan downgrade (DSH-07, FEAT-067 §4, D1); setup is kept. */
+    planPausedAt: timestamp('plan_paused_at', { withTimezone: true }),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1783,6 +1790,10 @@ export const channelConnections = pgTable(
     check(
       'channel_connections_credential_ck',
       sql`(${t.credentialCiphertext} is null) = (${t.credentialKeyRef} is null)`,
+    ),
+    check(
+      'channel_connections_plan_paused_ck',
+      sql`${t.planPausedAt} is null or (${t.state} = 'offline' and ${t.kind} <> 'widget')`,
     ),
   ],
 );
@@ -1905,6 +1916,10 @@ export const NOTIFICATION_KINDS = [
   'ownership_transfer_answered',
   'tenant_deletion_scheduled',
   'tenant_deletion_reminder',
+  // FEAT-067 D8: plan usage and downgrades, Owner only, never muted.
+  'plan_usage',
+  'plan_downgrade_scheduled',
+  'plan_downgrade_applied',
 ] as const;
 export const NOTIFICATION_STATUSES = [
   'pending',
@@ -1924,6 +1939,7 @@ export const NOTIFICATION_SUBJECTS = [
   'export',
   'ownership_transfer',
   'tenant',
+  'plan',
 ] as const;
 
 /**
@@ -3611,6 +3627,92 @@ export const tenantDeletions = pgTable('tenant_deletions', {
   objects: jsonb('objects').$type<Record<string, number>>().notNull(),
 });
 
+export const DOWNGRADE_STATES = ['pending', 'applied', 'cancelled'] as const;
+export const DOWNGRADE_APPLIED_BY = ['owner', 'scheduler'] as const;
+export const PLAN_METRICS = ['conversations', 'pages', 'files', 'channels'] as const;
+
+/**
+ * A plan change over the target's limits (DSH-07, FEAT-067 §4, D4): pending for 7 days while
+ * the Owner chooses what to keep (`keep_*` null = the default selection), then applied by the
+ * Owner or the scheduler through `plan_downgrade_apply()`. One pending row per tenant.
+ */
+export const planDowngrades = pgTable(
+  'plan_downgrades',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    id: uuid('id').primaryKey().defaultRandom(),
+    fromPlan: text('from_plan', { enum: PLAN_TIERS }).notNull(),
+    toPlan: text('to_plan', { enum: PLAN_TIERS }).notNull(),
+    state: text('state', { enum: DOWNGRADE_STATES }).notNull().default('pending'),
+    requestedBy: uuid('requested_by').references((): AnyPgColumn => operators.id, {
+      onDelete: 'set null',
+    }),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+    effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull(),
+    keepSourceIds: uuid('keep_source_ids').array(),
+    keepChannelIds: uuid('keep_channel_ids').array(),
+    chosenBy: uuid('chosen_by').references(() => users.id, { onDelete: 'set null' }),
+    chosenAt: timestamp('chosen_at', { withTimezone: true }),
+    appliedAt: timestamp('applied_at', { withTimezone: true }),
+    appliedBy: text('applied_by', { enum: DOWNGRADE_APPLIED_BY }),
+    pausedSources: integer('paused_sources'),
+    pausedChannels: integer('paused_channels'),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    uniqueIndex('plan_downgrades_pending_uq')
+      .on(t.tenantId)
+      .where(sql`state = 'pending'`),
+    uniqueIndex('plan_downgrades_tenant_id_uq').on(t.tenantId, t.id),
+    index('plan_downgrades_due_idx')
+      .on(t.effectiveAt)
+      .where(sql`state = 'pending'`),
+    check('plan_downgrades_state_ck', sql`${t.state} in (${inList(DOWNGRADE_STATES)})`),
+    check(
+      'plan_downgrades_plans_ck',
+      sql`${t.fromPlan} in (${inList(PLAN_TIERS)}) and ${t.toPlan} in (${inList(PLAN_TIERS)}) and ${t.fromPlan} <> ${t.toPlan}`,
+    ),
+    check(
+      'plan_downgrades_applied_ck',
+      sql`(${t.state} = 'applied') = (${t.appliedAt} is not null and ${t.appliedBy} is not null and ${t.pausedSources} is not null and ${t.pausedChannels} is not null) and (${t.appliedBy} is null or ${t.appliedBy} in (${inList(DOWNGRADE_APPLIED_BY)}))`,
+    ),
+    check(
+      'plan_downgrades_chosen_ck',
+      sql`(${t.chosenAt} is null) = (${t.keepSourceIds} is null) and (${t.keepSourceIds} is null) = (${t.keepChannelIds} is null)`,
+    ),
+    check('plan_downgrades_effective_ck', sql`${t.effectiveAt} >= ${t.requestedAt}`),
+  ],
+);
+
+/**
+ * Usage alerts already sent (DSH-08, FEAT-067 §4, D8): one row per metric, level and period
+ * (`YYYY-MM` for conversations, `stock` otherwise; stock rows are deleted when usage falls
+ * back below the level). Written only by `plan_usage_sweep()`.
+ */
+export const planUsageAlerts = pgTable(
+  'plan_usage_alerts',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    metric: text('metric', { enum: PLAN_METRICS }).notNull(),
+    level: smallint('level').notNull(),
+    period: text('period').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.metric, t.level, t.period] }),
+    check('plan_usage_alerts_metric_ck', sql`${t.metric} in (${inList(PLAN_METRICS)})`),
+    check('plan_usage_alerts_level_ck', sql`${t.level} in (80, 100)`),
+    check(
+      'plan_usage_alerts_period_ck',
+      sql`${t.period} = 'stock' or ${t.period} ~ '^[0-9]{4}-[0-9]{2}$'`,
+    ),
+  ],
+);
+
 export const TENANT_SCOPED_TABLES = [
   'tenants',
   'conversations',
@@ -3674,4 +3776,6 @@ export const TENANT_SCOPED_TABLES = [
   'support_grants',
   'support_sessions',
   'ownership_transfers',
+  'plan_downgrades',
+  'plan_usage_alerts',
 ] as const;

@@ -5,7 +5,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { buildApp } from '../src/app.js';
 import { s3UploadSigner, UPLOAD_TTL_S } from '../src/uploads.js';
-import { fakeSigner, sessionCookie, testApp } from './support.js';
+import { fakeSigner, resetPlans, sessionCookie, starterWithFileRoom, testApp } from './support.js';
 
 /**
  * File uploads and file sources through the API (FEAT-015 T9; AC-1, AC-6 retry, AC-8):
@@ -20,11 +20,12 @@ let asA: string;
 let asB: string;
 let asAgent: string;
 const signer = fakeSigner();
+/** File slots left on Starter for the limit cases (FEAT-067: the plan's limit, D11). */
 const FILE_LIMIT = 3;
 
 beforeAll(async () => {
   tdb = await startTestDatabase();
-  app = await testApp(tdb, { uploads: signer, env: { FILE_LIMIT: String(FILE_LIMIT) } });
+  app = await testApp(tdb, { uploads: signer });
   owner = new pg.Client({ connectionString: tdb.ownerUrl });
   await owner.connect();
   const staff = await owner.query<{ id: string }>(
@@ -47,6 +48,7 @@ afterEach(async () => {
   await owner.query(`delete from kb_source_pages`);
   await owner.query(`delete from kb_sources`);
   await owner.query(`delete from outbox where topic = 'ingest'`);
+  await resetPlans(owner);
   signer.signed.length = 0;
 });
 
@@ -151,13 +153,20 @@ describe('POST /api/v1/kb/uploads (AC-1; KB-02, UC-10 2a)', () => {
   });
 
   it("refuses at the plan's file limit (D2)", async () => {
+    await starterWithFileRoom(owner, TENANT_A, FILE_LIMIT);
     for (let i = 0; i < FILE_LIMIT; i++) await addFile(`f${i}.pdf`);
     const res = await call('POST', '/api/v1/kb/uploads', asA, {
       fileName: 'one-more.pdf',
       sizeBytes: 10,
     });
     expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe('file_limit_reached');
+    expect(res.json()).toMatchObject({
+      error: 'plan_limit',
+      metric: 'files',
+      limit: 50,
+      used: 50,
+      plan: 'starter',
+    });
     // Website sources don't count, and the other tenant has its own limit.
     await ticket('theirs.pdf', 10, asB);
   });
@@ -248,6 +257,7 @@ describe('a file source through the API (AC-1, AC-6, AC-7, AC-8)', () => {
   });
 
   it("refuses a source over the plan's file limit", async () => {
+    await starterWithFileRoom(owner, TENANT_A, FILE_LIMIT);
     const tickets = [];
     for (let i = 0; i <= FILE_LIMIT; i++) tickets.push(await ticket(`f${i}.pdf`));
     for (const [i, t] of tickets.entries()) {
@@ -258,7 +268,8 @@ describe('a file source through the API (AC-1, AC-6, AC-7, AC-8)', () => {
         sizeBytes: 2048,
       });
       expect(res.statusCode).toBe(i < FILE_LIMIT ? 201 : 409);
-      if (i === FILE_LIMIT) expect(res.json().error).toBe('file_limit_reached');
+      if (i === FILE_LIMIT)
+        expect(res.json()).toMatchObject({ error: 'plan_limit', metric: 'files' });
     }
   });
 
@@ -266,7 +277,8 @@ describe('a file source through the API (AC-1, AC-6, AC-7, AC-8)', () => {
     const { source } = await addFile();
     const list = await call('GET', '/api/v1/kb/sources', asA);
     expect(list.json()).toMatchObject({
-      fileLimit: FILE_LIMIT,
+      // The trial is Growth's 200 files (FEAT-067 AC-1).
+      fileLimit: 200,
       maxFileBytes: 25 * 1024 * 1024,
       sources: [{ id: source.id, kind: 'file' }],
     });

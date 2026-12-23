@@ -30,7 +30,7 @@ const rateLimiter: RateLimiter = {
   close: async () => {},
 };
 
-type Method = 'GET' | 'POST' | 'PUT';
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 const call = (method: Method, url: string, cookie?: string, payload?: unknown) =>
   app.inject({
     method,
@@ -228,14 +228,68 @@ describe('tenants (AC-4, AC-5, AC-6)', () => {
     expect(Date.parse(up.json().stepUpUntil)).toBeGreaterThan(Date.now() + 9 * 60_000);
     const r = await call('PUT', `tenants/${TENANT_A}/plan`, c, { plan: 'pro' });
     expect(r.statusCode).toBe(200);
+    // FEAT-067 §3: an upgrade applies at once.
     expect(r.json()).toMatchObject({
-      plan: 'pro',
-      planState: 'assigned',
-      planAssignedBy: { id: opId, name: 'Ops One' },
+      applied: true,
+      pending: null,
+      detail: { plan: 'pro', planState: 'assigned', planAssignedBy: { id: opId, name: 'Ops One' } },
     });
     const same = await call('PUT', `tenants/${TENANT_A}/plan`, c, { plan: 'pro' });
     expect(same.statusCode).toBe(409);
     expect(same.json().error).toBe('same_plan');
+  });
+
+  it('previews a plan, schedules a downgrade over the limits and cancels it with step-up (FEAT-067 AC-6)', async () => {
+    const c = await signedIn();
+    // Tenant B over Starter: two live channels besides the widget.
+    for (const kind of ['email', 'telegram'])
+      await q(
+        `insert into channel_connections (tenant_id, kind, state, state_changed_at, offline_mode)
+         values ($1, $2, 'live', now(), 'message')
+         on conflict (tenant_id, kind) do update set state = 'live'`,
+        [TENANT_B, kind],
+      );
+    try {
+      const pv = await call('GET', `tenants/${TENANT_B}/plan-preview?plan=starter`, c);
+      expect(pv.statusCode).toBe(200);
+      expect(pv.json()).toMatchObject({
+        plan: 'starter',
+        fits: false,
+        over: { channels: { used: 2, limit: 1 } },
+      });
+      expect(
+        (await call('GET', `tenants/${TENANT_B}/plan-preview?plan=pro`, c)).json(),
+      ).toMatchObject({ fits: true, over: {} });
+      expect((await call('GET', `tenants/${TENANT_B}/plan-preview?plan=gold`, c)).statusCode).toBe(
+        400,
+      );
+      const r = await call('PUT', `tenants/${TENANT_B}/plan`, c, { plan: 'starter' });
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toMatchObject({
+        applied: false,
+        pending: { to: 'starter', chosenAt: null },
+        detail: { pendingDowngrade: { to: 'starter' } },
+      });
+      expect((await q(`select plan from tenants where id = $1`, [TENANT_B]))[0]).toEqual({
+        plan: 'growth',
+      });
+      await q(
+        `update operator_sessions set step_up_at = now() - interval '11 minutes' where operator_id = $1`,
+        [opId],
+      );
+      const stale = await call('DELETE', `tenants/${TENANT_B}/plan/pending`, c);
+      expect(stale.json().error).toBe('step_up_required');
+      expect((await call('POST', 'auth/step-up', c, { code: await code() })).statusCode).toBe(200);
+      const del = await call('DELETE', `tenants/${TENANT_B}/plan/pending`, c);
+      expect(del.statusCode).toBe(200);
+      expect(del.json().pendingDowngrade).toBeNull();
+      expect((await call('DELETE', `tenants/${TENANT_B}/plan/pending`, c)).statusCode).toBe(404);
+    } finally {
+      await q(
+        `delete from channel_connections where tenant_id = $1 and kind in ('email', 'telegram')`,
+        [TENANT_B],
+      );
+    }
   });
 
   it('suspends with step-up, publishes tenant_suspended, and the tenant is refused (AC-7)', async () => {

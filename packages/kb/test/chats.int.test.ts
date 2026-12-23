@@ -35,6 +35,7 @@ import {
   WHATSAPP_IOS_ZIP,
   WHATSAPP_QUESTIONS,
 } from './fixtures/chats.js';
+import { testPlan, unlimitedPlan } from './plan-fixture.js';
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -143,7 +144,7 @@ async function addChat(
     createFileSource(
       dashboardKb(tx, TENANT_A, USER),
       { uploadId, fileName, sizeBytes: bytes.length, kind: 'chat', businessNames },
-      { fileLimit: 50 },
+      { plan: testPlan() },
     ),
   );
 }
@@ -357,7 +358,7 @@ describe('chat import pipeline (FEAT-017 T6)', () => {
       const row = await sourceRow(s.id);
       await expect(
         withTenant(tdb.zone('dashboard'), TENANT_A, (tx) =>
-          retrySource(dashboardKb(tx, TENANT_A, USER), s.id, row.version),
+          retrySource(dashboardKb(tx, TENANT_A, USER), s.id, row.version, { plan: unlimitedPlan }),
         ),
       ).rejects.toBeInstanceOf(NotRetryableError);
     }
@@ -375,7 +376,7 @@ describe('chat import pipeline (FEAT-017 T6)', () => {
     expect(parts).toBeGreaterThan(0);
 
     const retried = await withTenant(tdb.zone('dashboard'), TENANT_A, (tx) =>
-      retrySource(dashboardKb(tx, TENANT_A, USER), s.id, failed.version),
+      retrySource(dashboardKb(tx, TENANT_A, USER), s.id, failed.version, { plan: unlimitedPlan }),
     );
     expect(retried).toMatchObject({ stage: 'extract', attempt: 2, pagesFound: parts });
     expect((await drain(s, files)).at(-1)).toMatchObject({ result: 'ready', facts: 4 });

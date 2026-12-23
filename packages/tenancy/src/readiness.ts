@@ -4,6 +4,7 @@ import { audit, auditId, privacyReadiness } from '@kaki/governance';
 import { termsAccepted } from '@kaki/identity';
 import { dashboardKb, reviewSummary } from '@kaki/kb';
 import { getAssistantSettings } from './assistant.js';
+import { assertChannelsRoom } from './limits.js';
 import { getBusinessProfile, type BusinessProfile } from './profile.js';
 
 /**
@@ -126,6 +127,12 @@ export async function goLive(tx: Tx, input: GoLiveInput) {
     const warned = r.warnings.conflicts + r.warnings.needsReview > 0;
     if (warned && !input.acknowledgeWarnings) throw new WarningsUnacknowledgedError();
   }
+  // FEAT-067 D1: the plan's channel limit and paused channels, before anything changes.
+  await assertChannelsRoom(
+    tx,
+    tenantId,
+    input.channels.map((c) => c.id),
+  );
   const items = [];
   for (const c of input.channels)
     items.push(await setChannelState(tx, { tenantId, userId, ...c, state: 'live' }));

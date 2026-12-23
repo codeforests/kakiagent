@@ -210,3 +210,19 @@ export {
   type Readiness,
   type ReadinessKey,
 } from './readiness.js';
+export {
+  applyDue,
+  applyNow,
+  DowngradeChangedError,
+  InvalidSelectionError,
+  NoPendingDowngradeError,
+  NotPausedError,
+  OverLimitError,
+  pendingDowngrade,
+  previewDowngrade,
+  resume,
+  saveSelection,
+  type OwnerActor,
+} from './downgrade.js';
+export { sweepPlans, type PlanSweepResult } from './plan-timers.js';
+export { planView } from './plan-view.js';

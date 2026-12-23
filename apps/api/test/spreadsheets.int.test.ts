@@ -12,7 +12,7 @@ import { createFakeProvider, createGateway, defaultRegistry } from '@kaki/llm-ga
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { buildApp } from '../src/app.js';
-import { fakeSigner, sessionCookie, testApp } from './support.js';
+import { fakeSigner, resetPlans, sessionCookie, starterWithFileRoom, testApp } from './support.js';
 
 /**
  * Spreadsheet sources through the API (FEAT-016 T9; AC-1, AC-4, AC-6, AC-8, AC-9): the
@@ -27,11 +27,12 @@ let asA: string;
 let asB: string;
 let asAgent: string;
 const signer = fakeSigner();
+/** File slots left on Starter for the limit case (FEAT-067: the plan's limit, D11). */
 const FILE_LIMIT = 3;
 
 beforeAll(async () => {
   tdb = await startTestDatabase();
-  app = await testApp(tdb, { uploads: signer, env: { FILE_LIMIT: String(FILE_LIMIT) } });
+  app = await testApp(tdb, { uploads: signer });
   owner = new pg.Client({ connectionString: tdb.ownerUrl });
   await owner.connect();
   const staff = await owner.query<{ id: string }>(
@@ -55,6 +56,7 @@ afterEach(async () => {
     await owner.query(`delete from ${t}`);
   await owner.query(`delete from kb_sources`);
   await owner.query(`delete from outbox where topic = 'ingest'`);
+  await resetPlans(owner);
   signer.signed.length = 0;
 });
 
@@ -216,13 +218,14 @@ describe('a spreadsheet source (AC-1; KB-03, UC-10 1-2a)', () => {
   });
 
   it("counts spreadsheets toward the plan's file limit", async () => {
+    await starterWithFileRoom(owner, TENANT_A, FILE_LIMIT);
     for (let i = 0; i < FILE_LIMIT; i++) await addSheet(PRICES_CSV, `Prices ${i}.csv`);
     const res = await call('POST', '/api/v1/kb/uploads', asA, {
       fileName: 'Menu.pdf',
       sizeBytes: 10,
     });
     expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe('file_limit_reached');
+    expect(res.json()).toMatchObject({ error: 'plan_limit', metric: 'files', limit: 50 });
   });
 });
 

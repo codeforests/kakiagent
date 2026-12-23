@@ -46,6 +46,9 @@ export function detailText(entry: Pick<OpsAuditEntry, 'detail'>) {
   const d = entry.detail;
   const out: string[] = [];
   if (d.from || d.to) out.push(`${planName(d.from ?? '—')} → ${planName(d.to ?? '—')}`);
+  // FEAT-067: `pending: true` scheduled a downgrade; `false` is its cancellation.
+  if (d.pending === true) out.push('Scheduled; the Owner chooses what pauses');
+  if (d.pending === false) out.push('Scheduled change cancelled');
   if (d.reason) out.push(reasonText(d.reason));
   if (d.note) out.push(`“${d.note}”`);
   if (d.method === 'recovery') out.push('Recovery code');

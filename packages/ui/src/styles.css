@@ -424,3 +424,44 @@
     height: auto;
   }
 }
+
+/* FEAT-067 `Meter`: usage against a limit or fair use; the level is always in text too. */
+.kaki-meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.kaki-meter__label {
+  font-weight: var(--font-weight-medium);
+}
+.kaki-meter__num {
+  font-variant-numeric: tabular-nums;
+}
+.kaki-meter__track {
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+}
+.kaki-meter__bar {
+  height: 100%;
+  background: var(--color-accent-default);
+}
+.kaki-meter--warning .kaki-meter__bar {
+  background: var(--color-warning-default);
+}
+.kaki-meter--at-limit .kaki-meter__bar,
+.kaki-meter--over .kaki-meter__bar {
+  background: var(--color-danger-default);
+}
+.kaki-meter__level {
+  color: var(--color-danger-default);
+  font-size: var(--type-caption-size);
+  font-weight: var(--font-weight-medium);
+}
+.kaki-meter__caption {
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}

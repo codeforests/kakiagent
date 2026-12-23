@@ -13,7 +13,7 @@ import { createFakeProvider, createGateway, defaultRegistry } from '@kaki/llm-ga
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { buildApp } from '../src/app.js';
-import { fakeSigner, sessionCookie, testApp } from './support.js';
+import { fakeSigner, resetPlans, sessionCookie, starterWithFileRoom, testApp } from './support.js';
 
 /**
  * Chat exports through the API (FEAT-017 T9; AC-1, AC-6, AC-8): the chat body of `POST
@@ -27,11 +27,12 @@ let asA: string;
 let asB: string;
 let asAgent: string;
 const signer = fakeSigner();
+/** File slots left on Starter for the limit case (FEAT-067: the plan's limit, D11). */
 const FILE_LIMIT = 3;
 
 beforeAll(async () => {
   tdb = await startTestDatabase();
-  app = await testApp(tdb, { uploads: signer, env: { FILE_LIMIT: String(FILE_LIMIT) } });
+  app = await testApp(tdb, { uploads: signer });
   owner = new pg.Client({ connectionString: tdb.ownerUrl });
   await owner.connect();
   const staff = await owner.query<{ id: string }>(
@@ -55,6 +56,7 @@ afterEach(async () => {
     await owner.query(`delete from ${t}`);
   await owner.query(`delete from kb_sources`);
   await owner.query(`delete from outbox where topic = 'ingest'`);
+  await resetPlans(owner);
   signer.signed.length = 0;
 });
 
@@ -228,10 +230,11 @@ describe('a chat source (AC-1; KB-04, UC-11 1, 2a)', () => {
   });
 
   it("counts chat exports toward the plan's file limit; an agent can't add one", async () => {
+    await starterWithFileRoom(owner, TENANT_A, FILE_LIMIT);
     for (let i = 0; i < FILE_LIMIT; i++) expect((await addChat()).statusCode).toBe(201);
     const res = await call('POST', '/api/v1/kb/uploads', asA, { fileName: 'c.txt', sizeBytes: 10 });
     expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe('file_limit_reached');
+    expect(res.json()).toMatchObject({ error: 'plan_limit', metric: 'files', limit: 50 });
     const agent = await call('POST', '/api/v1/kb/sources', asAgent, {
       kind: 'chat',
       uploadId: '00000000-0000-4000-8000-000000000002',

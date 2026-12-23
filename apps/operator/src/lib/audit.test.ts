@@ -23,6 +23,12 @@ describe('action texts', () => {
 describe('detailText', () => {
   it('words plan changes, reasons, notes and the recovery method', () => {
     expect(detailText({ detail: { from: 'growth', to: 'pro' } })).toBe('Growth → Pro');
+    expect(detailText({ detail: { from: 'growth', to: 'starter', pending: true } })).toBe(
+      'Growth → Starter · Scheduled; the Owner chooses what pauses',
+    );
+    expect(detailText({ detail: { from: 'starter', to: 'growth', pending: false } })).toBe(
+      'Starter → Growth · Scheduled change cancelled',
+    );
     expect(detailText({ detail: { reason: 'security', note: 'Card testing' } })).toBe(
       'Security concern · “Card testing”',
     );

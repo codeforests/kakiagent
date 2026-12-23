@@ -23,6 +23,7 @@ import {
   type StageJobBody,
   type PageFetcher,
 } from '../src/index.js';
+import { testPlan, unlimitedPlan } from './plan-fixture.js';
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -145,7 +146,9 @@ const dash = <T>(tenantId: string, fn: (ctx: ReturnType<typeof dashboardKb>) => 
   withTenant(tdb.zone('dashboard'), tenantId, (tx) => fn(dashboardKb(tx, tenantId, USER)));
 
 async function addSource(tenantId = TENANT_A, pageLimit = 100, url = `${ROOT}/`) {
-  return dash(tenantId, (ctx) => createWebsiteSource(ctx, parseWebsite(url), { pageLimit }));
+  return dash(tenantId, (ctx) =>
+    createWebsiteSource(ctx, parseWebsite(url), { pageLimit, plan: unlimitedPlan }),
+  );
 }
 
 const llm = gatewayFromConfig({ provider: 'fake', fakeScript: fakeExtractScript });
@@ -415,7 +418,7 @@ describe('extract and promote (KB-05, KB-12, KB-16; FEAT-012 §5.3–5.4)', () =
     await owner.query(`update outbox set dispatched_at = now() where group_key = $1`, [t.id]);
     // Retry runs it again as attempt 2 and, with the provider back, ends ready (AC-7).
     const failed = await source(t.id);
-    await dash(TENANT_B, (ctx) => retrySource(ctx, t.id, failed.version));
+    await dash(TENANT_B, (ctx) => retrySource(ctx, t.id, failed.version, { plan: unlimitedPlan }));
     const out = await drain({ id: t.id, tenantId: TENANT_B }, site.fetcher);
     expect(out.map((o) => o.result)).toEqual(['next', 'next', 'ready']);
     expect(await source(t.id)).toMatchObject({ status: 'ready', attempt: 2, facts_count: 5 });
@@ -490,6 +493,21 @@ describe('extract and promote (KB-05, KB-12, KB-16; FEAT-012 §5.3–5.4)', () =
       (await owner.query(`select count(*)::int as n from facts where source_id = $1`, [s.id]))
         .rows[0].n,
     ).toBe(5);
+  });
+
+  it("leaves a paused source's stage waiting, queued (FEAT-067 §5.2)", async () => {
+    const s = await addSource();
+    const { fetcher } = fakeSite(BAKERY, ROBOTS);
+    const zdb = tdb.zone('ingest');
+    await owner.query(`update kb_sources set paused_at = now() where id = $1`, [s.id]);
+    const crawl: IngestJobBody = { tenantId: TENANT_A, sourceId: s.id, attempt: 1, stage: 'crawl' };
+    expect(await runIngestJob({ zdb, llm, fetcher }, crawl, 1)).toEqual({ result: 'stale' });
+    expect(await source(s.id)).toMatchObject({ status: 'queued', stage: 'crawl', pages_found: 0 });
+    await owner.query(`update kb_sources set paused_at = null where id = $1`, [s.id]);
+    expect(await runIngestJob({ zdb, llm, fetcher }, crawl, 1)).toEqual({
+      result: 'next',
+      stage: 'extract',
+    });
   });
 
   it('skips extracted facts the tenant already has word for word, and keeps tenants apart', async () => {

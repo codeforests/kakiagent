@@ -1,6 +1,7 @@
 import { fakeAgentScript } from '@kaki/agent';
 import { sql } from '@kaki/db';
 import type { TestDatabase } from '@kaki/db/testing';
+import type pg from 'pg';
 import type { AnchorSource } from '@kaki/governance';
 import { SESSION_COOKIE, startSession, type GoogleSignIn } from '@kaki/identity';
 import type { Resolver } from '@kaki/kb';
@@ -137,4 +138,26 @@ export async function sessionCookie(tdb: TestDatabase, email: string): Promise<s
     return startSession(tx, rows[0]!.id, 'magic_link');
   });
   return `${SESSION_COOKIE}=${token}`;
+}
+
+/**
+ * Puts a tenant on Starter (50 files, FEAT-067 D2) with `room` file slots left, by adding
+ * placeholder file sources as the database owner. Callers' cleanup deletes `kb_sources` and
+ * calls `resetPlans`.
+ */
+export async function starterWithFileRoom(owner: pg.Client, tenantId: string, room: number) {
+  await owner.query(`update tenants set plan = 'starter', plan_assigned_at = now() where id = $1`, [
+    tenantId,
+  ]);
+  await owner.query(
+    `insert into kb_sources (tenant_id, kind, name, upload_key, file_size, created_by, status)
+     select $1, 'file', 'placeholder.pdf', 'placeholder/' || gen_random_uuid(), 10, 'test', 'ready'
+       from generate_series(1, $2::int)`,
+    [tenantId, 50 - room],
+  );
+}
+
+/** Every tenant back on the trial (Growth, unassigned), as seeded. */
+export async function resetPlans(owner: pg.Client) {
+  await owner.query(`update tenants set plan = 'growth', plan_assigned_at = null`);
 }

@@ -150,6 +150,9 @@ import {
   ExportOverview,
   SupportAccessView,
   OwnershipView,
+  PlanView,
+  DowngradePreview,
+  type DowngradeSelectionBody,
   OwnershipTransfer,
   IncomingTransfer,
   AcceptTransferResponse,
@@ -562,6 +565,15 @@ export const api = {
     request('POST', '/api/v1/support-access', SupportGrant, body),
   revokeSupport: (id: string) =>
     request('POST', `/api/v1/support-access/${encodeURIComponent(id)}/revoke`, SupportGrant, {}),
+  /** FEAT-067 §3: SCR-APP-046 Plan and usage (Owner and Admin read; the Owner chooses). */
+  plan: () => getJson('/api/v1/plan', PlanView),
+  downgradePreview: () => getJson('/api/v1/plan/downgrade', DowngradePreview),
+  saveDowngradeChoice: (body: DowngradeSelectionBody) =>
+    request('PUT', '/api/v1/plan/downgrade', DowngradePreview, body),
+  applyDowngrade: (version: number) =>
+    request('POST', '/api/v1/plan/downgrade/apply', PlanView, { version }),
+  resumePaused: (kind: 'source' | 'channel', id: string) =>
+    request('POST', '/api/v1/plan/resume', PlanView, { kind, id }),
   /** FEAT-010 §3: SCR-APP-053 Ownership and deletion (Owner; transfer and delete need re-auth). */
   ownership: () => getJson('/api/v1/ownership', OwnershipView),
   requestTransfer: (userId: string) =>

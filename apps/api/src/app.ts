@@ -48,7 +48,6 @@ import {
   BadMappingError,
   EmbeddingUnavailableError,
   FactNotFoundError,
-  FileLimitError,
   GstRequiredError,
   InvalidCursorError,
   InvalidFactError,
@@ -64,6 +63,7 @@ import {
   CorrectionStaleError,
   InvalidCorrectionError,
   SourceExistsError,
+  SourcePausedError,
   SourceNotFoundError,
   VersionConflictError,
 } from '@kaki/kb';
@@ -84,12 +84,18 @@ import {
   textsFor,
 } from '@kaki/agent';
 import {
+  DowngradeChangedError,
   InvalidProfileError,
+  InvalidSelectionError,
+  NoPendingDowngradeError,
+  NotPausedError,
+  OverLimitError,
   resolveWidgetKey,
   SettingsConflictError,
   UnknownTopicError,
   visitorTenantState,
 } from '@kaki/tenancy';
+import { ChannelPausedError, PlanLimitError } from '@kaki/tenancy/limits';
 import { randomUUID } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
@@ -151,6 +157,7 @@ import { exportErrorReply, registerExportRoutes } from './exports.js';
 import { ownershipErrorReply, registerOwnershipRoutes } from './ownership.js';
 import { registerSupportAccessRoutes, supportErrorReply } from './support-access.js';
 import { registerTenantDeletionRoutes } from './tenant-deletion.js';
+import { registerPlanRoutes } from './plan.js';
 import {
   AttestationRequiredError,
   FileTooLargeError,
@@ -231,10 +238,50 @@ export async function buildApp(deps: Deps) {
       return reply
         .code(400)
         .send({ error: 'file_too_large', message: 'Files can be up to 25 MB.' });
-    if (err instanceof FileLimitError)
+    // FEAT-067 §3: an addition past the plan's limit; the screen shows the upgrade prompt.
+    if (err instanceof PlanLimitError)
       return reply.code(409).send({
-        error: 'file_limit_reached',
-        message: "Your plan's file limit is reached.",
+        error: 'plan_limit',
+        metric: err.metric,
+        limit: err.limit,
+        used: err.used,
+        plan: err.plan,
+        message: "Your plan's limit is reached.",
+      });
+    // FEAT-067 §3: pending downgrades and paused items.
+    if (err instanceof OverLimitError)
+      return reply.code(422).send({
+        error: 'over_limit',
+        metric: err.metric,
+        limit: err.limit,
+        keep: err.keep,
+        message: 'Keep fewer to fit the new plan.',
+      });
+    if (err instanceof DowngradeChangedError)
+      return reply.code(409).send({
+        error: 'state_changed',
+        message: 'The plan change was updated. Reload and try again.',
+      });
+    if (err instanceof NoPendingDowngradeError)
+      return reply
+        .code(404)
+        .send({ error: 'no_pending_downgrade', message: 'No plan change is waiting.' });
+    if (err instanceof InvalidSelectionError)
+      return reply.code(400).send({
+        error: 'invalid_selection',
+        message: 'Choose from the sources and channels listed.',
+      });
+    if (err instanceof NotPausedError)
+      return reply.code(404).send({ error: 'not_paused', message: 'Nothing paused by that ID.' });
+    if (err instanceof SourcePausedError)
+      return reply.code(409).send({
+        error: 'source_paused',
+        message: 'This source is paused by your plan. Resume it on Plan and usage first.',
+      });
+    if (err instanceof ChannelPausedError)
+      return reply.code(409).send({
+        error: 'channel_paused',
+        message: 'This channel is paused by your plan. Resume it on Plan and usage first.',
       });
     if (err instanceof ConversationClosedError)
       return reply.code(409).send({ error: 'chat_ended', message: 'This chat has ended.' });
@@ -762,6 +809,7 @@ export async function buildApp(deps: Deps) {
   registerSupportAccessRoutes(app, deps, sessionFrom);
   registerOwnershipRoutes(app, deps, sessionFrom);
   registerTenantDeletionRoutes(app, deps, sessionFrom);
+  registerPlanRoutes(app, deps, sessionFrom);
   await registerOperatorRoutes(app, deps);
 
   return app;

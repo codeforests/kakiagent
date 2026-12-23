@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../lib/api.ts';
 import { useToast } from '../lib/form.ts';
+import { pausedMaps, usePlan } from '../lib/plan.ts';
 import {
   busy,
   fileTypeOf,
@@ -18,6 +19,7 @@ import {
   waitingToMap,
 } from '../lib/sources.ts';
 import { KnowledgeTabs } from './knowledge-tabs.tsx';
+import { PausedChip } from './plan-limit-prompt.tsx';
 import { NoPermission } from './system.tsx';
 
 export function SourceState({ source }: { source: Source }) {
@@ -53,6 +55,7 @@ export function SourceProgress({ source }: { source: Source }) {
 /** SCR-APP-023 Sources (KB-01, KB-12; FEAT-012 ui-design). */
 export function SourcesPage() {
   const list = useSources();
+  const paused = pausedMaps(usePlan().data).sources;
   const [toast, setToast] = useToast();
   const sources = list.data?.sources;
   const [announced, setAnnounced] = useStatusAnnouncements(sources);
@@ -136,6 +139,7 @@ export function SourcesPage() {
                   <span className="source-row__meta">{sourceMeta(s)}</span>
                 </div>
                 <SourceState source={s} />
+                {paused.has(s.id) && <PausedChip />}
               </div>
               <div className="source-row__detail">
                 {busy(s) && <SourceProgress source={s} />}
@@ -148,7 +152,7 @@ export function SourcesPage() {
                 {s.status === 'ready' && s.counts.factsNeedingReview > 0 && (
                   <Link to="/review">Review facts</Link>
                 )}
-                {s.status === 'failed' && s.retryable && (
+                {s.status === 'failed' && s.retryable && !paused.has(s.id) && (
                   <Button
                     variant="secondary"
                     className="kaki-btn--sm source-row__retry"

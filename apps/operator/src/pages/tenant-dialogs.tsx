@@ -2,16 +2,17 @@ import {
   OPS_NOTE_MAX,
   PLAN_TIERS,
   SUSPEND_REASONS,
+  type OpsPlanPreview,
   type OpsTenantDetail,
   type PlanTier,
   type SuspendReason,
 } from '@kaki/contracts';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorCode, ME_KEY } from '../lib/api.ts';
 import { Field } from '../lib/field.tsx';
 import { describedBy } from '../lib/form.ts';
-import { PLAN_NAMES, REASON_TEXT } from '../lib/format.ts';
+import { count, dayDate, PLAN_NAMES, REASON_TEXT } from '../lib/format.ts';
 import { runWithStepUp } from '../lib/step-up.ts';
 import { ActionDialog, DialogError } from '../parts/action-dialog.tsx';
 import { useStepUpField } from '../parts/use-step-up.ts';
@@ -26,7 +27,12 @@ const PLAN_TEXT: Record<PlanTier, string> = {
   pro: 'Pro — 2,000 pages, 1,000 files, webhooks, 10,000 conversations a month',
 };
 
-const CONFLICTS = new Set(['already_suspended', 'not_suspended', 'wrong_state']);
+const CONFLICTS = new Set([
+  'already_suspended',
+  'not_suspended',
+  'wrong_state',
+  'no_pending_downgrade',
+]);
 
 /** Runs a tenant write behind step-up; a conflict goes back to the page. */
 function useTenantAction<A>({
@@ -90,11 +96,21 @@ export function ChangePlanDialog({
   const [plan, setPlan] = useState<PlanTier>(tenant.plan);
   const { field, mutation, otherError } = useTenantAction<PlanTier>({
     stepUpFresh,
-    run: (p) => api.changePlan(tenant.id, p),
+    run: async (p) => (await api.changePlan(tenant.id, p)).detail,
     onDone,
-    toast: (d) => `Plan changed to ${PLAN_NAMES[d.plan]}.`,
+    toast: (d) =>
+      d.pendingDowngrade
+        ? `Plan change to ${PLAN_NAMES[d.pendingDowngrade.to]} scheduled for ${dayDate(d.pendingDowngrade.effectiveAt)}.`
+        : `Plan changed to ${PLAN_NAMES[d.plan]}.`,
   });
   const samePlan = errorCode(mutation.error) === 'same_plan';
+  // FEAT-067 ui-design SCR-OPS-003: what the picked plan would pause, and when it takes effect.
+  const preview = useQuery({
+    queryKey: ['ops-plan-preview', tenant.id, plan],
+    queryFn: () => api.planPreview(tenant.id, plan),
+    enabled: plan !== current,
+    retry: false,
+  });
   return (
     <ActionDialog
       open
@@ -136,9 +152,73 @@ export function ChangePlanDialog({
           </p>
         )}
       </fieldset>
+      {plan !== current && <PreviewNote preview={preview.data} />}
       <p className="caption">
         If the business uses more than the new plan allows, the Owner chooses what to pause. Nothing
         is deleted.
+      </p>
+    </ActionDialog>
+  );
+}
+
+const OVER_NAME = { pages: 'pages', files: 'files', channels: 'other channels' } as const;
+
+/** "Takes effect now." or what's over the new plan and the date (polite, as it loads). */
+function PreviewNote({ preview }: { preview: OpsPlanPreview | undefined }) {
+  if (!preview) return <p className="caption" aria-live="polite" />;
+  if (preview.fits)
+    return (
+      <p className="caption" aria-live="polite" data-testid="plan-preview">
+        Takes effect now.
+      </p>
+    );
+  const over = (['pages', 'files', 'channels'] as const).flatMap((m) => {
+    const o = preview.over[m];
+    return o ? [`${OVER_NAME[m]} ${count(o.used)} of ${count(o.limit)}`] : [];
+  });
+  return (
+    <div className="alert alert--warning" aria-live="polite" data-testid="plan-preview">
+      <p>
+        Over the {PLAN_NAMES[preview.plan]} limits: {over.join(', ')}. The change takes effect on{' '}
+        {dayDate(preview.effectiveAt)}; the Owner chooses what pauses.
+      </p>
+    </div>
+  );
+}
+
+/** Cancels a pending plan change, behind step-up (FEAT-067 ui-design SCR-OPS-003 `PlanCard`). */
+export function CancelPlanChangeDialog({
+  tenant,
+  stepUpFresh,
+  onClose,
+  onDone,
+  onCloseAutoFocus,
+}: DialogProps) {
+  const pending = tenant.pendingDowngrade;
+  const { field, mutation, otherError } = useTenantAction<void>({
+    stepUpFresh,
+    run: () => api.cancelPendingPlan(tenant.id),
+    onDone,
+    toast: () => 'Plan change cancelled.',
+  });
+  return (
+    <ActionDialog
+      open
+      onClose={onClose}
+      title="Cancel the plan change?"
+      field={field}
+      stepUpId="cancel-plan-code"
+      busy={mutation.isPending}
+      submitLabel="Cancel plan change"
+      busyLabel="Cancelling…"
+      danger
+      error={otherError && <DialogError />}
+      onSubmit={() => mutation.mutate()}
+      onCloseAutoFocus={onCloseAutoFocus}
+    >
+      <p>
+        {tenant.name} stays on {PLAN_NAMES[tenant.plan]}
+        {pending ? ` instead of changing to ${PLAN_NAMES[pending.to]}` : ''}.
       </p>
     </ActionDialog>
   );

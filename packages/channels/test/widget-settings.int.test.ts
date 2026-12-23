@@ -1,6 +1,6 @@
 import { withTenant } from '@kaki/db';
 import { startTestDatabase, TENANT_A, TENANT_B, type TestDatabase } from '@kaki/db/testing';
-import { createWebsiteSource, dashboardKb, parseWebsite } from '@kaki/kb';
+import { createWebsiteSource, dashboardKb, parseWebsite, type PlanGate } from '@kaki/kb';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -23,6 +23,9 @@ import {
   type ThemeProbe,
   type WidgetContext,
 } from '../src/index.js';
+
+/** No plan limits here; FEAT-067's limits have their own tests in kb and tenancy. */
+const NO_LIMITS: PlanGate = { room: async () => null, assertRoom: async () => {} };
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -102,6 +105,7 @@ describe('allowed origins (CHN-11, D3)', () => {
         parseWebsite('https://kakibakery.test/'),
         {
           pageLimit: 10,
+          plan: NO_LIMITS,
         },
       ),
     );

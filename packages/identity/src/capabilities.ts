@@ -36,7 +36,9 @@ export type Capability =
   /** Grant and revoke support access, and see its history (DSH-06; FEAT-063 D1, D11). Owner only. */
   | 'support.manage'
   /** Transfer ownership, schedule and restore the business's deletion (AUTH-06, AUTH-07; FEAT-010). Owner only. */
-  | 'tenant.ownership';
+  | 'tenant.ownership'
+  /** Choose what a downgrade keeps, apply it, resume paused items (DSH-07; FEAT-067 D7). Owner only. */
+  | 'plan.choose';
 
 const POLICY: Record<Role, ReadonlySet<Capability>> = {
   owner: new Set([
@@ -58,6 +60,7 @@ const POLICY: Record<Role, ReadonlySet<Capability>> = {
     'dsr.manage',
     'support.manage',
     'tenant.ownership',
+    'plan.choose',
   ]),
   admin: new Set([
     'inbox.read',

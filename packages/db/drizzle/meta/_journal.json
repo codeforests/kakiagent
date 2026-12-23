@@ -463,6 +463,13 @@
       "when": 1796129836489,
       "tag": "0065_ownership_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798005031487,
+      "tag": "0066_plans_limits",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,7 @@ import {
   type IngestJobBody,
 } from '../src/index.js';
 import { makePdf } from './fixtures/pdf.js';
+import { testPlan, unlimitedPlan } from './plan-fixture.js';
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -131,7 +132,7 @@ async function upload(
     createFileSource(
       dashboardKb(tx, TENANT_A, USER),
       { uploadId, fileName, sizeBytes: bytes.length },
-      { fileLimit: 50 },
+      { plan: testPlan() },
     ),
   );
 }
@@ -490,7 +491,7 @@ describe('retries, redeliveries and purge (KB-12, NFR-17; FEAT-015 §5.2, §5.6,
     files.deps.scanner = { scan: async () => ({ infected: false }) };
     const v = (await sourceRow(s.id)).version;
     const r = await withTenant(tdb.zone('dashboard'), TENANT_A, (tx) =>
-      retrySource(dashboardKb(tx, TENANT_A, USER), s.id, v),
+      retrySource(dashboardKb(tx, TENANT_A, USER), s.id, v, { plan: unlimitedPlan }),
     );
     expect(r).toMatchObject({ stage: 'scan', attempt: 2 });
     expect((await drain(s, files)).at(-1)).toEqual({ result: 'ready', facts: 3 });
@@ -507,7 +508,7 @@ describe('retries, redeliveries and purge (KB-12, NFR-17; FEAT-015 §5.2, §5.6,
     files.scanner.scan.mockClear();
     const v = (await sourceRow(s.id)).version;
     const r = await withTenant(tdb.zone('dashboard'), TENANT_A, (tx) =>
-      retrySource(dashboardKb(tx, TENANT_A, USER), s.id, v),
+      retrySource(dashboardKb(tx, TENANT_A, USER), s.id, v, { plan: unlimitedPlan }),
     );
     expect(r).toMatchObject({ stage: 'parse', attempt: 2 });
     expect((await drain(s, files)).at(-1)).toEqual({ result: 'ready', facts: 3 });

@@ -23,13 +23,13 @@ import { FairUseMeter } from '../parts/meter.tsx';
 import { ToastRegion } from '../parts/toast.tsx';
 import { SupportCard } from './tenant-support.tsx';
 import {
+  CancelPlanChangeDialog,
   ChangePlanDialog,
   SuspendDialog,
   UnsuspendDialog,
   type ActionResult,
 } from './tenant-dialogs.tsx';
-
-type Open = null | 'plan' | 'suspend' | 'unsuspend';
+type Open = null | 'plan' | 'suspend' | 'unsuspend' | 'cancel-plan';
 
 /** SCR-OPS-003 Tenant: metadata, usage and channels, plan change and suspension (DSH-06). */
 export function TenantPage() {
@@ -161,6 +161,7 @@ export function TenantPage() {
             <PlanCard
               t={t}
               onChange={t.status === 'deleting' ? undefined : () => setOpen('plan')}
+              onCancelPending={t.status === 'deleting' ? undefined : () => setOpen('cancel-plan')}
             />
             <UsageCard t={t} />
             <ChannelsCard t={t} />
@@ -183,6 +184,15 @@ export function TenantPage() {
           </div>
           {me.data && open === 'plan' && (
             <ChangePlanDialog
+              tenant={t}
+              stepUpFresh={me.data.stepUpFresh}
+              onClose={() => setOpen(null)}
+              onDone={done}
+              onCloseAutoFocus={onCloseAutoFocus}
+            />
+          )}
+          {me.data && open === 'cancel-plan' && (
+            <CancelPlanChangeDialog
               tenant={t}
               stepUpFresh={me.data.stepUpFresh}
               onClose={() => setOpen(null)}
@@ -215,7 +225,16 @@ export function TenantPage() {
   );
 }
 
-function PlanCard({ t, onChange }: { t: OpsTenantDetail; onChange: (() => void) | undefined }) {
+function PlanCard({
+  t,
+  onChange,
+  onCancelPending,
+}: {
+  t: OpsTenantDetail;
+  onChange: (() => void) | undefined;
+  onCancelPending: (() => void) | undefined;
+}) {
+  const pending = t.pendingDowngrade;
   const trial =
     t.planState === 'trial' && t.trialEndsAt
       ? `Ends ${shortDate(t.trialEndsAt)}`
@@ -241,13 +260,31 @@ function PlanCard({ t, onChange }: { t: OpsTenantDetail; onChange: (() => void) 
               : 'Not yet',
           },
           { label: 'Fair use', value: `${count(t.fairUse)} conversations a month` },
+          // FEAT-067 ui-design SCR-OPS-003: a downgrade over the limits, waiting for its date.
+          ...(pending
+            ? [
+                { label: 'Changes to', value: PLAN_NAMES[pending.to], testId: 'pending-to' },
+                { label: 'On', value: dayDate(pending.effectiveAt) },
+                {
+                  label: "Owner's choice",
+                  value: pending.chosenAt ? `Saved ${dayDate(pending.chosenAt)}` : 'Not yet',
+                },
+              ]
+            : []),
         ]}
       />
-      {onChange && (
-        <Button variant="secondary" onClick={onChange}>
-          Change plan…
-        </Button>
-      )}
+      <div className="card-actions">
+        {onChange && (
+          <Button variant="secondary" onClick={onChange}>
+            Change plan…
+          </Button>
+        )}
+        {pending && onCancelPending && (
+          <Button variant="danger-ghost" onClick={onCancelPending}>
+            Cancel plan change…
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

@@ -198,3 +198,25 @@ describe('export', () => {
     expect(auditExportErrorText(new Error('x'))).toBe("Couldn't export. Try again.");
   });
 });
+
+describe('plan audit texts (FEAT-067 ui-design SCR-APP-050)', () => {
+  it('names the payload codes and counts, falling back to the plain text', () => {
+    expect(eventText('plan.downgrade_scheduled', { from: 'growth', to: 'starter', days: 7 })).toBe(
+      "Plan change to Starter scheduled for 7 days' time",
+    );
+    expect(
+      eventText('plan.downgrade_choice_saved', {
+        keptSources: 3,
+        pausedSources: 1,
+        keptChannels: 1,
+      }),
+    ).toBe('Chose what stays on after the plan change (3 sources, 1 channels kept)');
+    expect(
+      eventText('plan.downgrade_applied', { to: 'starter', pausedSources: 2, pausedChannels: 1 }),
+    ).toBe('Plan changed; 2 sources and 1 channels paused');
+    expect(eventText('plan.downgrade_applied', {})).toBe(
+      'Plan changed; sources and channels paused',
+    );
+    expect(eventText('plan.source_resumed')).toBe('Resumed a paused source');
+  });
+});

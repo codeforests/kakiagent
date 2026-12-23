@@ -7805,3 +7805,433 @@ describe('ownership and deletion (FEAT-010)', () => {
     expect(rows.one).toEqual({ status: 'deleting', d: true });
   });
 });
+
+describe('plans, limits and downgrades (FEAT-067)', () => {
+  const q = <T extends pg.QueryResultRow = Record<string, unknown>>(
+    sql: string,
+    args: unknown[] = [],
+  ) => owner.query<T>(sql, args);
+
+  async function newTenant(plan = 'growth') {
+    const slug = `plan-${randomUUID().slice(0, 8)}`;
+    const t = (
+      await q<{ id: string }>(
+        `insert into tenants (slug, name, widget_key, plan) values ($1, 'Plan Co', $2, $3) returning id`,
+        [slug, `wk_${slug}`, plan],
+      )
+    ).rows[0]!.id;
+    const u = (
+      await q<{ id: string }>(
+        `insert into users (email, display_name) values ($1, 'Plan Owner') returning id`,
+        [`plan-${randomUUID()}@example.test`],
+      )
+    ).rows[0]!.id;
+    await q(`insert into memberships (tenant_id, user_id, role) values ($1, $2, 'owner')`, [t, u]);
+    return { t, owner: u };
+  }
+
+  async function website(
+    t: string,
+    o: { included?: number; limit?: number; status?: string; created?: string } = {},
+  ) {
+    const d = `s${randomUUID().slice(0, 8)}.test`;
+    return (
+      await q<{ id: string }>(
+        `insert into kb_sources (tenant_id, kind, name, url, domain, page_limit, attested_by, attested_at,
+                                 created_by, status, failure, pages_included, created_at)
+         values ($1, 'website', $2, $3, $2, $4, 'u', now(), 'u', $5, $6, $7, ${o.created ?? 'now()'}) returning id`,
+        [
+          t,
+          d,
+          `https://${d}/`,
+          o.limit ?? 100,
+          o.status ?? 'ready',
+          o.status === 'failed' ? 'site_unreachable' : null,
+          o.included ?? 0,
+        ],
+      )
+    ).rows[0]!.id;
+  }
+
+  async function file(t: string, created = 'now()', kind = 'file') {
+    return (
+      await q<{ id: string }>(
+        `insert into kb_sources (tenant_id, kind, name, upload_key, file_size, created_by, status, created_at)
+         values ($1, $2, 'f.pdf', $3, 10, 'u', 'ready', ${created}) returning id`,
+        [t, kind, `up/${randomUUID()}`],
+      )
+    ).rows[0]!.id;
+  }
+
+  async function channel(t: string, kind: string, state: string, changed = 'now()') {
+    return (
+      await q<{ id: string }>(
+        `insert into channel_connections (tenant_id, kind, state, state_changed_at, offline_mode)
+         values ($1, $2, $3, ${changed}, $4)
+         on conflict (tenant_id, kind) do update set state = excluded.state, state_changed_at = excluded.state_changed_at
+         returning id`,
+        [t, kind, state, kind === 'widget' ? 'hidden' : 'message'],
+      )
+    ).rows[0]!.id;
+  }
+
+  async function pending(t: string, from: string, to: string) {
+    return (
+      await q<{ id: string }>(
+        `insert into plan_downgrades (tenant_id, from_plan, to_plan, effective_at)
+         values ($1, $2, $3, now() + interval '7 days') returning id`,
+        [t, from, to],
+      )
+    ).rows[0]!.id;
+  }
+
+  const usage = (
+    t: string,
+    role: 'app_dashboard' | 'app_operator' | 'app_outbox' = 'app_dashboard',
+  ) =>
+    asRole(role, t, async (c) => {
+      const { rows } = await c.query<{ metric: string; used: number }>(
+        `select metric, used from plan_usage_of($1)`,
+        [t],
+      );
+      return Object.fromEntries(rows.map((r) => [r.metric, r.used]));
+    });
+
+  it('plan_limit() holds the SRS D2 and D6 numbers', async () => {
+    const { rows } = await q<{ plan: string; metric: string; v: number | null }>(
+      `select p as plan, m as metric, plan_limit(p, m) as v
+         from unnest(array['starter','growth','pro']) p, unnest(array['conversations','pages','files','channels']) m`,
+    );
+    const got = Object.fromEntries(rows.map((r) => [`${r.plan}.${r.metric}`, r.v]));
+    expect(got).toEqual({
+      'starter.conversations': 1000,
+      'starter.pages': 100,
+      'starter.files': 50,
+      'starter.channels': 1,
+      'growth.conversations': 3000,
+      'growth.pages': 500,
+      'growth.files': 200,
+      'growth.channels': null,
+      'pro.conversations': 10000,
+      'pro.pages': 2000,
+      'pro.files': 1000,
+      'pro.channels': null,
+    });
+  });
+
+  it('both tables are tenant-isolated', async () => {
+    const a = await newTenant();
+    const b = await newTenant();
+    const pa = await pending(a.t, 'growth', 'starter');
+    await pending(b.t, 'growth', 'starter');
+    await q(
+      `insert into plan_usage_alerts (tenant_id, metric, level, period) values ($1, 'files', 80, 'stock'), ($2, 'files', 80, 'stock')`,
+      [a.t, b.t],
+    );
+    for (const role of ['app_dashboard', 'app_operator', 'app_outbox', 'app_export'] as const) {
+      const rows = await asRole(
+        role,
+        a.t,
+        async (c) => (await c.query(`select id, tenant_id from plan_downgrades`)).rows,
+      );
+      expect(rows, role).toEqual([{ id: pa, tenant_id: a.t }]);
+    }
+    const alerts = await asRole(
+      'app_dashboard',
+      a.t,
+      async (c) => (await c.query(`select tenant_id from plan_usage_alerts`)).rows,
+    );
+    expect(alerts).toEqual([{ tenant_id: a.t }]);
+    // Writes into another tenant fail; the dashboard can't write alerts or apply by hand.
+    await expect(
+      asRole('app_operator', a.t, (c) =>
+        c.query(
+          `insert into plan_downgrades (tenant_id, from_plan, to_plan, effective_at) values ($1, 'growth', 'starter', now())`,
+          [b.t],
+        ),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      asRole('app_dashboard', a.t, (c) => c.query(`update plan_downgrades set state = 'applied'`)),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      asRole('app_dashboard', a.t, (c) =>
+        c.query(
+          `insert into plan_usage_alerts (tenant_id, metric, level, period) values ($1, 'pages', 80, 'stock')`,
+          [a.t],
+        ),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    // One pending row per tenant.
+    await expect(pending(a.t, 'pro', 'starter')).rejects.toThrow(/plan_downgrades_pending_uq/);
+  });
+
+  it('plan_usage_of counts what enforcement counts, in the caller tenant only', async () => {
+    const { t } = await newTenant();
+    const other = await newTenant();
+    await website(t, { included: 30 });
+    await website(t, { included: 5, status: 'failed' });
+    await website(t, { included: 3, limit: 40, status: 'processing' }); // reserves its 40
+    const paused = await website(t, { included: 70 });
+    await q(`update kb_sources set paused_at = now() where id = $1`, [paused]);
+    await file(t);
+    await file(t, 'now()', 'spreadsheet');
+    await file(t, 'now()', 'chat');
+    const pf = await file(t);
+    await q(`update kb_sources set paused_at = now() where id = $1`, [pf]);
+    await channel(t, 'widget', 'live');
+    await channel(t, 'email', 'live');
+    await channel(t, 'telegram', 'offline');
+    // Conversations: this SGT month only (one just before the month started does not count).
+    await q(
+      `insert into conversations (tenant_id, channel, visitor_id, created_at) values
+         ($1, 'widget', gen_random_uuid(), now()),
+         ($1, 'widget', gen_random_uuid(), (date_trunc('month', now() at time zone 'Asia/Singapore') at time zone 'Asia/Singapore')),
+         ($1, 'widget', gen_random_uuid(), (date_trunc('month', now() at time zone 'Asia/Singapore') at time zone 'Asia/Singapore') - interval '1 second')`,
+      [t],
+    );
+    const expected = { conversations: 2, pages: 75, files: 3, channels: 1 };
+    expect(await usage(t)).toEqual(expected);
+    expect(await usage(t, 'app_operator')).toEqual(expected);
+    // Another tenant's ID from this tenant's context returns nothing.
+    const leak = await asRole(
+      'app_dashboard',
+      other.t,
+      async (c) => (await c.query(`select * from plan_usage_of($1)`, [t])).rows,
+    );
+    expect(leak).toEqual([]);
+  });
+
+  it("a paused source's facts leave visitor_facts and visitor_chunks; resuming brings them back", async () => {
+    const { t } = await newTenant();
+    const s = await website(t, { included: 1 });
+    const f = (
+      await q<{ id: string }>(
+        `insert into facts (tenant_id, type, status, value, source_id, provenance, confidence)
+         values ($1, 'faq', 'approved', '{}', $2, '{}', 0.9) returning id`,
+        [t, s],
+      )
+    ).rows[0]!.id;
+    const visible = () =>
+      asRole(
+        'app_agent_visitor',
+        t,
+        async (c) => (await c.query(`select id from visitor_facts where id = $1`, [f])).rowCount,
+      );
+    expect(await visible()).toBe(1);
+    await q(`update kb_sources set paused_at = now() where id = $1`, [s]);
+    expect(await visible()).toBe(0);
+    // Staff still see it.
+    expect(
+      await asRole(
+        'app_dashboard',
+        t,
+        async (c) => (await c.query(`select id from facts where id = $1`, [f])).rowCount,
+      ),
+    ).toBe(1);
+    await q(`update kb_sources set paused_at = null where id = $1`, [s]);
+    expect(await visible()).toBe(1);
+  });
+
+  it('a paused channel must be offline and never the widget', async () => {
+    const { t } = await newTenant();
+    const w = await channel(t, 'widget', 'live');
+    const e = await channel(t, 'email', 'offline');
+    await expect(
+      q(`update channel_connections set plan_paused_at = now() where id = $1`, [w]),
+    ).rejects.toThrow(/plan_paused_ck/);
+    await q(`update channel_connections set plan_paused_at = now() where id = $1`, [e]);
+    await expect(
+      asRole('app_dashboard', t, (c) =>
+        c.query(`update channel_connections set state = 'live' where id = $1`, [e]),
+      ),
+    ).rejects.toThrow(/plan_paused_ck/);
+  });
+
+  it('plan_downgrade_apply pauses the default selection, sets the plan, deletes nothing and refuses twice', async () => {
+    const { t } = await newTenant('growth');
+    const s1 = await website(t, { included: 80, created: "now() - interval '3 days'" });
+    const s2 = await website(t, { included: 30, created: "now() - interval '2 days'" }); // 110 > 100
+    const s3 = await website(t, { included: 15, created: "now() - interval '1 day'" }); // 95 fits
+    const files = [];
+    for (let i = 0; i < 52; i++) files.push(await file(t, `now() - interval '${100 - i} minutes'`));
+    await channel(t, 'widget', 'live');
+    const c1 = await channel(t, 'email', 'live', "now() - interval '5 days'");
+    const c2 = await channel(t, 'telegram', 'live', "now() - interval '1 day'");
+    const id = await pending(t, 'growth', 'starter');
+    const counts = async () =>
+      (
+        await q<{ s: number; c: number }>(
+          `select (select count(*)::int from kb_sources where tenant_id = $1) s,
+                  (select count(*)::int from channel_connections where tenant_id = $1) c`,
+          [t],
+        )
+      ).rows[0];
+    const before = await counts();
+    const def = await asRole(
+      'app_dashboard',
+      t,
+      async (c) =>
+        (
+          await c.query<{ kind: string; id: string; keep: boolean }>(
+            `select * from plan_downgrade_default($1, 'starter')`,
+            [t],
+          )
+        ).rows,
+    );
+    expect(
+      def
+        .filter((r) => !r.keep)
+        .map((r) => r.id)
+        .sort(),
+    ).toEqual([s2, files[50], files[51], c2].sort());
+    const out = await asRole('app_outbox', t, async (c) => {
+      const r = (await c.query(`select * from plan_downgrade_apply($1, $2, 'scheduler')`, [t, id]))
+        .rows[0];
+      await c.query('commit');
+      await c.query('begin');
+      return r;
+    });
+    expect(out).toEqual({
+      from_plan: 'growth',
+      to_plan: 'starter',
+      paused_sources: 3,
+      paused_channels: 1,
+    });
+    expect(await counts()).toEqual(before);
+    const st = await q<{ id: string }>(
+      `select id from kb_sources where tenant_id = $1 and paused_at is not null`,
+      [t],
+    );
+    expect(st.rows.map((r) => r.id).sort()).toEqual([s2, files[50], files[51]].sort());
+    const ch = await q(
+      `select id, state, plan_paused_at is not null as paused from channel_connections where id in ($1, $2) order by state`,
+      [c1, c2],
+    );
+    expect(ch.rows).toEqual([
+      { id: c1, state: 'live', paused: false },
+      { id: c2, state: 'offline', paused: true },
+    ]);
+    const tn = await q(
+      `select plan, plan_assigned_at is not null as assigned from tenants where id = $1`,
+      [t],
+    );
+    expect(tn.rows[0]).toEqual({ plan: 'starter', assigned: true });
+    const row = await q(`select state, applied_by from plan_downgrades where id = $1`, [id]);
+    expect(row.rows[0]).toEqual({ state: 'applied', applied_by: 'scheduler' });
+    expect(await usage(t)).toMatchObject({ pages: 95, files: 50, channels: 1 });
+    await expect(
+      asRole('app_dashboard', t, (c) =>
+        c.query(`select * from plan_downgrade_apply($1, $2, 'owner')`, [t, id]),
+      ),
+    ).rejects.toMatchObject({ code: 'KP001' });
+    // From another tenant's context: refused.
+    const other = await newTenant();
+    await expect(
+      asRole('app_dashboard', other.t, (c) =>
+        c.query(`select * from plan_downgrade_apply($1, $2, 'owner')`, [t, id]),
+      ),
+    ).rejects.toMatchObject({ code: 'KP002' });
+    void s1;
+    void s3;
+  });
+
+  it("plan_downgrade_apply follows the Owner's saved selection", async () => {
+    const { t, owner: u } = await newTenant('growth');
+    const old = await website(t, { included: 90, created: "now() - interval '2 days'" });
+    const keep = await website(t, { included: 60, created: "now() - interval '1 day'" });
+    const id = await pending(t, 'growth', 'starter');
+    await asRole('app_dashboard', t, async (c) => {
+      await c.query(
+        `update plan_downgrades set keep_source_ids = $2, keep_channel_ids = '{}', chosen_by = $3, chosen_at = now(), version = version + 1 where id = $1`,
+        [id, [keep], u],
+      );
+      const r = (await c.query(`select * from plan_downgrade_apply($1, $2, 'owner')`, [t, id]))
+        .rows[0];
+      expect(r).toMatchObject({ paused_sources: 1, paused_channels: 0 });
+      const p = await c.query(`select id from kb_sources where paused_at is not null`);
+      expect(p.rows).toEqual([{ id: old }]);
+    });
+  });
+
+  it('plan_downgrades_due lists due rows of tenants not being deleted, with the Owner', async () => {
+    const a = await newTenant();
+    const da = await pending(a.t, 'growth', 'starter');
+    await q(
+      `update plan_downgrades set requested_at = now() - interval '8 days', effective_at = now() - interval '1 minute' where id = $1`,
+      [da],
+    );
+    const b = await newTenant();
+    const db = await pending(b.t, 'growth', 'starter');
+    await q(
+      `update plan_downgrades set requested_at = now() - interval '8 days', effective_at = now() - interval '1 minute' where id = $1`,
+      [db],
+    );
+    await q(
+      `update tenants set deletion_requested_at = now(), delete_after = now() + interval '30 days' where id = $1`,
+      [b.t],
+    );
+    const rows = await asRole(
+      'app_outbox',
+      null,
+      async (c) => (await c.query(`select * from plan_downgrades_due()`)).rows,
+    );
+    expect(rows).toContainEqual({ tenant_id: a.t, id: da, owner_id: a.owner });
+    expect(rows.find((r) => r.tenant_id === b.t)).toBeUndefined();
+    await expect(
+      asRole('app_dashboard', a.t, (c) => c.query(`select * from plan_downgrades_due()`)),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it('plan_usage_sweep alerts once per level, re-arms stock rows and skips deleting tenants', async () => {
+    const { t, owner: u } = await newTenant('starter');
+    for (let i = 0; i < 40; i++) await file(t); // 80 % of 50
+    const del = await newTenant('starter');
+    for (let i = 0; i < 45; i++) await file(del.t);
+    await q(
+      `update tenants set deletion_requested_at = now(), delete_after = now() + interval '30 days' where id = $1`,
+      [del.t],
+    );
+    const sweep = () =>
+      asRole('app_outbox', null, async (c) => {
+        const r = (await c.query(`select * from plan_usage_sweep()`)).rows;
+        await c.query('commit');
+        await c.query('begin');
+        return r;
+      });
+    const first = (await sweep()).filter((r) => r.tenant_id === t || r.tenant_id === del.t);
+    expect(first).toEqual([
+      {
+        tenant_id: t,
+        metric: 'files',
+        level: 80,
+        used: 40,
+        limit: 50,
+        period: 'stock',
+        owner_id: u,
+      },
+    ]);
+    expect((await sweep()).filter((r) => r.tenant_id === t)).toEqual([]);
+    // Falling below re-arms the stock row; reaching it again alerts again.
+    await q(
+      `delete from kb_sources where id in (select id from kb_sources where tenant_id = $1 limit 2)`,
+      [t],
+    );
+    expect((await sweep()).filter((r) => r.tenant_id === t)).toEqual([]);
+    expect(
+      (await q(`select count(*)::int n from plan_usage_alerts where tenant_id = $1`, [t])).rows[0],
+    ).toEqual({ n: 0 });
+    for (let i = 0; i < 12; i++) await file(t); // 50 / 50
+    const again = (await sweep()).filter((r) => r.tenant_id === t).map((r) => r.level);
+    expect(again.sort((x, y) => x - y)).toEqual([80, 100]);
+    // Conversations use the SGT month as the period.
+    await q(
+      `insert into conversations (tenant_id, channel, visitor_id) select $1, 'widget', gen_random_uuid() from generate_series(1, 800)`,
+      [t],
+    );
+    const conv = (await sweep()).filter((r) => r.tenant_id === t);
+    expect(conv).toHaveLength(1);
+    expect(conv[0]).toMatchObject({ metric: 'conversations', level: 80, limit: 1000 });
+    expect(conv[0].period).toMatch(/^\d{4}-\d{2}$/);
+  });
+});

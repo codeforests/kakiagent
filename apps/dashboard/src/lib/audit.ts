@@ -231,6 +231,12 @@ export const EVENT_TEXT: Record<string, string> = {
   'ownership.transfer_requested': 'Ownership transfer requested',
   'ownership.transferred': 'Ownership transferred',
   'plan.changed': 'Plan changed',
+  'plan.downgrade_scheduled': 'Plan change scheduled',
+  'plan.downgrade_cancelled': 'Scheduled plan change cancelled',
+  'plan.downgrade_choice_saved': 'Chose what stays on after the plan change',
+  'plan.downgrade_applied': 'Plan changed; sources and channels paused',
+  'plan.source_resumed': 'Resumed a paused source',
+  'plan.channel_resumed': 'Resumed a paused channel',
   'support.granted': 'Support access granted',
   'support.revoked': 'Support access revoked',
   'support.session_ended': 'Support stopped viewing',
@@ -259,7 +265,34 @@ export function humanise(code: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : code;
 }
 
-export const eventText = (code: string) => EVENT_TEXT[code] ?? humanise(code);
+const TIER: Record<string, string> = { starter: 'Starter', growth: 'Growth', pro: 'Pro' };
+const numberOf = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Texts that name the payload's codes and counts (FEAT-067 ui-design, SCR-APP-050). */
+const PAYLOAD_TEXT: Record<string, (p: Record<string, unknown>) => string | null> = {
+  'plan.downgrade_scheduled': (p) => {
+    const to = TIER[String(p.to)];
+    const days = numberOf(p.days);
+    return to && days !== null ? `Plan change to ${to} scheduled for ${days} days' time` : null;
+  },
+  'plan.downgrade_choice_saved': (p) => {
+    const sources = numberOf(p.keptSources);
+    const channels = numberOf(p.keptChannels);
+    return sources !== null && channels !== null
+      ? `Chose what stays on after the plan change (${sources} sources, ${channels} channels kept)`
+      : null;
+  },
+  'plan.downgrade_applied': (p) => {
+    const sources = numberOf(p.pausedSources);
+    const channels = numberOf(p.pausedChannels);
+    return sources !== null && channels !== null
+      ? `Plan changed; ${sources} sources and ${channels} channels paused`
+      : null;
+  },
+};
+
+export const eventText = (code: string, payload?: Record<string, unknown>) =>
+  (payload && PAYLOAD_TEXT[code]?.(payload)) ?? EVENT_TEXT[code] ?? humanise(code);
 
 const ACTOR_TEXT: Record<Exclude<ActorType, 'user'>, string> = {
   agent: 'Assistant',

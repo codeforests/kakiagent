@@ -94,7 +94,7 @@ async function transition(
 /**
  * Runs one stage of a source's ingestion (ADR-018 decision 1; FEAT-012 §5.1). Idempotent
  * on (source, stage, attempt): a job for another attempt or stage, or for a source that
- * is gone, finished or failed, does nothing. A stage that finishes writes the next stage
+ * is gone, finished, failed or paused, does nothing. A stage that finishes writes the next stage
  * and its job in one transaction. A transient error leaves the source `queued` and is
  * rethrown for SQS to redeliver, until `maxAttempts`, when the source fails with nothing
  * of the run left behind (KB-12).
@@ -118,7 +118,9 @@ export async function runIngestJob(
       !row ||
       row.attempt !== job.attempt ||
       row.stage !== job.stage ||
-      (row.status !== 'queued' && row.status !== 'processing')
+      (row.status !== 'queued' && row.status !== 'processing') ||
+      // Paused by a plan downgrade (FEAT-067 §5.2): the stage waits; resuming queues it again.
+      row.pausedAt !== null
     )
       return null;
     const [started] = await tx

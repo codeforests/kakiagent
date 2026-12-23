@@ -30,7 +30,11 @@ export function muteEvent(kind: NotificationKind): AlertEvent | null {
     kind === 'ownership_transfer_requested' ||
     kind === 'ownership_transfer_answered' ||
     kind === 'tenant_deletion_scheduled' ||
-    kind === 'tenant_deletion_reminder'
+    kind === 'tenant_deletion_reminder' ||
+    // FEAT-067 D8: plan usage and downgrades concern the whole business, so never muted.
+    kind === 'plan_usage' ||
+    kind === 'plan_downgrade_scheduled' ||
+    kind === 'plan_downgrade_applied'
   )
     return null;
   if (kind === 'escalation_reminder') return 'escalation';

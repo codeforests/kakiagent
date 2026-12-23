@@ -35,6 +35,9 @@ const SUBJECT: Record<NotificationKind, string> = {
   ownership_transfer_answered: 'Your ownership transfer was answered',
   tenant_deletion_scheduled: 'Your business is scheduled for deletion',
   tenant_deletion_reminder: 'Your business will be deleted in 7 days',
+  plan_usage: "You're close to a plan limit",
+  plan_downgrade_scheduled: 'Your plan is changing in 7 days',
+  plan_downgrade_applied: 'Your plan has changed',
 };
 
 const LINE: Record<NotificationKind, string> = {
@@ -62,6 +65,12 @@ const LINE: Record<NotificationKind, string> = {
     'The Owner scheduled this business for deletion. Its AI and channels are off. All its data is deleted after 30 days unless the Owner restores it.',
   tenant_deletion_reminder:
     'This business and all its data will be deleted in 7 days. To keep it, restore it from the Ownership and deletion page. Download an export first if you need one.',
+  plan_usage:
+    "Your business has used 80% or more of a plan limit. See how much you've used on the Plan and usage page.",
+  plan_downgrade_scheduled:
+    'Your plan is changing to one with lower limits in 7 days. Choose what to keep on the Plan and usage page; nothing is deleted.',
+  plan_downgrade_applied:
+    'Your new plan is in effect. Sources and channels over its limits are paused, not deleted. See the Plan and usage page.',
 };
 
 const escapeHtml = (s: string) =>

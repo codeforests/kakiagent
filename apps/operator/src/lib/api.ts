@@ -8,6 +8,8 @@ import {
   OpsRecoveryCodes,
   OpsStepUpResult,
   OpsTenantDetail,
+  OpsPlanPreview,
+  PlanChangeResult,
   OpsTenantPage,
   OpsVerifyResult,
   FactList,
@@ -59,7 +61,7 @@ export function toApiError(status: number, body: unknown, path: string) {
   return new OpsApiError(status, code, message, b);
 }
 
-async function send(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) {
+async function send(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
   const url = `${OPS_BASE}${path}`;
   const res = await fetch(url, {
     method,
@@ -75,7 +77,7 @@ async function send(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown
 }
 
 async function request<S extends z.ZodType>(
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   schema: S,
   body?: unknown,
@@ -131,8 +133,17 @@ export const api = {
   tenants: (params: TenantListParams) =>
     request('GET', `/tenants${queryString({ ...params })}`, OpsTenantPage),
   tenant: (id: string) => request('GET', `/tenants/${encodeURIComponent(id)}`, OpsTenantDetail),
+  /** FEAT-067: applied at once, or pending for 7 days when usage is over the new plan. */
   changePlan: (id: string, plan: PlanTier) =>
-    request('PUT', `/tenants/${encodeURIComponent(id)}/plan`, OpsTenantDetail, { plan }),
+    request('PUT', `/tenants/${encodeURIComponent(id)}/plan`, PlanChangeResult, { plan }),
+  planPreview: (id: string, plan: PlanTier) =>
+    request(
+      'GET',
+      `/tenants/${encodeURIComponent(id)}/plan-preview${queryString({ plan })}`,
+      OpsPlanPreview,
+    ),
+  cancelPendingPlan: (id: string) =>
+    request('DELETE', `/tenants/${encodeURIComponent(id)}/plan/pending`, OpsTenantDetail),
   suspend: (id: string, reason: SuspendReason, note?: string) =>
     request('POST', `/tenants/${encodeURIComponent(id)}/suspend`, OpsTenantDetail, {
       reason,
