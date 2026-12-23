@@ -3,12 +3,13 @@ import { and, asc, desc, eq, inArray, schema, sql, type Tx } from '@kaki/db';
 import { audit, auditCode, auditHash } from '@kaki/governance';
 import { enqueue } from '@kaki/platform/outbox';
 import type { DashboardKbContext, SupportKbContext } from './context.js';
+import type { PlanGate } from './plan-gate.js';
 import {
-  FileLimitError,
   InvalidStateError,
   NotRetryableError,
   SourceExistsError,
   SourceNotFoundError,
+  SourcePausedError,
   VersionConflictError,
 } from './errors.js';
 import { originsOf, type WebsiteScope } from './ingest/scope.js';
@@ -104,7 +105,7 @@ const ofSource = (tenantId: string, id: string) =>
 export async function createWebsiteSource(
   ctx: DashboardKbContext,
   scope: WebsiteScope,
-  opts: { pageLimit: number },
+  opts: { pageLimit: number; plan: PlanGate },
 ): Promise<SourceRecord> {
   const s = schema.kbSources;
   const [existing] = await ctx.tx
@@ -112,6 +113,8 @@ export async function createWebsiteSource(
     .from(s)
     .where(and(eq(s.tenantId, ctx.tenantId), eq(s.kind, 'website'), eq(s.domain, scope.domain)));
   if (existing) throw new SourceExistsError(existing.id);
+  // FEAT-067 §5.1: refused when no page is left, otherwise the crawl stops at what is left.
+  const pageLimit = await pagesAllowed(ctx, opts.plan, opts.pageLimit, 0);
   const now = new Date();
   const [row] = await ctx.tx
     .insert(s)
@@ -124,7 +127,7 @@ export async function createWebsiteSource(
       url: scope.url,
       domain: scope.domain,
       subdomains: scope.subdomains,
-      pageLimit: opts.pageLimit,
+      pageLimit,
       attestedBy: ctx.userId,
       attestedAt: now,
       createdBy: ctx.userId,
@@ -149,7 +152,7 @@ export async function createWebsiteSource(
     actorId: ctx.userId,
     subjectType: 'kb_source',
     subjectId: source.id,
-    payload: { kind: auditCode('website'), pageLimit: opts.pageLimit },
+    payload: { kind: auditCode('website'), pageLimit },
   });
   // Sorted and de-duplicated, so adding a domain twice changes nothing. The origins are
   // `https://<host>` for validated hosts, so the array literal needs no escaping.
@@ -185,7 +188,7 @@ export async function websiteOrigins(tx: Tx): Promise<{ origins: string[]; sites
  * Adds an uploaded file as a source (KB-02; FEAT-015 §5.6). The object is under the
  * session tenant's quarantine prefix, so a source can only claim the tenant's own upload
  * (D2). The scan job is written with it; nothing reads the file before the scan (KB-11).
- * Throws `FileLimitError` at the plan's file count, `SourceExistsError` for an upload that
+ * Throws the plan's limit error at its file count (FEAT-067), `SourceExistsError` for an upload that
  * already has a source. A spreadsheet (FEAT-016) is added the same way with its own kind,
  * and counts toward the same limit (UC-10 precondition). So is a chat export (FEAT-017
  * §3.2), named "Chat export" rather than its file name, which usually names the customer;
@@ -200,7 +203,7 @@ export async function createFileSource(
     kind?: 'file' | 'spreadsheet' | 'chat';
     businessNames?: string[];
   },
-  opts: { fileLimit: number },
+  opts: { plan: PlanGate },
 ): Promise<SourceRecord> {
   const s = schema.kbSources;
   const uploadKey = quarantineKey(ctx.tenantId, file.uploadId);
@@ -213,7 +216,7 @@ export async function createFileSource(
     .from(s)
     .where(and(eq(s.tenantId, ctx.tenantId), eq(s.uploadKey, uploadKey)));
   if (existing) throw new SourceExistsError(existing.id);
-  if ((await countFileSources(ctx)) >= opts.fileLimit) throw new FileLimitError('file limit');
+  await opts.plan.assertRoom(ctx.tx, ctx.tenantId, 'files', 1);
   const [row] = await ctx.tx
     .insert(s)
     .values({
@@ -251,6 +254,23 @@ export async function createFileSource(
   });
   await enqueueStage(ctx.tx, source, 'scan');
   return source;
+}
+
+/**
+ * A website crawl's page ceiling under the plan: `ceiling`, or less when fewer pages are left
+ * (`counted` of them already count for this source, so a retry may always crawl that many).
+ * Throws the plan's limit error when no page at all is allowed.
+ */
+async function pagesAllowed(
+  ctx: DashboardKbContext,
+  plan: PlanGate,
+  ceiling: number,
+  counted: number,
+): Promise<number> {
+  const left = await plan.room(ctx.tx, ctx.tenantId, 'pages');
+  const allowed = left === null ? ceiling : Math.min(ceiling, counted + left);
+  if (allowed <= 0) await plan.assertRoom(ctx.tx, ctx.tenantId, 'pages', 1);
+  return Math.max(allowed, 1);
 }
 
 /** ".pdf" → "pdf"; "" when the name has none. */
@@ -350,10 +370,18 @@ export async function retrySource(
   ctx: DashboardKbContext,
   id: string,
   version: number,
+  opts: { plan: PlanGate },
 ): Promise<SourceRecord> {
   const current = await lockSource(ctx, id, version);
+  if (current.pausedAt) throw new SourcePausedError('source paused');
   if (current.status !== 'failed') throw new InvalidStateError(`a ${current.status} source`);
   if (!retryable(current)) throw new NotRetryableError(`a ${current.failure} file`);
+  // A website's new crawl reserves its ceiling again (FEAT-067 §5.1); its failed attempt's
+  // included pages are already counted, so only the rest needs room.
+  const pageLimit =
+    current.kind === 'website'
+      ? await pagesAllowed(ctx, opts.plan, current.pageLimit ?? 0, current.pagesIncluded)
+      : current.pageLimit;
   const chat = current.kind === 'chat' ? (current.chat as ChatRecord | null) : null;
   const keepParts = Boolean(chat?.exportDeletedAt);
   const stage: SourceStage =
@@ -377,6 +405,7 @@ export async function retrySource(
       failure: null,
       attempt: current.attempt + 1,
       version: current.version + 1,
+      pageLimit,
       ...(keepParts
         ? { pagesExtracted: 0 }
         : {

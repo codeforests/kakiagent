@@ -33,6 +33,7 @@ import {
 import { listFacts, listSources, sourceFactCounts, supportKb } from '@kaki/kb';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { effectivePlan } from '@kaki/tenancy/limits';
 import { toFact } from './facts.js';
 import { OpsHttpError } from './ops-errors.js';
 import type { Deps } from './server.js';
@@ -271,12 +272,12 @@ export function registerSupportOpsRoutes(ops: FastifyInstance, deps: Deps, h: Su
     const body = await read(req, 'knowledge', 'sources', async (tx, t, op) => {
       const ctx = supportKb(tx, t, op.operatorId);
       const [rows, counts] = await Promise.all([listSources(ctx), sourceFactCounts(ctx)]);
-      return { sources: rows.map((r) => toSource(r, counts.get(r.id))) };
+      const { limits } = await effectivePlan(tx, t);
+      return { sources: rows.map((r) => toSource(r, counts.get(r.id))), fileLimit: limits.files };
     });
     return SourceList.parse({
       ...body,
       pageLimit: config.CRAWL_PAGE_LIMIT,
-      fileLimit: config.FILE_LIMIT,
       maxFileBytes: MAX_FILE_BYTES,
     });
   });

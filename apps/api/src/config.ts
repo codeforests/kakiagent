@@ -62,10 +62,13 @@ export const schema = envSchemas.base
     GOOGLE_CLIENT_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
     GOOGLE_CLIENT_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
     GOOGLE_ISSUER: envSchemas.url.default('https://accounts.google.com'),
-    /** The page limit a new website source gets, until plans exist (FEAT-012 D8, FEAT-067). */
+    /**
+     * The most pages one website crawl may take (FEAT-012 D8); the plan's page limit can make
+     * it lower (FEAT-067 §5.1). File limits are the plan's (FEAT-067 D11).
+     */
     CRAWL_PAGE_LIMIT: z.coerce.number().int().min(1).max(2000).default(100),
-    /** The file sources a tenant may have, until plans exist (D2 Starter; FEAT-015, FEAT-067). */
-    FILE_LIMIT: z.coerce.number().int().min(1).max(1000).default(50),
+    /** Named by the plan upgrade prompt when set (FEAT-067 D9). */
+    SUPPORT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.email().optional()),
     /** Browsers PUT uploads here through presigned URLs (FEAT-015 §3.2). */
     QUARANTINE_BUCKET: z.string().min(3),
     /** The email channel (FEAT-036 §3): `in.<platform domain>` of the forwarding addresses. */

@@ -31,6 +31,7 @@ import {
   type IngestJobBody,
 } from '../src/index.js';
 import { makeXlsx } from './fixtures/xlsx.js';
+import { testPlan, unlimitedPlan } from './plan-fixture.js';
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -130,7 +131,7 @@ async function addSheet(
     createFileSource(
       dashboardKb(tx, TENANT_A, USER),
       { uploadId, fileName, sizeBytes: bytes.length, kind: 'spreadsheet' },
-      { fileLimit: 50 },
+      { plan: testPlan() },
     ),
   );
 }
@@ -314,9 +315,9 @@ describe('spreadsheet stages (KB-03; FEAT-016 §5.2–§5.8)', () => {
     const s = await addSheet(files, makeXlsx([['Product', 'Price']]));
     expect((await drain(s, files)).at(-1)).toEqual({ result: 'failed', failure: 'no_rows' });
     const failed = await sourceRow(s.id);
-    await expect(dash((ctx) => retrySource(ctx, s.id, failed.version))).rejects.toThrow(
-      NotRetryableError,
-    );
+    await expect(
+      dash((ctx) => retrySource(ctx, s.id, failed.version, { plan: unlimitedPlan })),
+    ).rejects.toThrow(NotRetryableError);
   });
 
   it('imports the confirmed rows as approved facts, with row results, provenance and audit (AC-5)', async () => {
@@ -458,7 +459,7 @@ describe('spreadsheet stages (KB-03; FEAT-016 §5.2–§5.8)', () => {
     expect(await factsOf(s.id)).toEqual([]);
     const failed = await sourceRow(s.id);
     expect(failed.mapping).not.toBeNull();
-    await dash((ctx) => retrySource(ctx, s.id, failed.version));
+    await dash((ctx) => retrySource(ctx, s.id, failed.version, { plan: unlimitedPlan }));
     expect(await drain(s, files)).toEqual([
       { result: 'next', stage: 'import' },
       { result: 'next', stage: 'promote' },
@@ -476,7 +477,7 @@ describe('spreadsheet stages (KB-03; FEAT-016 §5.2–§5.8)', () => {
     expect(await drain(s, files)).toEqual([{ result: 'failed', failure: 'no_valid_rows' }]);
     expect(await rowsOf(s.id).then((r) => r.every((x) => x.status === 'included'))).toBe(true);
     const failed = await sourceRow(s.id);
-    await dash((ctx) => retrySource(ctx, s.id, failed.version));
+    await dash((ctx) => retrySource(ctx, s.id, failed.version, { plan: unlimitedPlan }));
     expect(await drain(s, files)).toEqual([{ result: 'waiting', stage: 'map', rows: 8 }]);
     expect(await sourceRow(s.id)).toMatchObject({
       status: 'queued',

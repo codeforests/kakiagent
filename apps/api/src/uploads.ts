@@ -3,7 +3,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { UploadRequestBody, UploadTicket } from '@kaki/contracts';
 import { withTenant } from '@kaki/db';
 import { can } from '@kaki/identity';
-import { countFileSources, dashboardKb, FileLimitError, quarantineKey } from '@kaki/kb';
+import { quarantineKey } from '@kaki/kb';
+import { assertRoom } from '@kaki/tenancy/limits';
 import type { FastifyRequest } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import type { TenantSession } from './auth.js';
@@ -60,10 +61,8 @@ export function registerUploadRoutes(
     if (!can(s.role, 'kb.manage')) throw new ForbiddenError('kb.manage');
     const body = UploadRequestBody.parse(req.body);
     checkFile(body.fileName, body.sizeBytes);
-    const files = await withTenant(deps.dashboardDb, s.tenantId, (tx) =>
-      countFileSources(dashboardKb(tx, s.tenantId, s.userId)),
-    );
-    if (files >= deps.config.FILE_LIMIT) throw new FileLimitError('file limit');
+    // The plan's file limit (FEAT-067 §5.1); the source's creation checks it again.
+    await withTenant(deps.dashboardDb, s.tenantId, (tx) => assertRoom(tx, s.tenantId, 'files', 1));
     const uploadId = randomUUID();
     const expiresAt = new Date(Date.now() + UPLOAD_TTL_S * 1000);
     const { url, headers } = await deps.uploads.sign(

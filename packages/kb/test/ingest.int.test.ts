@@ -23,6 +23,7 @@ import {
   type StageJobBody,
   type PageFetcher,
 } from '../src/index.js';
+import { testPlan, unlimitedPlan } from './plan-fixture.js';
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -145,7 +146,9 @@ const dash = <T>(tenantId: string, fn: (ctx: ReturnType<typeof dashboardKb>) => 
   withTenant(tdb.zone('dashboard'), tenantId, (tx) => fn(dashboardKb(tx, tenantId, USER)));
 
 async function addSource(tenantId = TENANT_A, pageLimit = 100, url = `${ROOT}/`) {
-  return dash(tenantId, (ctx) => createWebsiteSource(ctx, parseWebsite(url), { pageLimit }));
+  return dash(tenantId, (ctx) =>
+    createWebsiteSource(ctx, parseWebsite(url), { pageLimit, plan: unlimitedPlan }),
+  );
 }
 
 const llm = gatewayFromConfig({ provider: 'fake', fakeScript: fakeExtractScript });
@@ -415,7 +418,7 @@ describe('extract and promote (KB-05, KB-12, KB-16; FEAT-012 §5.3–5.4)', () =
     await owner.query(`update outbox set dispatched_at = now() where group_key = $1`, [t.id]);
     // Retry runs it again as attempt 2 and, with the provider back, ends ready (AC-7).
     const failed = await source(t.id);
-    await dash(TENANT_B, (ctx) => retrySource(ctx, t.id, failed.version));
+    await dash(TENANT_B, (ctx) => retrySource(ctx, t.id, failed.version, { plan: unlimitedPlan }));
     const out = await drain({ id: t.id, tenantId: TENANT_B }, site.fetcher);
     expect(out.map((o) => o.result)).toEqual(['next', 'next', 'ready']);
     expect(await source(t.id)).toMatchObject({ status: 'ready', attempt: 2, facts_count: 5 });

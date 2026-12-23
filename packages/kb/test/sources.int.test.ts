@@ -7,7 +7,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   createFileSource,
   createWebsiteSource,
-  FileLimitError,
   NotRetryableError,
   quarantineKey,
   retryable,
@@ -23,9 +22,11 @@ import {
   SourceExistsError,
   searchVisitorFacts,
   SourceNotFoundError,
+  SourcePausedError,
   VersionConflictError,
   visitorKb,
 } from '../src/index.js';
+import { testPlan, unlimitedPlan } from './plan-fixture.js';
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -57,7 +58,9 @@ const dash = <T>(tenantId: string, fn: (ctx: ReturnType<typeof dashboardKb>) => 
   withTenant(tdb.zone('dashboard'), tenantId, (tx) => fn(dashboardKb(tx, tenantId, USER)));
 
 const add = (tenantId: string, url = 'https://www.kakibakery.sg/', subs: string[] = []) =>
-  dash(tenantId, (ctx) => createWebsiteSource(ctx, parseWebsite(url, subs), { pageLimit: 100 }));
+  dash(tenantId, (ctx) =>
+    createWebsiteSource(ctx, parseWebsite(url, subs), { pageLimit: 100, plan: unlimitedPlan }),
+  );
 
 /** The fact IDs a visitor turn's retrieval would see for the tenant (ADR-010). */
 const visitorHits = (tenantId: string) =>
@@ -187,9 +190,9 @@ describe('website sources (FEAT-012 §5.5)', () => {
 
   it('retries only a failed source, with its version, as a new attempt', async () => {
     const s = await add(TENANT_A);
-    await expect(dash(TENANT_A, (ctx) => retrySource(ctx, s.id, 1))).rejects.toBeInstanceOf(
-      InvalidStateError,
-    );
+    await expect(
+      dash(TENANT_A, (ctx) => retrySource(ctx, s.id, 1, { plan: unlimitedPlan })),
+    ).rejects.toBeInstanceOf(InvalidStateError);
     await owner.query(
       `update kb_sources set status = 'failed', stage = null, failure = 'no_pages', pages_found = 3 where id = $1`,
       [s.id],
@@ -199,10 +202,10 @@ describe('website sources (FEAT-012 §5.5)', () => {
        values ($1, $2, 1, 0, 'https://kakibakery.sg/', 'excluded', 'robots')`,
       [TENANT_A, s.id],
     );
-    await expect(dash(TENANT_A, (ctx) => retrySource(ctx, s.id, 2))).rejects.toBeInstanceOf(
-      VersionConflictError,
-    );
-    const r = await dash(TENANT_A, (ctx) => retrySource(ctx, s.id, 1));
+    await expect(
+      dash(TENANT_A, (ctx) => retrySource(ctx, s.id, 2, { plan: unlimitedPlan })),
+    ).rejects.toBeInstanceOf(VersionConflictError);
+    const r = await dash(TENANT_A, (ctx) => retrySource(ctx, s.id, 1, { plan: unlimitedPlan }));
     expect(r).toMatchObject({
       status: 'queued',
       stage: 'crawl',
@@ -312,7 +315,11 @@ describe('file sources (FEAT-015 §5.6, §5.7)', () => {
     fileName = 'Price list.pdf',
   ) =>
     dash(tenantId, (ctx) =>
-      createFileSource(ctx, { uploadId, fileName, sizeBytes: 2048 }, { fileLimit }),
+      createFileSource(
+        ctx,
+        { uploadId, fileName, sizeBytes: 2048 },
+        { plan: testPlan({ files: fileLimit }) },
+      ),
     );
   const jobs = async (id: string) =>
     (
@@ -360,7 +367,7 @@ describe('file sources (FEAT-015 §5.6, §5.7)', () => {
     await addFile(TENANT_A, '00000000-0000-4000-8000-0000000000f2', 2);
     await expect(
       addFile(TENANT_A, '00000000-0000-4000-8000-0000000000f3', 2),
-    ).rejects.toBeInstanceOf(FileLimitError);
+    ).rejects.toMatchObject({ metric: 'files', limit: 2, used: 2 });
     // Websites don't count towards the file limit.
     await add(TENANT_A);
     expect(
@@ -387,18 +394,22 @@ describe('file sources (FEAT-015 §5.6, §5.7)', () => {
     ]) {
       const v = (await failAs(failure, null)).rows[0].version;
       expect(retryable({ kind: 'file', status: 'failed', failure: failure as never })).toBe(false);
-      await expect(dash(TENANT_A, (ctx) => retrySource(ctx, s.id, v))).rejects.toBeInstanceOf(
-        NotRetryableError,
-      );
+      await expect(
+        dash(TENANT_A, (ctx) => retrySource(ctx, s.id, v, { plan: unlimitedPlan })),
+      ).rejects.toBeInstanceOf(NotRetryableError);
     }
     let v = (await failAs('scan_unavailable', null)).rows[0].version;
-    expect(await dash(TENANT_A, (ctx) => retrySource(ctx, s.id, v))).toMatchObject({
+    expect(
+      await dash(TENANT_A, (ctx) => retrySource(ctx, s.id, v, { plan: unlimitedPlan })),
+    ).toMatchObject({
       status: 'queued',
       stage: 'scan',
       attempt: 2,
     });
     v = (await failAs('extraction_unavailable', `files/${TENANT_A}/${s.id}`)).rows[0].version;
-    expect(await dash(TENANT_A, (ctx) => retrySource(ctx, s.id, v))).toMatchObject({
+    expect(
+      await dash(TENANT_A, (ctx) => retrySource(ctx, s.id, v, { plan: unlimitedPlan })),
+    ).toMatchObject({
       status: 'queued',
       stage: 'parse',
       attempt: 3,
@@ -441,5 +452,51 @@ describe('file sources (FEAT-015 §5.6, §5.7)', () => {
       event_type: 'kb_source.deleted',
       payload: { kind: 'file', facts: 1 },
     });
+  });
+});
+
+describe('plan limits on sources (FEAT-067 §5.1)', () => {
+  const site = (url: string, plan = testPlan({ pages: 100 })) =>
+    dash(TENANT_A, (ctx) => createWebsiteSource(ctx, parseWebsite(url), { pageLimit: 100, plan }));
+
+  it("a new website's crawl stops at the pages left; none left is refused", async () => {
+    const a = await site('https://a.kakibakery.sg/');
+    expect(a.pageLimit).toBe(100);
+    // Finished with 60 pages: 40 are left for the next one.
+    await owner.query(
+      `update kb_sources set status = 'ready', stage = null, pages_included = 60 where id = $1`,
+      [a.id],
+    );
+    const b = await site('https://b.kakibakery.sg/');
+    expect(b.pageLimit).toBe(40);
+    // b's crawl reserves its 40 while queued: nothing is left.
+    await expect(site('https://c.kakibakery.sg/')).rejects.toMatchObject({
+      metric: 'pages',
+      limit: 100,
+      used: 100,
+    });
+    expect((await site('https://d.kakibakery.sg/', testPlan({ pages: null }))).pageLimit).toBe(100);
+  });
+
+  it('a retried website re-reserves what is left; a paused source is never retried', async () => {
+    const a = await site('https://a.kakibakery.sg/');
+    await owner.query(
+      `update kb_sources set status = 'failed', stage = null, failure = 'site_unreachable', pages_included = 10 where id = $1`,
+      [a.id],
+    );
+    const b = await site('https://b.kakibakery.sg/'); // 90 left → reserves 90
+    expect(b.pageLimit).toBe(90);
+    // a counts its 10 included pages; nothing more is left, so it retries at 10.
+    const r = await dash(TENANT_A, (ctx) =>
+      retrySource(ctx, a.id, 1, { plan: testPlan({ pages: 100 }) }),
+    );
+    expect(r).toMatchObject({ status: 'queued', pageLimit: 10 });
+    await owner.query(
+      `update kb_sources set status = 'failed', stage = null, failure = 'site_unreachable', paused_at = now() where id = $1`,
+      [b.id],
+    );
+    await expect(
+      dash(TENANT_A, (ctx) => retrySource(ctx, b.id, 1, { plan: unlimitedPlan })),
+    ).rejects.toBeInstanceOf(SourcePausedError);
   });
 });

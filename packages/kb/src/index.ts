@@ -35,7 +35,7 @@ export {
   NotEditableError,
   EmbeddingUnavailableError,
   FactNotFoundError,
-  FileLimitError,
+  SourcePausedError,
   NotRetryableError,
   BadMappingError,
   GstRequiredError,
@@ -119,6 +119,7 @@ export {
   type SourceStatus,
   websiteOrigins,
 } from './sources.js';
+export type { GatedMetric, PlanGate } from './plan-gate.js';
 export {
   assertPublicHost,
   isPublicAddress,

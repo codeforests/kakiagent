@@ -21,8 +21,8 @@ export class SourceExistsError extends Error {
 export class GstRequiredError extends Error {}
 /** A file failed for a reason only a new upload fixes (FEAT-015 D7). */
 export class NotRetryableError extends Error {}
-/** The tenant has as many file sources as its plan holds (D2; FEAT-015 §3.2). */
-export class FileLimitError extends Error {}
+/** A source paused by a plan downgrade can't be retried until resumed (FEAT-067 D2). */
+export class SourcePausedError extends Error {}
 /** A column mapping the sheet can't take; the message says what to fix (FEAT-016 §5.6). */
 export class BadMappingError extends Error {}
 

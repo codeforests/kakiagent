@@ -40,6 +40,7 @@ import {
 } from '@kaki/kb';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { effectivePlan, planGate } from '@kaki/tenancy/limits';
 import type { TenantSession } from './auth.js';
 import { ForbiddenError } from './facts.js';
 import type { App, Deps } from './server.js';
@@ -169,12 +170,12 @@ export function registerSourceRoutes(
     const s = await manager(req);
     const body = await withKb(s, async (ctx) => {
       const [rows, counts] = await Promise.all([listSources(ctx), sourceFactCounts(ctx)]);
-      return { sources: rows.map((r) => toSource(r, counts.get(r.id))) };
+      const { limits } = await effectivePlan(ctx.tx, s.tenantId);
+      return { sources: rows.map((r) => toSource(r, counts.get(r.id))), fileLimit: limits.files };
     });
     return SourceList.parse({
       ...body,
       pageLimit: config.CRAWL_PAGE_LIMIT,
-      fileLimit: config.FILE_LIMIT,
       maxFileBytes: MAX_FILE_BYTES,
     });
   });
@@ -193,7 +194,7 @@ export function registerSourceRoutes(
             : CHAT_EXTENSIONS,
       );
       const source = await withKb(s, async (ctx) =>
-        withCounts(ctx, await createFileSource(ctx, body, { fileLimit: config.FILE_LIMIT })),
+        withCounts(ctx, await createFileSource(ctx, body, { plan: planGate })),
       );
       return reply.code(201).send(SourceResponse.parse({ source }));
     }
@@ -207,7 +208,10 @@ export function registerSourceRoutes(
     const source = await withKb(s, async (ctx) =>
       withCounts(
         ctx,
-        await createWebsiteSource(ctx, scope, { pageLimit: config.CRAWL_PAGE_LIMIT }),
+        await createWebsiteSource(ctx, scope, {
+          pageLimit: config.CRAWL_PAGE_LIMIT,
+          plan: planGate,
+        }),
       ),
     );
     return reply.code(201).send(SourceResponse.parse({ source }));
@@ -228,7 +232,7 @@ export function registerSourceRoutes(
     const id = sourceId(req.params.id);
     const { version } = RetrySourceBody.parse(req.body);
     const source = await withKb(s, async (ctx) =>
-      withCounts(ctx, await retrySource(ctx, id, version)),
+      withCounts(ctx, await retrySource(ctx, id, version, { plan: planGate })),
     );
     return SourceResponse.parse({ source });
   });

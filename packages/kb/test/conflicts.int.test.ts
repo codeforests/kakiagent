@@ -30,6 +30,7 @@ import {
   type DashboardKbContext,
   type FactInput,
 } from '../src/index.js';
+import { testPlan, unlimitedPlan } from './plan-fixture.js';
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -102,7 +103,10 @@ async function stagedSource(
   findings: { input: FactInput; confidence?: number }[],
 ) {
   const created = await inTx(tenantId, (ctx) =>
-    createWebsiteSource(ctx, parseWebsite(`https://${domain}/`), { pageLimit: 100 }),
+    createWebsiteSource(ctx, parseWebsite(`https://${domain}/`), {
+      pageLimit: 100,
+      plan: unlimitedPlan,
+    }),
   );
   await owner.query(
     `update kb_sources set status = 'processing', stage = 'promote', attempt = 1 where id = $1`,
