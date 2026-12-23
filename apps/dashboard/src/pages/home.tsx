@@ -1,29 +1,30 @@
-import { Button, EmptyState } from '@kaki/ui';
+import { Button, ErrorState } from '@kaki/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { api } from '../lib/api.ts';
 import { useToast } from '../lib/form.ts';
+import { updatedText, useHome } from '../lib/home.ts';
 import { finishedCount, stepByKey, stepNumber, STEPS, useProgress } from '../lib/onboarding.ts';
+import { HomeSkeleton, KbHealth, KpiTiles, NeedsYou, UsageCard } from './home-parts.tsx';
 
-/** Home (SCR-APP-012 arrives with FEAT-065). The skeleton points at the one live path. */
+/** Home (SCR-APP-013; DSH-01, DSH-08; FEAT-065 ui-design). */
 export function HomePage() {
   // "Setup saved…" from the wizard's Save and exit (FEAT-035).
   const [toast] = useToast();
+  const home = useHome();
   return (
     <>
-      <h1 className="page-title">Home</h1>
+      <div className="home-head">
+        <h1 className="page-title">Home</h1>
+        {home.data && (
+          <p className="home-head__updated" data-testid="home-updated">
+            {updatedText(home.data.generatedAt)}
+          </p>
+        )}
+      </div>
       <IncomingTransferNotice />
       <ContinueSetup />
-      <EmptyState
-        title="Your assistant is running locally"
-        action={
-          <Button asChild>
-            <Link to="/inbox">Open the inbox</Link>
-          </Button>
-        }
-      >
-        Send a message from the widget host page and it shows up in the inbox straight away.
-      </EmptyState>
+      <HomeDashboard home={home} />
       {toast && (
         <div className="toast" role="status">
           {toast}
@@ -31,6 +32,42 @@ export function HomePage() {
       )}
     </>
   );
+}
+
+function HomeDashboard({ home }: { home: ReturnType<typeof useHome> }) {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const manager = me.data?.role === 'owner' || me.data?.role === 'admin';
+  // A failed background refetch keeps the last data (it goes stale visibly via "Updated").
+  if (home.data) {
+    const view = home.data;
+    const side = view.kbHealth !== null || manager;
+    return (
+      <div className="home-dashboard">
+        <KpiTiles view={view} />
+        <div className={side ? 'home-grid' : 'home-grid home-grid--single'}>
+          <NeedsYou view={view} />
+          {side && (
+            <div className="home-side">
+              {view.kbHealth && <KbHealth kb={view.kbHealth} />}
+              {manager && <UsageCard />}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (home.isError)
+    return (
+      <ErrorState
+        title="Couldn’t load your dashboard."
+        action={
+          <Button variant="secondary" onClick={() => void home.refetch()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  return <HomeSkeleton tiles={me.data?.role === 'agent' ? 3 : 5} />;
 }
 
 /** FEAT-010: a pending ownership transfer to me (`/me.incomingTransfer`); not dismissible. */
