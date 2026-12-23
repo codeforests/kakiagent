@@ -1,0 +1,2 @@
+CREATE INDEX "approvals_tenant_created_idx" ON "approvals" USING btree ("tenant_id","created_at");--> statement-breakpoint
+CREATE INDEX "messages_tenant_created_idx" ON "messages" USING btree ("tenant_id","created_at");

@@ -3,7 +3,7 @@
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
 > Status: designed · Last updated: 2026-12-23 (design)
 
-- [ ] T1 — Schema and contracts: `0068_insights_indexes.sql` (two indexes, design §4) + Drizzle `index(...)` entries; contracts section "Insights" (`PlainDate`, `AnalyticsQuery`, `AnalyticsView`, design §3) (AC-1)
+- [x] T1 — Schema and contracts: `0068_insights_indexes.sql` (two indexes, design §4) + Drizzle `index(...)` entries; contracts section "Insights" (`PlainDate`, `AnalyticsQuery`, `AnalyticsView`, design §3) (AC-1)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes (migration applies; RLS suite unchanged); `pnpm --filter @kaki/contracts typecheck` passes.
 - [ ] T2 — Range and figures: `packages/analytics/src/insights.ts` `rangeOf`, `InvalidRange`, `insightsMetrics` (design §5.1, §5.2), exported from `@kaki/analytics` (AC-1–AC-7, AC-9)
       Done when: unit tests for `rangeOf` (1 and 366 days, 367 rejected, `from > to`, future `to`, SGT boundaries, week buckets from Monday, every bucket present); `packages/analytics/test/insights.int.test.ts` (FEAT-065's `metrics.int.test.ts` setup) covers the 23:59:59/00:00 SGT boundary (AC-1), trend by channel + tenant B (AC-2), top questions incl. a fact twice in one reply and non-answer replies (AC-3), unanswered by reason, ungrouped, topics order and `open` (AC-4), conversion with a superseded lead (AC-5), AI and staff medians/p90 on a hand-computed set + an unanswered escalation (AC-6), thumbs-down counts (AC-7), Agent own scope (AC-9); all with an explicit `now`.
