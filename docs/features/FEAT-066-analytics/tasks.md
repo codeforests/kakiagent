@@ -1,7 +1,7 @@
 # Tasks: FEAT-066 — Insights: analytics with date range and CSV; approval analytics
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-24 (build, UI)
+> Status: accepted · Last updated: 2026-12-23 (verify)
 
 - [x] T1 — Schema and contracts: `0068_insights_indexes.sql` (two indexes, design §4) + Drizzle `index(...)` entries; contracts section "Insights" (`PlainDate`, `AnalyticsQuery`, `AnalyticsView`, design §3) (AC-1)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes (migration applies; RLS suite unchanged); `pnpm --filter @kaki/contracts typecheck` passes.
