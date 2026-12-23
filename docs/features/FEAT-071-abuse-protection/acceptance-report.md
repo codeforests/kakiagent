@@ -7,7 +7,7 @@
 
 ## Verdict summary
 
-**Accepted.** Tests cover every acceptance criterion from AC-1 to AC-11, and the criteria are faithful to GOV-13, UC-20 (rate-limit exception) and UC-34. One gap in AC-6 coverage (the US$1 floor and a baseline shorter than 30 days, both named in T2's Done when) was closed with an added test, which passed against the code as built. Unit and integration tests were re-run here against real Postgres 16 + pgvector; E2E (`abuse-limits.e2e.ts`, axe on the Alerts page) and Terraform ran in GitHub CI (see CI). GOV-13 is partial only for what can't be checked before the first deployment: live WAF rules and the operator alert email through SES (MD), with Bot Control behind `profile = "full"` (ADR-023 C4).
+**Rework (R1).** One acceptance criterion fails: AC-11's E2E (`abuse-limits.e2e.ts:208`) finds the Alerts page 590 px wide at 375 px in Chromium and WebKit (CI run 169; Firefox passed). Cause, reproduced here with a stubbed-API render of the built console: the visually hidden `.sr-only` spans inside the table (the "Action" header and each Acknowledge button's hidden text) are `position: absolute`, and `.table-scroll` (`apps/operator/src/app.css:542`) is not positioned, so they escape the scroll region's clipping and widen the page (scrollWidth 595). Adding `position: relative` to `.table-scroll` brings it to 375. That is production CSS, so it goes back to a build session. Everything else passed: AC-1 to AC-10 by tests re-run here and in CI, and every CI job other than E2E on run 169. The E2E steps after line 208 (filter, acknowledge, Acknowledged view, second axe pass) have not run yet.
 
 ## Audit standard
 
@@ -26,8 +26,8 @@ Each AC is checked against its requirement text, then against the test that clai
 | AC-7 | GOV-13 operator alerted | `abuse-spend.int` each new alert emailed once to every active operator, none to the disabled one, no tenant contact data; a failed send counted once and not retried; scheduler `spend-alerts.test.ts` | Pass (live SES at MD) |
 | AC-8 | UC-34 | `operator.int` 401 without session; 52 open newest first with tenant names and `openCount`, 50 + cursor; state/kind/tenant filters, bad state 400; acknowledge once, one `alert.acknowledged` audit entry, idempotent, unknown 404; `rls.int` `app_dashboard`/`app_visitor` SELECT denied, `app_operator` can't UPDATE `kind`/`detail` | Pass |
 | AC-9 | GOV-13 WAF | `profiles.tftest.hcl`: launch has `widget-rate-per-ip` and `aws-known-bad-inputs`, no Bot Control; full adds `aws-bot-control`; CI Terraform job | Pass (live WAF at MD) |
-| AC-10 | SCR-WGT-002 rate-limited | widget `api.test.ts` 429 → `RateLimitedError` (body, then `Retry-After`, then 30 s), signals header only on create, en/zh notice; E2E keeps the text, shows the notice, Send disabled then back; `pnpm size`: loader unchanged 5.96 KB gz, panel 26.11 KB of 35 | Pass |
-| AC-11 | SCR-OPS-006 | operator `alerts.test.ts` kind and detail texts, URL filters, focus order; E2E operator sees the `message_limit` flag, acknowledges it with focus kept; axe at 1440 and 375 × 5000 | Pass |
+| AC-10 | SCR-WGT-002 rate-limited | (E2E part passed in run 169 in all three browsers) widget `api.test.ts` 429 → `RateLimitedError` (body, then `Retry-After`, then 30 s), signals header only on create, en/zh notice; E2E keeps the text, shows the notice, Send disabled then back; `pnpm size`: loader unchanged 5.96 KB gz, panel 26.11 KB of 35 | Pass |
+| AC-11 | SCR-OPS-006 | operator `alerts.test.ts` kind and detail texts, URL filters, focus order pass; E2E: operator sees the bakery's `message_limit` flag and axe passes at 1440, but at 375 × 5000 the page is 590 px wide (run 169, Chromium and WebKit) | **Fail (R1)** |
 
 ## Changed existing tests (reviewed, not weakened)
 
@@ -65,6 +65,7 @@ All run in this session (2026-12-23), `scripts/test-env.sh scripts/check-summary
 - F1 (MD): live WAF rule behaviour and SES delivery of alert emails are checked at the first deployment; Bot Control turns on with `profile = "full"` (ADR-023).
 - F2 (design D8): crawl-abuse reports on SCR-OPS-006 are not built (no intake); follow-up already in pending actions.
 - F3 (note): `operator_alerts` has no FK to `tenants`, so a purged tenant's alerts stay (numbers only; the console shows the tenant ID), the same as `operator_audit`. No PII, so no purge entry is due; `tenant_purge()` is unaffected.
+- **F4 (rework R1):** `.table-scroll` needs `position: relative` so absolutely positioned `.sr-only` children are clipped by the scroll region (STATE.md lesson from FEAT-075: `.sr-only` needs a positioned clipping ancestor). The same rule protects the audit table and any other table with hidden text in a cell.
 - Ken to review D3, D4, D6 and the T8 deviations (decision-log rows 116–121; pending actions).
 
 ## RTM
@@ -72,8 +73,9 @@ All run in this session (2026-12-23), `scripts/test-env.sh scripts/check-summary
 Test ref appended to:
 - GOV-13 (partial: live WAF rules and SES alert email at MD; Bot Control with the full profile).
 
-`node scripts/check-rtm.mjs FEAT-071 --stage verify`: `RTM check passed (FEAT-071).`
+`node scripts/check-rtm.mjs FEAT-071 --stage verify`: to be run on acceptance after R1 (Test ref already appended; `check-rtm FEAT-071` passes).
 
 ## CI
 
-CILINE
+- **Run 168** at `6966782` (build head): E2E failed in all three browsers in setup (`operator_alerts.tenant_id` does not exist) and the integration job on the Valkey limiter test (`resetMs`); both test-only, corrected in `90c7a82`. All other jobs green.
+- **Run 169** at `90c7a82`: format, lint, typecheck, unit, integration and coverage, build and widget budget, AI eval, Terraform, scans, workflow lint and E2E Firefox green; E2E Chromium and WebKit failed only `abuse-limits.e2e.ts:208` (page 590 px wide at 375 px, F4). 122 other specs passed in each browser.

@@ -1,15 +1,17 @@
 # Handoff: FEAT-071 — Abuse protection and spend alerts
-Branch: feat/FEAT-071-abuse-protection · PR: https://github.com/codeforests/kakiagent/pull/91 · Updated: 2026-12-23 by verify
-Stage done: verify (accepted)
-Next: merge PR #91 (M5 autonomous run), then FEAT-072 design — kickoff: "Design FEAT-072. Branch feat/FEAT-072-incidents (create it from main). Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage design."
+Branch: feat/FEAT-071-abuse-protection · PR: https://github.com/codeforests/kakiagent/pull/91 (draft) · Updated: 2026-12-23 by verify
+Stage done: verify (rework R1)
+Next: build (rework R1) — kickoff: "Build FEAT-071 (rework R1) on branch feat/FEAT-071-abuse-protection. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build. Fix acceptance-report.md F4 only."
 
 ## What the next stage needs
-- FEAT-072's design adds the FEAT-071 merge row to `docs/build/m5-decision-log.md`.
-- Verify added one test (`abuse-spend.int`: US$1 floor, 10-day baseline); no production code changed.
+- R1 = acceptance-report.md F4: add `position: relative` to `.table-scroll` in `apps/operator/src/app.css` (~line 542). Cause: absolutely positioned `.sr-only` spans in table cells escape the scroll region, so the Alerts page is 590 px wide at 375 px (CI run 169, Chromium and WebKit; Firefox passed). Reproduced and fix confirmed with a stubbed-API render of the built console (scrollWidth 595 → 375).
+- Check it the same way: build the console, render `/alerts` at 375 × 5000 with `/ops/v1/me` and `/ops/v1/alerts` stubbed (two open alerts), assert `scrollWidth` ≤ 375; also `/audit` still fine.
+- Verify already corrected two test-only bugs (E2E setup column `target_tenant_id`; Valkey limiter int test `resetMs`/`peek`) and added an AC-6 test; all other checks pass. No other production change is needed.
+- Then: re-verify (fresh verify thread) runs CI once; on green, sets `tasks.md` to accepted, flips the report verdict, updates STATE.md (still pre-verify on this branch) and merges under the M5 rule.
 
 ## Left to CI or later
-- Live WAF rules and SES alert email at MD; Bot Control with `profile = "full"`.
-- governance `anchors`/`tenant-purge` and api `uploads.int` need containers; run in CI.
+- The E2E steps after `abuse-limits.e2e.ts:208` (filter, acknowledge, Acknowledged view, second axe) haven't run yet.
+- Live WAF rules and SES alert email at MD.
 
 ## Pending for Ken
 - Non-blocking review: D3, D4, D6 and the T8 deviations (decision-log rows 116–121; pending-actions.md).
