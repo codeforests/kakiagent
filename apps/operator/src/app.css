@@ -540,6 +540,8 @@ section.card:not(.channel-card, .settings-group),
   color: var(--color-pending-default);
 }
 .table-scroll {
+  /* Positioned so absolutely positioned .sr-only text in cells is clipped here (FEAT-071 F4). */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
 }
