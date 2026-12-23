@@ -3261,6 +3261,50 @@
       },
       "status": "designed",
       "designed_at": "2026-12-23"
+    },
+    "SCR-APP-034": {
+      "name": "Insights",
+      "surface": "APP",
+      "feature": "FEAT-066",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-066-analytics/ui-design.md#scr-app-034--insights-owner-admin-agent-own-stats",
+        "supplements": []
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "no data yet",
+          "business (Owner/Admin)",
+          "own stats (Agent)",
+          "agent with approval rights",
+          "custom range invalid",
+          "weekly buckets (> 92 days)",
+          "unanswered all answered",
+          "approvals empty",
+          "csv preparing",
+          "csv failed",
+          "375 px stacked lists"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /api/v1/analytics",
+        "GET /api/v1/analytics/export",
+        "GET /api/v1/me"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "No mockup: built code-native from ui-design.md with FEAT-065/076 patterns (FEAT-066 D11, M5 run)",
+          "design.md §9 data-visualisation palette stays open: single accent hue per small multiple (FEAT-066 D10)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-23"
     }
   }
 }
