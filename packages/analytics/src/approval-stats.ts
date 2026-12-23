@@ -10,11 +10,11 @@ import {
   type AnalyticsView,
   type ApprovalLine,
 } from '@kaki/contracts';
-import type { InsightsRange } from './insights.js';
 
 export interface ApprovalStatsInput {
   tenantId: string;
-  range: InsightsRange;
+  /** The range's instants (`rangeOf`): approvals created in `[start, end)`. */
+  range: { start: Date; end: Date };
   /** Own scope (an Agent with approval rights): only their decisions (D3). */
   decidedBy?: string;
 }
