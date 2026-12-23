@@ -50,6 +50,8 @@ export interface Texts {
   handoffOffer: string;
   /** FEAT-038: no other channel is live. */
   handoffNone: string;
+  /** FEAT-071 (GOV-13): the conversation is over its per-minute message limit. */
+  rateLimited: string;
 }
 
 /**
@@ -133,7 +135,8 @@ type FixedKeys =
   | 'withdrawNone'
   | 'dataRequest'
   | 'handoffOffer'
-  | 'handoffNone';
+  | 'handoffNone'
+  | 'rateLimited';
 
 const FIXED: Record<ReplyLanguage, Pick<Texts, FixedKeys>> = {
   en: {
@@ -172,6 +175,8 @@ const FIXED: Record<ReplyLanguage, Pick<Texts, FixedKeys>> = {
       `I've passed your request about your personal data to the ${b} team. They'll get back to you.`,
     handoffOffer: 'Sure. Where would you like to continue?',
     handoffNone: 'For now we can only chat here.',
+    rateLimited:
+      "You're sending messages faster than we can answer. Please wait a minute, then try again.",
   },
   zh: {
     escalation: '我先跟团队确认一下，稍后回复您。',
@@ -199,6 +204,7 @@ const FIXED: Record<ReplyLanguage, Pick<Texts, FixedKeys>> = {
     dataRequest: (b: string) => `我已把您关于个人资料的请求转给 ${b} 团队，他们会尽快回复您。`,
     handoffOffer: '好的。您想在哪里继续聊？',
     handoffNone: '目前我们只能在这里聊天。',
+    rateLimited: '您发送消息的速度太快，我们来不及回复。请稍等一分钟再试。',
   },
 };
 
