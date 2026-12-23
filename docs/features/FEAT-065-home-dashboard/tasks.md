@@ -1,7 +1,7 @@
 # Tasks: FEAT-065 — Home dashboard: KPIs, "Needs you", KB health
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-23 (build UI, T4–T6 done)
+> Status: accepted · Last updated: 2026-12-23 (verify: accepted)
 
 - [x] T1 — Schema and contracts: `0067_home_metrics.sql` (the three indexes, design §4) + Drizzle `index(...)` entries; contracts section "Home dashboard" (`KpiCount`, `KpiRate`, `NeedsYouItem`, `HomeView`, design §3) (AC-1)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes (migration applies; RLS suite unchanged); `pnpm --filter @kaki/contracts typecheck` passes.

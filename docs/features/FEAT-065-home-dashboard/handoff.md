@@ -1,19 +1,15 @@
 # Handoff: FEAT-065 — Home dashboard: KPIs, "Needs you", KB health
-Branch: feat/FEAT-065-home-dashboard · PR: https://github.com/codeforests/kakiagent/pull/89 (draft) · Updated: 2026-12-23 by build (UI)
-Stage done: build (T1–T6 of 6), status developer-done
-Next: verify — kickoff: "Verify FEAT-065 on branch feat/FEAT-065-home-dashboard. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
+Branch: feat/FEAT-065-home-dashboard · PR: https://github.com/codeforests/kakiagent/pull/89 · Updated: 2026-12-23 by verify
+Stage done: verify (accepted)
+Next: design FEAT-066 — kickoff: "Design FEAT-066 on branch feat/FEAT-066-analytics. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage design."
 
 ## What the next stage needs
-- UI: `pages/home.tsx` + `pages/home-parts.tsx`, display rules in `lib/home.ts` (unit 12/12), `['home']` invalidated in `lib/realtime.ts` (conversation, approval, reconnect); CSS block "FEAT-065" at the end of `app.css`.
-- Approval kind labels reuse `headingOf`/`KIND_LABEL` ("Promise" for commitment, as the Approvals queue), not ui-design's "Commitment".
-- "Needs you" count pill = escalations + approvals totals + review counts (facts to review, conflicts, open corrections).
-- New tenant: when conversations are 0 in both windows every count tile's caption is "No conversations yet".
-- Approval urgency = SLA within 30 min or past (backend deviation, tasks.md).
-- Old Home empty state ("Your assistant is running locally") is gone; no E2E referenced it.
-- Full local checks passed at the build head (format, lint, typecheck, unit 2189); integration from the backend session (tasks.md evidence).
+- Acceptance report: `acceptance-report.md` (AC-1..AC-10 pass; one E2E correction for unlimited meters, `14f4a68`).
+- FEAT-066 may move Home's live counts onto its rollups (design D1, §8); `homeMetrics` in `@kaki/analytics` returns raw counts for reuse.
+- AGT-15 must write `thumbs_down` corrections for the AI-resolution clause.
 
 ## Left to CI or later
-- `e2e/tests/home.e2e.ts` (3 tests) and its axe runs are unrun: first run is verify's GitHub CI. Watch: AC-9 relies on "Talk to a person" in the widget creating an escalation (as escalation.e2e.ts) and the Escalations tile rising by 1 within 30 s; tile clicks assume the inbox keeps `?view=closed|escalated` in the URL.
+- Nothing: GitHub CI run 166 at `14f4a68` all green.
 
 ## Pending for Ken
 - Non-blocking: D1, D3, D6 at his next decision-log review (rows 102–107; pending-actions.md).
