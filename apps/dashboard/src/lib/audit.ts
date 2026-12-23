@@ -183,6 +183,7 @@ export const EVENT_TEXT: Record<string, string> = {
   'escalation.routing_updated': 'Escalation routing changed',
   'export.completed': 'Data export ready',
   'export.downloaded': 'Downloaded the data export',
+  'analytics.exported': 'Insights exported',
   'export.expired': 'Data export expired and was deleted',
   'export.failed': 'Data export failed',
   'export.requested': 'Requested a full data export',
