@@ -220,8 +220,12 @@ test('a fast visitor is held politely; the operator sees and acknowledges the fl
   expect(await ops.evaluate(() => document.activeElement === document.body)).toBe(false);
 
   // Under Acknowledged it says who and when.
-  await ops.getByRole('radio', { name: 'Acknowledged', exact: true }).check();
+  // The radios follow the URL, so React re-renders them a tick after the click: click, then
+  // wait for the checked state (as insights.e2e.ts does), rather than check()'s instant test.
+  const acknowledged = ops.getByRole('radio', { name: 'Acknowledged', exact: true });
+  await acknowledged.click();
   await expect(ops).toHaveURL(/state=acknowledged/);
+  await expect(acknowledged).toBeChecked();
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(/Acknowledged by .+, \d{1,2} \w{3} \d{4}/);
   await expect(row.getByRole('button', { name: /^Acknowledge/ })).toHaveCount(0);
