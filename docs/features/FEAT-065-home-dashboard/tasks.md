@@ -3,7 +3,7 @@
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
 > Status: designed · Last updated: 2026-12-23 (design)
 
-- [ ] T1 — Schema and contracts: `0067_home_metrics.sql` (the three indexes, design §4) + Drizzle `index(...)` entries; contracts section "Home dashboard" (`KpiCount`, `KpiRate`, `NeedsYouItem`, `HomeView`, design §3) (AC-1)
+- [x] T1 — Schema and contracts: `0067_home_metrics.sql` (the three indexes, design §4) + Drizzle `index(...)` entries; contracts section "Home dashboard" (`KpiCount`, `KpiRate`, `NeedsYouItem`, `HomeView`, design §3) (AC-1)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes (migration applies; RLS suite unchanged); `pnpm --filter @kaki/contracts typecheck` passes.
 - [ ] T2 — Metrics: `packages/analytics/src/metrics.ts` `homeMetrics` and `windowsOf` (design §5.1), exported from `@kaki/analytics`; add `@kaki/tenancy` to analytics deps (dependency-cruiser stays clean) (AC-1–AC-4, AC-6, AC-7)
       Done when: unit test for `windowsOf` boundaries; `packages/analytics/test/metrics.int.test.ts` (helpers from `code-map.md` Tests) covers: both windows and the boundary row (AC-1), every not-resolved reason and the decided-before-close approval (AC-2), superseded leads excluded and after-hours with and without hours set (AC-3), pending/overdue approvals and `canApprove` false (AC-4), Agent own scope (AC-6), needs-you order, caps and totals, resolved/decided excluded (AC-7), a second tenant's rows never counted; all with an explicit `now`.

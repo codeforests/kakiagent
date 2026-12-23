@@ -381,6 +381,10 @@ export const conversations = pgTable(
     index('conversations_contact_idx').on(t.tenantId, t.contactId),
     index('conversations_tenant_last_message_idx').on(t.tenantId, t.lastMessageAt.desc()),
     index('conversations_tenant_created_idx').on(t.tenantId, t.createdAt),
+    /** FEAT-065: Home's AI resolution rate counts closed conversations per window. */
+    index('conversations_tenant_closed_idx')
+      .on(t.tenantId, t.closedAt)
+      .where(sql`${t.closedAt} is not null`),
     index('conversations_tenant_flagged_idx')
       .on(t.tenantId, t.flaggedAt.desc())
       .where(sql`${t.flaggedAt} is not null`),
@@ -2084,6 +2088,8 @@ export const escalations = pgTable(
     index('escalations_assignee_idx')
       .on(t.tenantId, t.assigneeUserId)
       .where(sql`${t.resolvedAt} is null`),
+    /** FEAT-065: Home's escalation KPI per window. */
+    index('escalations_tenant_created_idx').on(t.tenantId, t.createdAt),
     check('escalations_source_ck', sql`${t.source} in (${inList(ESCALATION_SOURCES)})`),
     check(
       'escalations_resolution_ck',
@@ -2357,6 +2363,8 @@ export const leads = pgTable(
     uniqueIndex('leads_one_open_uq')
       .on(t.tenantId, t.contactId)
       .where(sql`${t.status} in ('new', 'contacted') and ${t.supersededBy} is null`),
+    /** FEAT-065: Home's leads KPI per window. */
+    index('leads_tenant_created_idx').on(t.tenantId, t.createdAt),
     /** FEAT-039 D6: a merged contact's second open lead points at the survivor's. */
     foreignKey({
       name: 'leads_superseded_by_fk',

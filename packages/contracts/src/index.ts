@@ -5555,3 +5555,69 @@ export const PlanChangeResult = z.object({
   detail: OpsTenantDetail,
 });
 export type PlanChangeResult = z.infer<typeof PlanChangeResult>;
+
+// ---- Home dashboard (DSH-01, DSH-08 Home part; FEAT-065 §3) -----------------------------------
+
+const HomeTime = z.iso.datetime({ offset: true });
+/** A count for the last 7 days and the 7 days before. */
+export const KpiCount = z.object({ value: z.int().min(0), previous: z.int().min(0) });
+export type KpiCount = z.infer<typeof KpiCount>;
+/** AI resolution (SRS §1.4): resolved ÷ closed, per window; the dashboard does the division. */
+export const KpiRate = z.object({
+  resolved: z.int().min(0),
+  closed: z.int().min(0),
+  previousResolved: z.int().min(0),
+  previousClosed: z.int().min(0),
+});
+export type KpiRate = z.infer<typeof KpiRate>;
+export const NeedsYouItem = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('escalation'),
+    conversationId: z.uuid(),
+    channel: ConversationChannel,
+    contactName: z.string().nullable(),
+    urgent: z.boolean(),
+    afterHours: z.boolean(),
+    since: HomeTime,
+    mine: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('approval'),
+    approvalId: z.uuid(),
+    approvalKind: ApprovalKind,
+    contactName: z.string().nullable(),
+    slaDueAt: HomeTime,
+    urgent: z.boolean(),
+  }),
+]);
+export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
+/** `GET /api/v1/home`. `scope: 'own'` is an Agent's view (D3): business-wide figures are null. */
+export const HomeView = z.object({
+  scope: z.enum(['business', 'own']),
+  generatedAt: HomeTime,
+  /** now − 7 days; the previous window is the 7 days before it. */
+  windowStart: HomeTime,
+  kpis: z.object({
+    conversations: KpiCount,
+    aiResolution: KpiRate.nullable(),
+    escalations: KpiCount,
+    /** `afterHours` null = no opening hours set (D6). */
+    leads: KpiCount.extend({ afterHours: z.int().min(0).nullable() }).nullable(),
+    pendingApprovals: z.object({ value: z.int().min(0), overdue: z.int().min(0) }).nullable(),
+  }),
+  needsYou: z.object({
+    /** At most 5 escalations, then at most 5 approvals (D5). */
+    items: z.array(NeedsYouItem).max(10),
+    escalations: z.int().min(0),
+    approvals: z.int().min(0),
+  }),
+  kbHealth: z
+    .object({
+      needsReview: z.int().min(0),
+      conflicts: z.int().min(0),
+      overdueFacts: z.int().min(0),
+      openCorrections: z.int().min(0),
+    })
+    .nullable(),
+});
+export type HomeView = z.infer<typeof HomeView>;
