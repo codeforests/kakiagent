@@ -470,7 +470,7 @@ describe('the queue', () => {
       totalCents: 59_500,
     });
     expect(summaryOf(list.items[1]!, now)).toMatchObject({ breached: false, urgent: true });
-    const decided = await dash((tx) => listApprovals(tx, TENANT_A, { view: 'decided' }));
+    const decided = await dash((tx) => listApprovals(tx, TENANT_A, { view: 'decided', now }));
     expect(decided.items.every((r) => r.status !== 'pending')).toBe(true);
     expect(decided.items.length).toBeGreaterThan(0);
   });
