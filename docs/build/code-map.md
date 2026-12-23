@@ -43,6 +43,7 @@ Each layer has its own section below, so read only the ones a task touches: `gre
 - FEAT-045 adds `0046_suggestions.sql` (`suggestions`, dashboard zone only; `corrections_reply_edit_uq`).
 - FEAT-044 adds `0045_escalations.sql` (`escalations`, `escalation_routing`, `escalation_candidates()` for member IDs from the visitor zone, `inbox_queue_escalation_reminders()`).
 - FEAT-065 adds `0067_home_metrics.sql` (indexes only: Home's 14-day counts; no new table).
+- FEAT-066 adds `0068_insights_indexes.sql` (two indexes for Insights' range queries; no new table).
 - `pnpm db:generate`, then add RLS, grants and checks by hand in the same or the next migration.
 - New tenant table: forced RLS + policy, name in `TENANT_SCOPED_TABLES` (end of schema.ts), a case in `packages/db/test/rls.int.test.ts`.
 - Views such as `visitor_facts` are in the SQL migrations.
@@ -58,6 +59,7 @@ A new logical model goes in `LogicalModel` and both registries, and the fake pro
 ### Domain
 
 - FEAT-065: analytics `metrics.ts` (`homeMetrics` for `GET /home`: 7-day KPIs vs the 7 days before, AI resolution per SRS §1.4, "Needs you" items, KB health; `windowsOf`); analytics depends on `@kaki/tenancy` and `@kaki/contracts`.
+- FEAT-066: analytics `insights.ts` (`rangeOf` → `InvalidRange`, SGT days, week buckets over 92 days; `insightsMetrics` with the Agent's `own` scope and null rules), `approval-stats.ts` (`approvalStats`, pure `editChangesOf`), `insights-csv.ts` (`insightsCsv` long format, aggregates and fact labels only).
 - FEAT-067: limits only in tenancy `admin/plans.ts` (`PLAN_LIMITS`, `PLAN_FEATURES`, `PLAN_FAIR_USE`; contracts `PLAN_CATALOGUE` is a tested copy for the dashboard's comparison); `limits.ts` (`@kaki/tenancy/limits`: `planUsage`, `assertRoom` → `PlanLimitError`, `planView`), kb reaches them through a `PlanGate` port; downgrades in `admin/downgrade.ts` (operator: `changePlan` pending/now, `cancelPending`, `planPreview`) and `downgrade.ts` (dashboard: preview with the default selection, save, apply, resume).
 - FEAT-010: identity `ownership.ts` (request, cancel, accept via `ownership_swap`, decline; capability `tenant.ownership`), tenancy `deletion.ts` (`scheduleDeletion` closes channels, cancels a transfer, revokes support; `restoreDeletion`; `deletionOf`), channels `deletion.ts` (`closeChannelsForDeletion`), governance `tenant-purge/` (`runTenantPurge` with `ArchiveStore`/`ObjectPurgeStore` ports, `TENANT_OBJECT_PREFIXES`, `sweepTenantDeletions` + the 7-day reminder).
 - agent: see "Agent pipeline" below.
@@ -97,6 +99,7 @@ A new logical model goes in `LogicalModel` and both registries, and the fake pro
 
 ### API
 
+- FEAT-066: `insights.ts` `registerInsightRoutes` (`GET /analytics`, `GET /analytics/export` audited `analytics.exported`; labels via kb `factLabel` and inbox `gapQuestions`).
 - FEAT-067: `plan.ts` `registerPlanRoutes` (`/plan*`; capability `plan.choose` for the Owner); `app.ts` maps `PlanLimitError` → 409 `plan_limit`; operator `plan-preview`, `PUT …/plan` → `PlanChangeResult`, `DELETE …/plan/pending` (step-up) in `operator.ts`.
 - FEAT-010: `ownership.ts` (`/ownership*`, the target answers under `incoming`) and `tenant-deletion.ts`; `sessionFrom(req, { allowDeleting })` refuses every other tenant route with 403 `tenant_deleting` while scheduled (exports stay open for the Owner); realtime refuses `/ws` with 4403 `tenant_deleting`; `role_changed` on both members' channels after an accept.
 - FEAT-063: `support-access.ts` (dashboard grants, Owner + `requireReauth`) and `support-ops.ts` (`/ops/v1/tenants/:id/support/*`: session check → `withSupport` → reused inbox/kb reads with `supportKb`, one audit entry per read in both logs); grant/session logic in `@kaki/identity/support`.
@@ -123,7 +126,7 @@ A new logical model goes in `LogicalModel` and both registries, and the fake pro
 - FEAT-067: Plan and usage (SCR-APP-046) `pages/plan.tsx` at `/settings/plan` (cards: pending change with the Owner's `Chooser` keyed on the preview's fetch time, plan, usage `Meter`s, comparison table/stacked list, paused with Resume); helpers and texts in `lib/plan.ts` (`usePlan` shared by every caller, `planLimitOf`, `limitReached`, `keepTotals`/`overOf`, `planBanner`, `pausedMaps`); `pages/plan-limit-prompt.tsx` (`PlanLimitPrompt`, `PausedChip`) used by Add website/files/chat, Channels and Sources/Source; banner 2 `usePlanBanner` in `shell/banners.tsx` (session-dismissed in `sessionStorage`); `Meter` lives in `@kaki/ui` (the operator's `FairUseMeter` wraps it); plan audit texts read the payload (`eventText(code, payload)`).
 - No `components/` folder: page parts are files in `pages/` (`coach-chat.tsx`, `review-card.tsx`, `answer-compare.tsx` shared by Replay and Correction), shared ones in `packages/ui/src` (button, form-dialog, confirm-dialog, slide-over, states, skip-link). `lib/api.ts` is one `api` object of typed calls (`getJson`/`request(method, path, ZodShape, body)`, `ApiError`); per-area helpers in `lib/<area>.ts`.
 - Unit tests are `lib/*.test.ts` (Vitest, `--project unit`, since FEAT-027); pages are tested by E2E.
-- Placeholders in `placeholder.tsx` name their feature.
+- FEAT-066: Insights (SCR-APP-034) `pages/insights.tsx` at `/insights?from&to` (range in the URL, invalid → last 30 days with `replace`; Download CSV via `save`) + `pages/insights-parts.tsx` (`RangeBar` segmented radios + custom dates, `SummaryTiles` non-link `.kpi--static`, `ChannelTrend` with SVG `BarSeries` on one shared y-scale and a "Show as table" table/stacked list, `TopQuestions`, `UnansweredTopics`, `ResponseTimes`, `Conversion`, `Feedback`, `ApprovalStats`); pure date and text helpers in `lib/insights.ts` (plain `YYYY-MM-DD` strings, `sgtToday`; no `Temporal`). The last placeholder went with it (`placeholder.tsx` removed). CSS block "FEAT-066" at the end of `app.css`.
 - Page-wide banners (design.md `banner`) go in `shell/banners.tsx` (FEAT-034: degraded channel, fed by `useChannels` in `lib/channels.ts`; FEAT-057 adds AI paused as another hook in the same list, above it; the top-bar AI status pill and the kill-switch dialog are `shell/ai-status.tsx`, fed by `useAiStatus` in `lib/ai-status.ts`).
 - **Sensitive actions** wrap their `mutationFn` in `useReauthGuard().guard(fn)` (`lib/reauth.ts`, FEAT-006): on 403 `reauth_required` it opens `shell/reauth-dialog.tsx` (which also holds `ReauthProvider`, mounted in `AppShell`) and re-runs `fn` once on success; `ReauthCancelled` means show nothing.
 - Two-step screens: `pages/two-step*.tsx`, `pages/account.tsx`, `pages/team.tsx`.

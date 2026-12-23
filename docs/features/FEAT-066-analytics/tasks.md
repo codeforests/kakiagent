@@ -1,7 +1,7 @@
 # Tasks: FEAT-066 — Insights: analytics with date range and CSV; approval analytics
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: in build (T1–T4 done) · Last updated: 2026-12-23 (build, backend)
+> Status: developer-done · Last updated: 2026-12-24 (build, UI)
 
 - [x] T1 — Schema and contracts: `0068_insights_indexes.sql` (two indexes, design §4) + Drizzle `index(...)` entries; contracts section "Insights" (`PlainDate`, `AnalyticsQuery`, `AnalyticsView`, design §3) (AC-1)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes (migration applies; RLS suite unchanged); `pnpm --filter @kaki/contracts typecheck` passes.
@@ -19,7 +19,7 @@
 - [x] T6 — E2E `e2e/tests/insights.e2e.ts`: Owner opens Insights, switches 7 days → 90 days → custom and the URL and range caption follow (AC-11); a conversation the spec creates appears in the widget trend total (AC-2); Download CSV returns a file whose header and conversation total match the page (AC-10); Agent sees the own-stats view without top questions, unanswered, conversion, feedback (AC-9); axe at 1440 and 375 × 5000 for both (wait for no `main [aria-busy="true"]`) (AC-11)
       Done when: the spec type-checks; it runs in the verify stage's GitHub CI (no local stack).
       Note: E2E inputs must not depend on the time of day (STATE.md, run 153); compare totals before/after the spec's own conversation rather than absolute counts (seeded data varies by spec order).
-- [ ] T7 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-066`; `code-map.md` entries (Schema 0068, Domain analytics `insights.ts`/`approval-stats.ts`/`insights-csv.ts`, API `insights.ts`, Dashboard Insights parts); status `developer-done`
+- [x] T7 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-066`; `code-map.md` entries (Schema 0068, Domain analytics `insights.ts`/`approval-stats.ts`/`insights-csv.ts`, API `insights.ts`, Dashboard Insights parts); status `developer-done`
 
 ## Verification evidence
 
@@ -28,3 +28,6 @@
 - T3: `approval-stats.test.ts` (each change kind, label-keyed lines, no-change edit, unparsable) and `insights-csv.test.ts` (BOM, CRLF, header, formula prefix, marker strings absent, null sections omitted) PASS; approvals integration cases (cohort counts, mean 270 / median 210, edit changes, latest reasons, Agent's own decisions) PASS. analytics: 13 unit, 27 integration.
 - T4: `apps/api/test/insights.int.test.ts` 5 PASS (labels incl. "Removed fact", newest gap question, Agent own view, five `invalid_range` cases + 401, CSV headers/figures/markers absent, `analytics.exported` payload `{ from, to, scope }`, no audit on a refused export). `pnpm lint` and `pnpm format:check` PASS; api and dashboard typecheck PASS.
 - Deviation: `approvalStats` takes `range: { start, end }` (not `InsightsRange`) to avoid an import cycle with `insights.ts` (dependency-cruiser).
+- T5 (62cd6f9): `lib/insights.test.ts` 18 unit PASS (SGT today, real dates, presets, preset-of, range errors, URL default, texts, durations, percent, approval rate, busiest/summary, period, empty). Stubbed-API Playwright render (Owner and Agent, 1440 and 375 × 5000): presets/custom/back drive the URL and caption, invalid custom focuses From, Apply keeps focus, CSV download named from the header, no page scroll at 375 (fixed a fieldset min-content overflow), axe 0 violations at all four.
+- T6: `e2e/tests/insights.e2e.ts` (4 tests) lint + typecheck PASS; not run here (no local stack): runs in the verify stage's GitHub CI. The Agent test takes over and replies in a new conversation first, so its own view isn't the empty state.
+- T7: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (217 files, 2,218 tests) PASS; `check-rtm FEAT-066` PASS; code-map entries added; `placeholder.tsx` removed (Insights was the last placeholder).
