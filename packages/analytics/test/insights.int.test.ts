@@ -348,3 +348,114 @@ describe('Agent own stats (AC-9)', () => {
     expect(m.responseTimes.ai).toBeNull();
   });
 });
+
+const terms = (price: number, note = 'Friday') => ({
+  lines: [
+    {
+      factId: null,
+      factVersion: null,
+      label: 'Cake',
+      unit: null,
+      quantity: 1,
+      unitPriceCents: price,
+    },
+  ],
+  discountPct: 0,
+  note,
+});
+
+async function approval(
+  t: string,
+  o: {
+    status: string;
+    created?: Date;
+    decideAfter?: number;
+    by?: string;
+    final?: object;
+    reason?: string;
+  },
+) {
+  const c = await conv(t, IN);
+  const created = o.created ?? IN;
+  const decided = o.decideAfter === undefined ? null : seconds(created, o.decideAfter);
+  await q(
+    `insert into approvals (tenant_id, conversation_id, kind, request, draft, final, prices, created_at,
+                            sla_due_at, expires_at, status, decided_at, decided_by, reason)
+     values ($1, $2, 'quote', '{}', $3, $4, '[]', $5, $6, $6, $7, $8, $9, $10)`,
+    [
+      t,
+      c,
+      JSON.stringify(terms(4500)),
+      o.final ? JSON.stringify(o.final) : null,
+      created,
+      seconds(created, 86_400),
+      o.status,
+      decided,
+      o.by ?? (decided ? OWNER : null),
+      o.reason ?? null,
+    ],
+  );
+}
+
+describe('approval analytics (AC-8)', () => {
+  it('counts the cohort created in the range, decide times, edit changes and latest reasons', async () => {
+    await approval(TENANT_A, { status: 'approved', decideAfter: 60 });
+    await approval(TENANT_A, {
+      status: 'edited_approved',
+      decideAfter: 120,
+      final: terms(4000, 'Saturday'),
+      reason: 'Regular customer',
+      created: seconds(IN, 10),
+    });
+    await approval(TENANT_A, {
+      status: 'edited_approved',
+      decideAfter: 600,
+      final: terms(4200),
+      reason: '  ',
+      created: seconds(IN, 20),
+    });
+    await approval(TENANT_A, {
+      status: 'rejected',
+      decideAfter: 300,
+      reason: 'Too far',
+      created: seconds(IN, 30),
+      by: AGENT,
+    });
+    await approval(TENANT_A, { status: 'pending' });
+    await approval(TENANT_A, { status: 'expired' });
+    await approval(TENANT_A, { status: 'undeliverable', decideAfter: 5 });
+    await approval(TENANT_A, { status: 'approved', decideAfter: 60, created: OUT }); // outside
+    await approval(TENANT_B, { status: 'approved', decideAfter: 60 });
+    const a = (await metrics()).approvals!;
+    expect(a).toMatchObject({
+      created: 7,
+      pending: 1,
+      approved: 1,
+      editedApproved: 2,
+      rejected: 1,
+      expired: 1,
+      undeliverable: 1,
+      // Decided: 60, 120, 600, 300 → mean 270, median 210.
+      meanDecideSeconds: 270,
+      medianDecideSeconds: 210,
+      editChanges: [
+        { change: 'price', count: 2 },
+        { change: 'note', count: 1 },
+      ],
+    });
+    expect(a.latestReasons.map((r) => [r.status, r.reason])).toEqual([
+      ['rejected', 'Too far'],
+      ['edited_approved', 'Regular customer'],
+    ]);
+    expect((await metrics({ canApprove: false })).approvals).toBeNull();
+  });
+
+  it('gives an Agent with approval rights only their own decisions', async () => {
+    await approval(TENANT_A, { status: 'approved', decideAfter: 60 });
+    await approval(TENANT_A, { status: 'rejected', decideAfter: 90, reason: 'No', by: AGENT });
+    const a = (await metrics({ role: 'agent', userId: AGENT, canApprove: true })).approvals!;
+    expect(a.created).toBe(1);
+    expect(a.rejected).toBe(1);
+    expect(a.medianDecideSeconds).toBe(90);
+  });
+});

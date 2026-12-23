@@ -29,3 +29,5 @@ export {
   type InsightsMetrics,
   type InsightsRange,
 } from './insights.js';
+export { approvalStats, editChangesOf, type ApprovalStatsInput } from './approval-stats.js';
+export { csvCell, INSIGHTS_CSV_HEADER, insightsCsv, insightsCsvFileName } from './insights-csv.js';

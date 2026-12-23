@@ -6,6 +6,7 @@
  */
 import { sql, type Tx } from '@kaki/db';
 import { ConversationChannel, type AnalyticsQuery, type AnalyticsView } from '@kaki/contracts';
+import { approvalStats } from './approval-stats.js';
 
 const DAY_MS = 86_400_000;
 const SGT_OFFSET_MS = 8 * 3_600_000;
@@ -98,11 +99,8 @@ export type InsightsMetrics = Omit<AnalyticsView, 'topQuestions' | 'unanswered' 
 const num = (v: unknown) => Number(v ?? 0);
 const secs = (v: unknown) => (v === null || v === undefined ? null : Math.round(Number(v)));
 
-/** Every figure of `GET /api/v1/analytics` except approvals (`approvalStats`) and labels. */
-export async function insightsMetrics(
-  tx: Tx,
-  input: InsightsInput,
-): Promise<Omit<InsightsMetrics, 'approvals'>> {
+/** Every figure of `GET /api/v1/analytics` except labels. */
+export async function insightsMetrics(tx: Tx, input: InsightsInput): Promise<InsightsMetrics> {
   const { tenantId: t, userId: me, range: r } = input;
   const business = input.role !== 'agent';
   const start = r.start.toISOString();
@@ -296,5 +294,8 @@ export async function insightsMetrics(
     conversion,
     responseTimes: { ai, staff },
     feedback,
+    approvals: input.canApprove
+      ? await approvalStats(tx, { tenantId: t, range: r, ...(business ? {} : { decidedBy: me }) })
+      : null,
   };
 }
