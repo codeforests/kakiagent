@@ -1049,3 +1049,10 @@ section.card:not(.channel-card, .settings-group),
     max-width: 100%;
   }
 }
+
+/* FEAT-067: the Plan card's actions (Change plan, Cancel plan change). */
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
