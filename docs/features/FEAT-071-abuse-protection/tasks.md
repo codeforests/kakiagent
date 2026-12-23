@@ -1,9 +1,9 @@
 # Tasks: FEAT-071 — Abuse protection and spend alerts
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: designed · Last updated: 2026-12-23 (design)
+> Status: in progress · Last updated: 2026-12-23 (build, backend)
 
-- [ ] T1 — Schema and contracts: `0069_abuse_protection.sql` (`operator_alerts`, grants, `kaki_ops_alerts` functions `ops_raise_alert`, `ops_spend_sweep`, `ops_alerts_to_email`, `ops_alert_recipients`; notice kind `rate_limited`; design §4) + Drizzle table; contracts section "Abuse protection" (`RateLimited`, `OPS_ALERT_KINDS`, `OpsAlert`, `OpsAlertQuery`, `OpsAlertList`, notice kind, operator audit action) and the Zod-free `@kaki/contracts/signals` entry (`WIDGET_SIGNALS_HEADER`, `parseSignals`, `formatSignals`) (AC-4, AC-8)
+- [x] T1 — Schema and contracts: `0069_abuse_protection.sql` (`operator_alerts`, grants, `kaki_ops_alerts` functions `ops_raise_alert`, `ops_spend_sweep`, `ops_alerts_to_email`, `ops_alert_recipients`; notice kind `rate_limited`; design §4) + Drizzle table; contracts section "Abuse protection" (`RateLimited`, `OPS_ALERT_KINDS`, `OpsAlert`, `OpsAlertQuery`, `OpsAlertList`, notice kind, operator audit action) and the Zod-free `@kaki/contracts/signals` entry (`WIDGET_SIGNALS_HEADER`, `parseSignals`, `formatSignals`) (AC-4, AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes, with new cases: `app_dashboard` and `app_visitor` can't SELECT `operator_alerts`, `app_operator` can't UPDATE `kind`/`detail`, `ops_raise_alert` from `app_visitor` rejects `spend_spike`, dedupe key upsert updates `detail` until `emailed_at`; `parseSignals` unit tests (each field, cap, malformed → null); `pnpm --filter @kaki/contracts typecheck` passes.
 - [ ] T2 — Spend sweep and alert email: `ops_spend_sweep` rule (design §5.4) tested through governance `abuse/spend.ts` (`sweepSpend(outboxDb, now)`) and `abuse/email.ts` (`emailOperatorAlerts(outboxDb, mailer, consoleUrl)`); scheduler `spend-alerts.ts` (`SPEND_SWEEP_MS`, `.env.example`) (AC-6, AC-7)
       Done when: `packages/governance/test/spend-alerts.int.test.ts` covers 3.01 vs 3.00 on a 30-day US$1 baseline, the US$1 floor, a 3-day-old tenant at US$4.99/US$5.00, 10-day-old tenant (`baselineDays` 10), SGT 23:59:59/00:00 boundaries, a second sweep inserting nothing, another tenant's events, a deleting tenant skipped; emails: one per alert per active operator, disabled operator none, no second email, body has no contact data; explicit `now` everywhere.
@@ -28,3 +28,5 @@
 - [ ] T10 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-071`; `code-map.md` entries (Schema 0069, Domain governance `abuse/`, tenancy `admin/alerts.ts`, Workers `spend-alerts.ts`, API `widget-limits.ts` + ops alerts, agent turn limit in "Agent pipeline", Widget rate-limited state, Operator Alerts); status `developer-done`
 
 ## Verification evidence
+
+- T1: `@kaki/contracts` typecheck + unit 150/150 (new `abuse.test.ts`, `signals.test.ts`; `support-access.test.ts` now expects 0064's list without FEAT-071's `alert.acknowledged`); `@kaki/db` typecheck; `rls.int.test.ts` "operator alerts" (zone grants, `ops_raise_alert` kind/tenant/key guards, counts frozen once emailed) and schema guard pass. `ops_raise_alert` accepts only the three abuse kinds from any caller (spend only via `ops_spend_sweep`).

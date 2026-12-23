@@ -303,6 +303,8 @@ export const NOTICE_KINDS = [
   'text_only',
   'handoff_recap',
   'handoff_moved',
+  // FEAT-071: the conversation is over its per-minute message limit (GOV-13).
+  'rate_limited',
 ] as const;
 /** Embedding dimensions: Cohere Embed Multilingual v3 (ADR-019). */
 export const EMBEDDING_DIMENSIONS = 1024;
@@ -3349,6 +3351,8 @@ export const OPS_AUDIT_ACTIONS = [
   'support.session_started',
   'support.session_ended',
   'support.viewed',
+  // FEAT-071 §3.
+  'alert.acknowledged',
 ] as const;
 
 /**
@@ -3482,6 +3486,45 @@ export const operatorAudit = pgTable(
       sql.raw(
         `"operator_audit"."action" in (${OPS_AUDIT_ACTIONS.map((a) => `'${a}'`).join(', ')})`,
       ),
+    ),
+  ],
+);
+
+/** Operator alert kinds (GOV-13, FEAT-071 §3); the same list as contracts `OPS_ALERT_KINDS`. */
+export const OPS_ALERT_KINDS = [
+  'spend_spike',
+  'conversation_limit',
+  'message_limit',
+  'automation_suspect',
+] as const;
+
+/**
+ * Spend spikes and abuse flags for the operators (GOV-13, FEAT-071 §4). A platform table like
+ * `operator_audit`: not tenant-scoped, no FK to tenants (a purge leaves the PII-free row),
+ * numbers only in `detail`. Written only through the `kaki_ops_alerts` functions; `app_operator`
+ * reads it and sets the acknowledgement.
+ */
+export const operatorAlerts = pgTable(
+  'operator_alerts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind', { enum: OPS_ALERT_KINDS }).notNull(),
+    targetTenantId: uuid('target_tenant_id').notNull(),
+    /** `spend:<tenant>:<sgt-day>` or `<kind>:<tenant>:<sgt-hour>`. */
+    dedupeKey: text('dedupe_key').notNull().unique(),
+    detail: jsonb('detail').$type<Record<string, unknown>>().notNull(),
+    raisedAt: timestamp('raised_at', { withTimezone: true }).notNull().defaultNow(),
+    emailedAt: timestamp('emailed_at', { withTimezone: true }),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+    acknowledgedBy: uuid('acknowledged_by').references(() => operators.id),
+  },
+  (t) => [
+    index('operator_alerts_open_idx').on(t.acknowledgedAt.asc().nullsFirst(), t.raisedAt.desc()),
+    index('operator_alerts_tenant_idx').on(t.targetTenantId, t.raisedAt.desc()),
+    check('operator_alerts_kind_ck', sql`${t.kind} in (${inList(OPS_ALERT_KINDS)})`),
+    check(
+      'operator_alerts_ack_ck',
+      sql`(${t.acknowledgedAt} is null) = (${t.acknowledgedBy} is null)`,
     ),
   ],
 );

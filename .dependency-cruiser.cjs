@@ -36,6 +36,7 @@ module.exports = {
           '^packages/contracts/src/lead-check\\.ts$',
           '^packages/contracts/src/quote\\.ts$',
           '^packages/contracts/src/audit\\.ts$',
+          '^packages/contracts/src/signals\\.ts$',
         ],
       },
     },

@@ -8235,3 +8235,93 @@ describe('plans, limits and downgrades (FEAT-067)', () => {
     expect(conv[0].period).toMatch(/^\d{4}-\d{2}$/);
   });
 });
+
+describe('operator alerts (FEAT-071 §4, AC-8)', () => {
+  const key = (kind: string, t: string) => `${kind}:${t}:2026-12-23T10`;
+
+  it('tenant zones cannot read or write operator_alerts; only app_operator reads it', async () => {
+    for (const role of [
+      'app_dashboard',
+      'app_agent_visitor',
+      'app_outbox',
+      'app_identity',
+    ] as const)
+      for (const stmt of [
+        `select * from operator_alerts`,
+        `insert into operator_alerts (kind, target_tenant_id, dedupe_key, detail) values ('message_limit', '${TENANT_A}', 'x', '{}')`,
+      ])
+        await expect(
+          asRole(role, TENANT_A, (c) => c.query(stmt)),
+          `${role}: ${stmt}`,
+        ).rejects.toThrow(/permission denied/);
+    await asRole('app_operator', null, (c) => c.query(`select count(*) from operator_alerts`));
+    for (const stmt of [
+      `insert into operator_alerts (kind, target_tenant_id, dedupe_key, detail) values ('message_limit', '${TENANT_A}', 'x', '{}')`,
+      `update operator_alerts set detail = '{}'`,
+      `delete from operator_alerts`,
+    ])
+      await expect(
+        asRole('app_operator', null, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+  });
+
+  it('ops_raise_alert takes abuse kinds for the transaction tenant and updates counts until emailed', async () => {
+    const k = key('message_limit', TENANT_A);
+    /** Like asRole, but commits. */
+    const commit = async (
+      role: 'app_agent_visitor' | 'app_outbox',
+      t: string | null,
+      fn: (c: pg.Client) => Promise<unknown>,
+    ) => {
+      const c = new pg.Client({ connectionString: tdb.urlFor(role) });
+      await c.connect();
+      try {
+        await c.query('begin');
+        if (t) await c.query(`select set_config('app.tenant_id', $1, true)`, [t]);
+        await fn(c);
+        await c.query('commit');
+      } finally {
+        await c.end();
+      }
+    };
+    const raise = (c: pg.Client, kind: string, t: string, dedupe: string, n: number) =>
+      c.query(`select ops_raise_alert($1, $2, $3, $4::jsonb)`, [kind, t, dedupe, { refused: n }]);
+    await expect(
+      asRole('app_agent_visitor', TENANT_A, (c) =>
+        raise(c, 'spend_spike', TENANT_A, key('spend_spike', TENANT_A), 1),
+      ),
+    ).rejects.toThrow(/not allowed/);
+    await expect(
+      asRole('app_agent_visitor', TENANT_A, (c) =>
+        raise(c, 'message_limit', TENANT_B, key('message_limit', TENANT_B), 1),
+      ),
+    ).rejects.toThrow(/tenant mismatch/);
+    await expect(
+      asRole('app_agent_visitor', TENANT_A, (c) =>
+        raise(c, 'message_limit', TENANT_A, key('conversation_limit', TENANT_A), 1),
+      ),
+    ).rejects.toThrow(/bad dedupe key/);
+    await expect(
+      asRole('app_dashboard', TENANT_A, (c) => raise(c, 'message_limit', TENANT_A, k, 1)),
+    ).rejects.toThrow(/permission denied/);
+
+    await commit('app_agent_visitor', TENANT_A, (c) => raise(c, 'message_limit', TENANT_A, k, 10));
+    await commit('app_outbox', null, (c) => raise(c, 'message_limit', TENANT_A, k, 12));
+    const detail = async () =>
+      (
+        await owner.query(
+          `select kind, target_tenant_id, detail from operator_alerts where dedupe_key = $1`,
+          [k],
+        )
+      ).rows;
+    expect(await detail()).toEqual([
+      { kind: 'message_limit', target_tenant_id: TENANT_A, detail: { refused: 12 } },
+    ]);
+    // Emailed: later counts no longer change it.
+    await owner.query(`update operator_alerts set emailed_at = now() where dedupe_key = $1`, [k]);
+    await commit('app_agent_visitor', TENANT_A, (c) => raise(c, 'message_limit', TENANT_A, k, 99));
+    expect((await detail())[0].detail).toEqual({ refused: 12 });
+    await owner.query(`delete from operator_alerts`);
+  });
+});

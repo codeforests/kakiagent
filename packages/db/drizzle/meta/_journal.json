@@ -484,6 +484,13 @@
       "when": 1798056466126,
       "tag": "0068_insights_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798060437465,
+      "tag": "0069_abuse_protection",
+      "breakpoints": true
     }
   ]
 }

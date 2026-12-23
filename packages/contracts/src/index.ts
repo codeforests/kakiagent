@@ -9,6 +9,7 @@ import {
 } from './audit.js';
 
 export * from './lead-check.js';
+export * from './signals.js';
 
 // ---- Shared shapes ---------------------------------------------------------------
 
@@ -143,6 +144,8 @@ export const Message = z.object({
       'text_only',
       'handoff_recap',
       'handoff_moved',
+      // FEAT-071: the visitor is sending faster than the per-conversation limit (GOV-13).
+      'rate_limited',
     ])
     .nullable(),
   /** A consent or lead-form card under an agent reply (FEAT-049); absent or null: none. */
@@ -4881,6 +4884,8 @@ export const OPS_AUDIT_ACTIONS = [
   'support.session_started',
   'support.session_ended',
   'support.viewed',
+  // FEAT-071 §3: an operator acknowledged an alert.
+  'alert.acknowledged',
 ] as const;
 export type OpsAuditAction = (typeof OPS_AUDIT_ACTIONS)[number];
 export const OPS_PAGE_SIZE = 50;
@@ -5741,3 +5746,76 @@ export const AnalyticsView = z.object({
     .nullable(),
 });
 export type AnalyticsView = z.infer<typeof AnalyticsView>;
+
+// ---- Abuse protection (GOV-13; FEAT-071 §3) ---------------------------------------------------
+// The widget's 429 body and the operator Alerts list. Alerts carry numbers only (ADR-014 spirit).
+
+/** 429 on `POST /widget/v1/conversations` and `…/messages`; `Retry-After` carries the same. */
+export const RateLimited = z.object({
+  error: z.literal('rate_limited'),
+  /** English; the widget shows its own localised text. */
+  message: z.string(),
+  retryAfterSeconds: z.int().min(1).max(3600),
+});
+export type RateLimited = z.infer<typeof RateLimited>;
+
+/** The same list as the `operator_alerts_kind_ck` check. */
+export const OPS_ALERT_KINDS = [
+  'spend_spike',
+  'conversation_limit',
+  'message_limit',
+  'automation_suspect',
+] as const;
+export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number];
+
+/** An SGT hour, `YYYY-MM-DDTHH` (the alert's bucket). */
+const SgHour = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}$/);
+const Usd = z.number().min(0);
+
+export const OpsAlertDetail = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('spend_spike'),
+    day: SgDate,
+    todayUsd: Usd,
+    averageUsd: Usd,
+    /** today ÷ average, two decimals; null when the tenant has no baseline (under 7 days). */
+    ratio: z.number().min(0).nullable(),
+    baselineDays: z.int().min(0).max(30),
+  }),
+  z.object({ kind: z.literal('conversation_limit'), hour: SgHour, refused: z.int().min(1) }),
+  z.object({
+    kind: z.literal('message_limit'),
+    hour: SgHour,
+    refused: z.int().min(1),
+    visitors: z.int().min(1),
+  }),
+  z.object({ kind: z.literal('automation_suspect'), hour: SgHour, conversations: z.int().min(1) }),
+]);
+export type OpsAlertDetail = z.infer<typeof OpsAlertDetail>;
+
+export const OpsAlert = z.object({
+  id: z.uuid(),
+  kind: z.enum(OPS_ALERT_KINDS),
+  tenant: OpsRef,
+  raisedAt: OpsTime,
+  detail: OpsAlertDetail,
+  acknowledged: z.object({ at: OpsTime, by: OpsRef }).nullable(),
+});
+export type OpsAlert = z.infer<typeof OpsAlert>;
+
+export const OPS_ALERT_STATES = ['open', 'acknowledged', 'all'] as const;
+export type OpsAlertState = (typeof OPS_ALERT_STATES)[number];
+export const OpsAlertQuery = z.strictObject({
+  state: z.enum(OPS_ALERT_STATES).default('open'),
+  kind: z.enum(OPS_ALERT_KINDS).optional(),
+  tenant: z.uuid().optional(),
+  cursor: z.string().min(1).max(200).optional(),
+});
+export type OpsAlertQuery = z.infer<typeof OpsAlertQuery>;
+export const OpsAlertList = z.object({
+  alerts: z.array(OpsAlert),
+  nextCursor: z.string().nullable(),
+  /** Open alerts across all tenants and kinds, for the nav count. */
+  openCount: z.int().min(0),
+});
+export type OpsAlertList = z.infer<typeof OpsAlertList>;
