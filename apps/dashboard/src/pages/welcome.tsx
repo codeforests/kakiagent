@@ -42,7 +42,8 @@ export function WelcomePage() {
       // user straight back here.
       queryClient.setQueryData<Me>(
         ['me'],
-        (old) => old && { ...old, role: 'owner', tenant: { ...tenant, deletion: null } },
+        (old) =>
+          old && { ...old, role: 'owner', tenant: { ...tenant, deletion: null, plan: null } },
       );
       await navigate('/setup', { replace: true });
       void queryClient.invalidateQueries({ queryKey: ['me'] });

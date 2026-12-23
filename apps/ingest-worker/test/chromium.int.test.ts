@@ -9,6 +9,7 @@ import {
   runIngestJob,
   type IngestJobBody,
   type PageFetcherFactory,
+  type PlanGate,
 } from '@kaki/kb';
 import { gatewayFromConfig } from '@kaki/llm-gateway';
 import pg from 'pg';
@@ -22,6 +23,9 @@ import {
   productLine,
 } from '../fixtures/site.js';
 import { chromiumFetchers, parseHostMap, type ChromiumFetchers } from '../src/chromium.js';
+
+/** No plan limits here; FEAT-067's limits have their own tests in kb and tenancy. */
+const NO_LIMITS: PlanGate = { room: async () => null, assertRoom: async () => {} };
 
 // CI installs playwright-core's Chromium; elsewhere CHROMIUM_EXECUTABLE_PATH can name one.
 const executablePath = process.env.CHROMIUM_EXECUTABLE_PATH || undefined;
@@ -150,6 +154,7 @@ describe('ingest worker end to end on the fixture site (AC-2, AC-4, AC-11)', () 
     return withTenant(tdb.zone('dashboard'), TENANT_A, (tx) =>
       createWebsiteSource(dashboardKb(tx, TENANT_A, 'user-owner-1'), parseWebsite(ROOT), {
         pageLimit,
+        plan: NO_LIMITS,
       }),
     );
   }

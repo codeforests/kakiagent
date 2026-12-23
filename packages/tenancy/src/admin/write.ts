@@ -1,5 +1,5 @@
 import type { OpsTenantDetail, PendingDowngrade, SuspendReason } from '@kaki/contracts';
-import { sql, withTenant, type Tx, type ZoneDb } from '@kaki/db';
+import { sql, type Tx, type ZoneDb } from '@kaki/db';
 import { audit, auditCode } from '@kaki/governance';
 import { operatorAudit } from '@kaki/identity/operators';
 import {
@@ -13,7 +13,9 @@ import { planUsage } from '../limits.js';
 import { cancelPendingIn, schedule } from './downgrade.js';
 import { fitsPlan, type PlanTier } from './plans.js';
 import { tenantDetail } from './read.js';
-import { inTenant } from './tenant-tx.js';
+import { inTenant, type OperatorActor } from './tenant-tx.js';
+
+export type { OperatorActor };
 
 /**
  * Plan changes and suspension (DSH-06; FEAT-070 §5.2, D8, D9). Each runs in one transaction
@@ -21,10 +23,6 @@ import { inTenant } from './tenant-tx.js';
  * suspension columns: the conditional update, the tenant-chain entry (codes only, never the
  * note) and the operator-audit row (with the note) commit or roll back together.
  */
-export interface OperatorActor {
-  operatorId: string;
-  ip?: string | null | undefined;
-}
 
 interface Current extends Record<string, unknown> {
   status: 'active' | 'suspended';

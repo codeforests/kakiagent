@@ -9,3 +9,9 @@ export async function inTenant<T>(opDb: ZoneDb, tenantId: string, fn: (tx: Tx) =
   if (!UUID_RE.test(tenantId)) throw new TenantNotFoundError();
   return withTenant(opDb, tenantId, fn);
 }
+
+/** Who made an operator change (the operator and their IP for the operator audit). */
+export interface OperatorActor {
+  operatorId: string;
+  ip?: string | null | undefined;
+}

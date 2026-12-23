@@ -9,7 +9,7 @@ import { TenantNotFoundError } from './errors.js';
 import { DOWNGRADE_NOTICE_DAYS, PLAN_LIMITS, type PlanTier } from './plans.js';
 import { tenantDetail } from './read.js';
 import { inTenant } from './tenant-tx.js';
-import type { OperatorActor } from './write.js';
+import type { OperatorActor } from './tenant-tx.js';
 
 /**
  * Pending downgrades, the operator's side (DSH-07; FEAT-067 §3, §5.2): the preview before a
