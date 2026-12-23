@@ -158,6 +158,7 @@ import { ownershipErrorReply, registerOwnershipRoutes } from './ownership.js';
 import { registerSupportAccessRoutes, supportErrorReply } from './support-access.js';
 import { registerTenantDeletionRoutes } from './tenant-deletion.js';
 import { registerPlanRoutes } from './plan.js';
+import { registerHomeRoutes } from './home.js';
 import {
   AttestationRequiredError,
   FileTooLargeError,
@@ -810,6 +811,7 @@ export async function buildApp(deps: Deps) {
   registerOwnershipRoutes(app, deps, sessionFrom);
   registerTenantDeletionRoutes(app, deps, sessionFrom);
   registerPlanRoutes(app, deps, sessionFrom);
+  registerHomeRoutes(app, deps, sessionFrom);
   await registerOperatorRoutes(app, deps);
 
   return app;
