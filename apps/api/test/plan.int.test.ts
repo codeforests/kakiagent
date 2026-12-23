@@ -328,3 +328,82 @@ describe('plan and usage (FEAT-067 §3)', () => {
     expect((await verifyChain(tdb.zone('dashboard'), tenant)).ok).toBe(true);
   });
 });
+
+/**
+ * Acceptance additions (FEAT-067 verify): AC-5 through `/me` and `GET /plan` for a trial tenant,
+ * and AC-2's "seats are not limited" on a Starter tenant already at its file and channel limits.
+ */
+describe('trial and seats (FEAT-067 acceptance: AC-2, AC-5)', () => {
+  const newTenant = async (plan: string, assigned: boolean, daysOld: number) => {
+    const id = randomUUID();
+    const slug = `acc-${id.slice(0, 8)}`;
+    await owner.query(
+      `insert into tenants (id, slug, name, widget_key, plan, plan_assigned_at, created_at)
+       values ($1, $2, 'Acc Co', $3, $4, ${assigned ? 'now()' : 'null'}, now() - make_interval(days => $5))`,
+      [id, slug, `wk_${slug}`, plan, daysOld],
+    );
+    const user = await owner.query<{ id: string }>(
+      `insert into users (email) values ($1) returning id`,
+      [`owner@${slug}.test`],
+    );
+    await owner.query(
+      `insert into memberships (tenant_id, user_id, role) values ($1, $2, 'owner')`,
+      [id, user.rows[0]!.id],
+    );
+    return { id, cookie: await sessionCookie(tdb, `owner@${slug}.test`) };
+  };
+
+  it('a 13-day-old tenant reads trial with trialEndsAt; at 15 days trial_ended on Growth limits', async () => {
+    const young = await newTenant('growth', false, 13);
+    const me = await call('GET', '/api/v1/me', young.cookie);
+    expect(me.statusCode).toBe(200);
+    const plan = me.json().tenant.plan as { tier: string; state: string; trialEndsAt: string };
+    expect(plan).toMatchObject({ tier: 'growth', state: 'trial' });
+    const ends = Date.parse(plan.trialEndsAt) - Date.now();
+    expect(ends).toBeGreaterThan(0.9 * 86_400_000);
+    expect(ends).toBeLessThan(1.1 * 86_400_000);
+    expect((await call('GET', '/api/v1/plan', young.cookie)).json()).toMatchObject({
+      state: 'trial',
+      trialEndsAt: plan.trialEndsAt,
+    });
+
+    const old = await newTenant('growth', false, 15);
+    expect((await call('GET', '/api/v1/me', old.cookie)).json().tenant.plan).toMatchObject({
+      tier: 'growth',
+      state: 'trial_ended',
+      trialEndsAt: expect.any(String),
+    });
+    expect((await call('GET', '/api/v1/plan', old.cookie)).json()).toMatchObject({
+      plan: 'growth',
+      state: 'trial_ended',
+      limits: { pages: 500, files: 200, channels: null },
+    });
+  });
+
+  it('a Starter tenant at its file and channel limits can still invite (seats are unlimited)', async () => {
+    const t = await newTenant('starter', true, 30);
+    await owner.query(
+      `insert into kb_sources (tenant_id, kind, name, upload_key, file_size, created_by, status)
+       select $1, 'file', 'f' || g || '.pdf', 'up/' || gen_random_uuid(), 10, 'u', 'ready'
+         from generate_series(1, 50) g`,
+      [t.id],
+    );
+    await owner.query(
+      `insert into channel_connections (tenant_id, kind, state, state_changed_at, offline_mode)
+       values ($1, 'email', 'live', now(), 'message')`,
+      [t.id],
+    );
+    const usage = (await call('GET', '/api/v1/plan', t.cookie)).json();
+    expect(usage).toMatchObject({
+      usage: { files: { used: 50, limit: 50 }, channels: { used: 1, limit: 1 } },
+    });
+    expect((await ticket(t.cookie)).statusCode).toBe(409);
+    for (const role of ['admin', 'agent']) {
+      const res = await call('POST', '/api/v1/team/invitations', t.cookie, {
+        email: `${role}-${t.id.slice(0, 8)}@acc.test`,
+        role,
+      });
+      expect(res.statusCode).toBe(201);
+    }
+  });
+});
