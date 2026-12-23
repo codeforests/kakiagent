@@ -65,7 +65,10 @@ test('the Owner sees the tiles, Knowledge health and usage, and tiles link to th
 
     // The usage meters carry the same figures as GET /plan (AC-8).
     const plan = (await (await page.request.get('/api/v1/plan')).json()) as {
-      usage: Record<'conversations' | 'pages' | 'files' | 'channels', { used: number }>;
+      usage: Record<
+        'conversations' | 'pages' | 'files' | 'channels',
+        { used: number; limit: number | null }
+      >;
     };
     const usage = page.getByTestId('home-usage');
     for (const [label, key] of [
@@ -73,11 +76,20 @@ test('the Owner sees the tiles, Knowledge health and usage, and tiles link to th
       ['Website pages', 'pages'],
       ['Files', 'files'],
       ['Channels', 'channels'],
-    ] as const)
-      await expect(usage.getByRole('meter', { name: label, exact: true })).toHaveAttribute(
-        'aria-valuetext',
-        new RegExp(`^${plan.usage[key].used.toLocaleString('en-SG')} `),
-      );
+    ] as const) {
+      const { used, limit } = plan.usage[key];
+      const count = used.toLocaleString('en-SG');
+      // An unlimited figure has no track (no meter role): the count and "Unlimited" in text.
+      if (limit === null)
+        await expect(
+          usage.locator('.kaki-meter').filter({ hasText: new RegExp(`^${label}`) }),
+        ).toContainText(`${count} · Unlimited`);
+      else
+        await expect(usage.getByRole('meter', { name: label, exact: true })).toHaveAttribute(
+          'aria-valuetext',
+          new RegExp(`^${count} of ${limit.toLocaleString('en-SG')} `),
+        );
+    }
     await expect(usage.getByRole('link', { name: 'See plan and usage' })).toHaveAttribute(
       'href',
       '/settings/plan',
