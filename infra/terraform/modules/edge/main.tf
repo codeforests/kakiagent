@@ -179,11 +179,30 @@ resource "aws_wafv2_web_acl" "this" {
       sampled_requests_enabled   = true
     }
   }
+  # Known bad inputs (FEAT-071 §5.6): exploit patterns such as Log4j and bad Host headers.
+  rule {
+    name     = "aws-known-bad-inputs"
+    priority = 3
+    override_action {
+      none {}
+    }
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+        vendor_name = "AWS"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-known-bad-inputs"
+      sampled_requests_enabled   = true
+    }
+  }
   # The common rule set's 8 KB body limit everywhere but `/hooks/*` (FEAT-037 §5.6): a
   # Telegram update can be larger, and the api caps a webhook body at 64 KB itself.
   rule {
     name     = "body-size"
-    priority = 4
+    priority = 6
     action {
       block {}
     }
@@ -220,11 +239,10 @@ resource "aws_wafv2_web_acl" "this" {
       sampled_requests_enabled   = true
     }
   }
-  # The basic rate rule until FEAT-071 adds per-route limits. Bot Control is deferred
-  # in the launch profile until abuse appears (ADR-023 C4).
+  # The basic rate rule for every route; the widget has its own tighter one below.
   rule {
     name     = "rate-per-ip"
-    priority = 3
+    priority = 4
     action {
       block {}
     }
@@ -238,6 +256,67 @@ resource "aws_wafv2_web_acl" "this" {
       cloudwatch_metrics_enabled = true
       metric_name                = "${var.name}-rate"
       sampled_requests_enabled   = true
+    }
+  }
+  # GOV-13 (FEAT-071 §5.6, D3): a per-IP limit on the widget API, a backstop to the api's
+  # per-visitor and per-tenant limits (which fail open on a Valkey error, D6).
+  rule {
+    name     = "widget-rate-per-ip"
+    priority = 5
+    action {
+      block {}
+    }
+    statement {
+      rate_based_statement {
+        limit              = var.widget_rate_limit_per_5_min
+        aggregate_key_type = "IP"
+        scope_down_statement {
+          byte_match_statement {
+            search_string         = "/widget/v1/"
+            positional_constraint = "STARTS_WITH"
+            field_to_match {
+              uri_path {}
+            }
+            text_transformation {
+              priority = 0
+              type     = "NONE"
+            }
+          }
+        }
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-widget-rate"
+      sampled_requests_enabled   = true
+    }
+  }
+  # Bot Control (COMMON) is deferred in the launch profile until abuse appears (ADR-023 C4) and
+  # comes back with profile = "full" (FEAT-071 D3).
+  dynamic "rule" {
+    for_each = var.bot_control ? [1] : []
+    content {
+      name     = "aws-bot-control"
+      priority = 7
+      override_action {
+        none {}
+      }
+      statement {
+        managed_rule_group_statement {
+          name        = "AWSManagedRulesBotControlRuleSet"
+          vendor_name = "AWS"
+          managed_rule_group_configs {
+            aws_managed_rules_bot_control_rule_set {
+              inspection_level = "COMMON"
+            }
+          }
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${var.name}-bot-control"
+        sampled_requests_enabled   = true
+      }
     }
   }
   visibility_config {

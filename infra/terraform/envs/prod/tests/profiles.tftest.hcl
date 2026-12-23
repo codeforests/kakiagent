@@ -112,6 +112,15 @@ run "launch_profile" {
     condition     = contains(module.edge.routes.waf_rules, "body-size")
     error_message = "The WAF must keep the 8 KB body limit outside /hooks/*."
   }
+  # FEAT-071 §5.6 (AC-9): the widget's per-IP rule and known bad inputs; no Bot Control yet.
+  assert {
+    condition     = contains(module.edge.routes.waf_rules, "widget-rate-per-ip") && contains(module.edge.routes.waf_rules, "aws-known-bad-inputs") && !contains(module.edge.routes.waf_rules, "aws-bot-control")
+    error_message = "The launch WAF has the widget rate rule and known bad inputs, and no Bot Control (ADR-023 C4)."
+  }
+  assert {
+    condition     = contains(keys(module.service["scheduler-worker"].environment), "OPERATOR_CONSOLE_URL")
+    error_message = "The scheduler links alert emails to the operator console (FEAT-071 §5.4)."
+  }
   assert {
     condition     = alltrue([for r in ["api", "scheduler-worker"] : contains(keys(module.service[r].environment), "PUBLIC_HOOKS_URL")]) && alltrue([for r in ["api", "agent-worker", "scheduler-worker"] : contains(module.service[r].secret_names, "CHANNEL_SECRET_KEY")])
     error_message = "The api and the scheduler need the hook URL, and every role that calls Telegram the channel secret."
@@ -149,6 +158,10 @@ run "full_profile" {
   assert {
     condition     = module.service["api"].task_count_range.min == 2
     error_message = "The full profile keeps at least 2 api tasks (ADR-003)."
+  }
+  assert {
+    condition     = contains(module.edge.routes.waf_rules, "aws-bot-control") && contains(module.edge.routes.waf_rules, "widget-rate-per-ip")
+    error_message = "The full profile adds Bot Control to the WAF (ADR-023 C4, FEAT-071 D3)."
   }
 }
 

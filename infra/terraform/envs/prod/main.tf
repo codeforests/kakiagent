@@ -99,6 +99,8 @@ module "edge" {
   static_bucket_regional_domain_name = module.storage.static_bucket_regional_domain_name
   certificate_arn                    = var.origin_certificate_arn
   origin_domain_name                 = var.origin_domain_name
+  # FEAT-071 D3: Bot Control returns with the full profile (ADR-023 C4).
+  bot_control = var.profile == "full"
 }
 
 # Application secrets: the per-trust-zone database URLs (ADR-005), token keys, the MFA sealing
