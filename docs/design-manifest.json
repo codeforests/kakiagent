@@ -149,6 +149,9 @@
           "features/FEAT-015-file-upload/ui-design.md#scr-app-007--add-your-sources-extended-files-part",
           "features/FEAT-016-spreadsheet-import/ui-design.md#scr-app-007--add-your-sources-extended-spreadsheets",
           "features/FEAT-017-chat-import/ui-design.md#scr-app-007--add-your-sources-extended-chat-exports"
+        ],
+        "supplements": [
+          "features/FEAT-067-plans-limits-usage/ui-design.md#upgrade-prompt-planlimitprompt-dashboard-part"
         ]
       },
       "states": {
@@ -163,7 +166,8 @@
           "refused",
           "limit",
           "map",
-          "chat"
+          "chat",
+          "plan limit prompt (FEAT-067)"
         ],
         "gaps": [],
         "supplements": [
@@ -747,6 +751,9 @@
           "features/FEAT-015-file-upload/ui-design.md#scr-app-023--sources-extended-file-rows",
           "features/FEAT-016-spreadsheet-import/ui-design.md#scr-app-023--sources-extended-spreadsheet-rows",
           "features/FEAT-017-chat-import/ui-design.md#scr-app-023--sources-extended-chat-rows"
+        ],
+        "supplements": [
+          "features/FEAT-067-plans-limits-usage/ui-design.md#paused-chips-changed-screens"
         ]
       },
       "states": {
@@ -757,7 +764,9 @@
           "error",
           "processing",
           "failed",
-          "permission"
+          "permission",
+          "paused source (FEAT-067)",
+          "plan limit prompt (FEAT-067)"
         ],
         "gaps": [
           "re-crawl schedule (FEAT-020)"
@@ -787,7 +796,10 @@
           "features/FEAT-015-file-upload/ui-design.md#scr-app-024--source-extended-a-files-extraction",
           "features/FEAT-076-harbour-v2-restyle/ui-design.md#scr-app-024--source-extended-meta-grid-event-timeline"
         ],
-        "prototype": "features/FEAT-076-harbour-v2-restyle/mockup/harbour-v2-mockup.html#source"
+        "prototype": "features/FEAT-076-harbour-v2-restyle/mockup/harbour-v2-mockup.html#source",
+        "supplements": [
+          "features/FEAT-067-plans-limits-usage/ui-design.md#paused-chips-changed-screens"
+        ]
       },
       "states": {
         "covered": [
@@ -802,7 +814,8 @@
           "waiting to map",
           "waiting to retry",
           "timeline steps by kind (website, file, chat export, spreadsheet)",
-          "meta-grid header"
+          "meta-grid header",
+          "paused source (FEAT-067)"
         ],
         "gaps": [
           "changes since the last crawl (FEAT-020)"
@@ -871,7 +884,10 @@
       "feature": "FEAT-017",
       "strategy": "code-native",
       "source": {
-        "spec": "features/FEAT-017-chat-import/ui-design.md#scr-app-026--chat-history-import"
+        "spec": "features/FEAT-017-chat-import/ui-design.md#scr-app-026--chat-history-import",
+        "supplements": [
+          "features/FEAT-067-plans-limits-usage/ui-design.md#upgrade-prompt-planlimitprompt-dashboard-part"
+        ]
       },
       "states": {
         "covered": [
@@ -884,7 +900,8 @@
           "error",
           "not-found",
           "permission",
-          "delete-confirm"
+          "delete-confirm",
+          "plan limit prompt (FEAT-067)"
         ],
         "gaps": [],
         "supplements": []
@@ -1259,7 +1276,10 @@
       "feature": "FEAT-060",
       "strategy": "code-native",
       "source": {
-        "spec": "features/FEAT-060-audit-viewer/ui-design.md#scr-app-050--audit-log"
+        "spec": "features/FEAT-060-audit-viewer/ui-design.md#scr-app-050--audit-log",
+        "supplements": [
+          "features/FEAT-067-plans-limits-usage/ui-design.md#scr-app-050-audit-log-changed"
+        ]
       },
       "states": {
         "covered": [
@@ -1284,7 +1304,8 @@
           "exporting",
           "export too many",
           "export failed",
-          "permission (Agent)"
+          "permission (Agent)",
+          "plan audit texts (FEAT-067)"
         ],
         "gaps": [],
         "supplements": []
@@ -1867,6 +1888,9 @@
         "spec": "features/FEAT-034-channels/ui-design.md#scr-app-036--channels",
         "extended_by": [
           "features/FEAT-035-onboarding-wizard/ui-design.md#scr-app-036--channels-not-ready-alert"
+        ],
+        "supplements": [
+          "features/FEAT-067-plans-limits-usage/ui-design.md#paused-chips-changed-screens"
         ]
       },
       "states": {
@@ -1883,7 +1907,9 @@
           "validation errors",
           "conflict",
           "action failed",
-          "permission"
+          "permission",
+          "paused by plan (FEAT-067)",
+          "plan limit prompt (FEAT-067)"
         ],
         "gaps": [
           "Reconnect from the degraded alert (each channel's screen)",
@@ -2871,7 +2897,8 @@
         "mockup": "features/FEAT-070-operator-console/mockup/operator-console-mockup.html",
         "supplements": [
           "features/FEAT-063-support-access/ui-design.md#scr-ops-003--tenant-operator-changed",
-          "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-ops-002--scr-ops-003--tenants-and-tenant-operator-changed"
+          "features/FEAT-010-ownership-transfer-tenant-deletion/ui-design.md#scr-ops-002--scr-ops-003--tenants-and-tenant-operator-changed",
+          "features/FEAT-067-plans-limits-usage/ui-design.md#scr-ops-003-tenant-operator-changed"
         ]
       },
       "states": {
@@ -2891,7 +2918,9 @@
           "support: in use by another operator",
           "support: suspended",
           "support: open session (step-up)",
-          "deleting (FEAT-010)"
+          "deleting (FEAT-010)",
+          "downgrade preview (FEAT-067)",
+          "pending downgrade (FEAT-067)"
         ],
         "gaps": [],
         "supplements": []
@@ -3132,6 +3161,59 @@
       },
       "status": "designed",
       "designed_at": "2026-12-01"
+    },
+    "SCR-APP-046": {
+      "name": "Plan and usage",
+      "surface": "APP",
+      "feature": "FEAT-067",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-067-plans-limits-usage/ui-design.md#scr-app-046--plan-and-usage-dashboard-owner-and-admin",
+        "supplements": [
+          "features/FEAT-067-plans-limits-usage/ui-design.md#banner-2--trial--plan-limit-shellbannerstsx-owner-and-admin",
+          "features/FEAT-067-plans-limits-usage/ui-design.md#meter-kakiui-moved-from-appsoperatorsrcpartsmetertsx"
+        ]
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "no access (Agent)",
+          "trial",
+          "trial ended",
+          "assigned",
+          "usage at 80 %",
+          "limit reached",
+          "over fair use",
+          "pending downgrade (Owner chooser)",
+          "pending downgrade (Admin read-only)",
+          "selection over limit",
+          "apply now confirm",
+          "state changed",
+          "paused list",
+          "resume without room",
+          "banner 2"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /api/v1/plan",
+        "GET /api/v1/plan/downgrade",
+        "PUT /api/v1/plan/downgrade",
+        "POST /api/v1/plan/downgrade/apply",
+        "POST /api/v1/plan/resume",
+        "GET /api/v1/me"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "No mockup (FEAT-067 D12, M5 run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-23"
     }
   }
 }
