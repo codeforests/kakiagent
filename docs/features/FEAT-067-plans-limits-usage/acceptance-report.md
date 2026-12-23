@@ -3,7 +3,7 @@
 > Verified: 2026-12-23 · Verifier: an independent verify session that didn't write the code · PR #88
 >
 > - **Branch:** `feat/FEAT-067-plans-limits-usage`, build head `fbc5bd4` plus the verify commits (acceptance tests `3a6c71c`, this report, RTM and STATE). `origin/main` had not moved since the design branched (598492d), so no merge was needed.
-> - **M5 autonomous run:** design decisions are in `docs/build/m5-decision-log.md`, rows 92–99. Verify took no new decision.
+> - **M5 autonomous run:** design decisions are in `docs/build/m5-decision-log.md`, rows 92–99. Verify took one: row 100, security overrides for `ws` and `domutils` to clear CI's dependency scan.
 
 ## Verdict summary
 

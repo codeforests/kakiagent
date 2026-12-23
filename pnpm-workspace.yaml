@@ -11,3 +11,9 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+# Security overrides for transitive dependencies (pnpm audit --audit-level=high, 2026-12-23):
+# ws < 8.23.0 (GHSA-37g9-w4hg-h9qr) via @fastify/websocket (8.23.0 exactly: 8.23.4 fails the realtime /ws tests with 400); domutils <= 4.0.2
+# (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) via mailparser > html-to-text > htmlparser2.
+overrides:
+  ws@>=8.0.0 <8.23.0: 8.23.0
+  domutils@<4.1.0: 4.1.2
