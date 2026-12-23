@@ -390,3 +390,112 @@ describe('operator audit (AC-8)', () => {
     );
   });
 });
+
+describe('operator alerts (FEAT-071 §3, §5.5; AC-8)', () => {
+  /** Seeds an alert as the table owner; `minutesAgo` orders them. */
+  async function alert(
+    kind: string,
+    tenantId: string,
+    detail: Record<string, unknown>,
+    minutesAgo: number,
+  ) {
+    return (
+      await q(
+        `insert into operator_alerts (kind, target_tenant_id, dedupe_key, detail, raised_at)
+         values ($1, $2, $3, $4, now() - make_interval(mins => $5)) returning id`,
+        [kind, tenantId, `${kind}:${tenantId}:${minutesAgo}`, detail, minutesAgo],
+      )
+    )[0]!.id as string;
+  }
+
+  it('lists open alerts newest first with tenant names, filters, pages and acknowledges once', async () => {
+    await q(`delete from operator_alerts`);
+    const spend = await alert(
+      'spend_spike',
+      TENANT_A,
+      { day: '2026-12-23', todayUsd: 3.01, averageUsd: 1, ratio: 3.01, baselineDays: 30 },
+      5,
+    );
+    const msg = await alert(
+      'message_limit',
+      TENANT_B,
+      { hour: '2026-12-23T10', refused: 10, visitors: 2 },
+      1,
+    );
+    const many: string[] = [];
+    for (let i = 0; i < 50; i++)
+      many.push(
+        await alert(
+          'automation_suspect',
+          TENANT_B,
+          { hour: '2026-12-22T10', conversations: 20 },
+          100 + i,
+        ),
+      );
+
+    expect((await call('GET', 'alerts')).statusCode).toBe(401);
+    const cookie = await signedIn();
+    const first = await call('GET', 'alerts', cookie);
+    expect(first.statusCode).toBe(200);
+    const page1 = first.json();
+    expect(page1.openCount).toBe(52);
+    expect(page1.alerts).toHaveLength(50);
+    expect(page1.alerts.slice(0, 2).map((a: { id: string }) => a.id)).toEqual([msg, spend]);
+    expect(page1.alerts[1]).toMatchObject({
+      kind: 'spend_spike',
+      tenant: { id: TENANT_A, name: expect.stringMatching(/\S/) },
+      detail: { kind: 'spend_spike', ratio: 3.01, baselineDays: 30 },
+      acknowledged: null,
+    });
+    expect(page1.nextCursor).toEqual(expect.any(String));
+    const page2 = (
+      await call('GET', `alerts?cursor=${encodeURIComponent(page1.nextCursor)}`, cookie)
+    ).json();
+    expect(page2.alerts.map((a: { id: string }) => a.id)).toEqual(many.slice(48));
+    expect(page2.nextCursor).toBeNull();
+
+    const byKind = (await call('GET', 'alerts?kind=spend_spike', cookie)).json();
+    expect(byKind.alerts.map((a: { id: string }) => a.id)).toEqual([spend]);
+    const byTenant = (await call('GET', `alerts?tenant=${TENANT_A}`, cookie)).json();
+    expect(byTenant.alerts.map((a: { id: string }) => a.id)).toEqual([spend]);
+    expect((await call('GET', 'alerts?state=closed', cookie)).statusCode).toBe(400);
+
+    const auditBefore = (
+      await q(`select count(*)::int n from operator_audit where action = 'alert.acknowledged'`)
+    )[0]!.n;
+    const ack = await call('POST', `alerts/${spend}/acknowledge`, cookie);
+    expect(ack.statusCode).toBe(200);
+    expect(ack.json()).toMatchObject({
+      id: spend,
+      acknowledged: { at: expect.any(String), by: { id: opId, name: 'Ops One' } },
+    });
+    const again = await call('POST', `alerts/${spend}/acknowledge`, cookie);
+    expect(again.json().acknowledged).toEqual(ack.json().acknowledged);
+    const audited = await q(
+      `select operator_id, target_tenant_id, detail from operator_audit where action = 'alert.acknowledged'`,
+    );
+    expect(audited).toHaveLength(auditBefore + 1);
+    expect(audited.at(-1)).toEqual({
+      operator_id: opId,
+      target_tenant_id: TENANT_A,
+      detail: { alertId: spend, kind: 'spend_spike' },
+    });
+
+    const open = (await call('GET', 'alerts', cookie)).json();
+    expect(open.openCount).toBe(51);
+    expect(open.alerts.map((a: { id: string }) => a.id)).not.toContain(spend);
+    const acked = (await call('GET', 'alerts?state=acknowledged', cookie)).json();
+    expect(acked.alerts.map((a: { id: string }) => a.id)).toEqual([spend]);
+    expect((await call('GET', 'alerts?state=all', cookie)).json().alerts).toHaveLength(50);
+
+    expect((await call('POST', `alerts/${spend}/acknowledge`)).statusCode).toBe(401);
+    const missing = await call(
+      'POST',
+      `alerts/00000000-0000-4000-8000-000000000000/acknowledge`,
+      cookie,
+    );
+    expect(missing.statusCode).toBe(404);
+    expect((await call('POST', 'alerts/not-a-uuid/acknowledge', cookie)).statusCode).toBe(404);
+    await q(`delete from operator_alerts`);
+  });
+});

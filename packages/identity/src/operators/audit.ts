@@ -35,6 +35,7 @@ const TENANT_ACTIONS: readonly OpsAuditAction[] = [
   'support.session_started',
   'support.session_ended',
   'support.viewed',
+  'alert.acknowledged',
 ];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (v: unknown) => typeof v === 'string' && UUID_RE.test(v);
@@ -81,6 +82,13 @@ const SHAPES: Partial<
       view: oneOf(['conversations', 'conversation', 'messages', 'facts', 'sources']),
     },
     optional: { conversationId: uuid },
+  },
+  // FEAT-071 §3: the alert and its kind only.
+  'alert.acknowledged': {
+    required: {
+      alertId: uuid,
+      kind: oneOf(['spend_spike', 'conversation_limit', 'message_limit', 'automation_suspect']),
+    },
   },
 };
 

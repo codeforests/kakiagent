@@ -2,6 +2,9 @@ import {
   OPS_BASE,
   OPS_COOKIE,
   OperatorMe,
+  OpsAlert,
+  OpsAlertList,
+  OpsAlertQuery,
   OpsAuditPage,
   OpsAuditQuery,
   OpsChallengeResult,
@@ -51,10 +54,12 @@ import { SupportError } from '@kaki/identity/support';
 import { channels } from '@kaki/platform';
 import { localSealer } from '@kaki/platform/secrets';
 import {
+  acknowledgeAlert,
   AlreadySuspendedError,
   cancelPending,
   changePlan,
   planPreview,
+  listAlerts,
   listTenants,
   NotSuspendedError,
   TenantDeletingError,
@@ -364,6 +369,22 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
           items: page.items.map((e) => ({ ...e, at: e.at.toISOString() })),
           nextCursor: page.nextCursor,
         });
+      });
+
+      // ---- Alerts (GOV-13, UC-34; FEAT-071 §3, §5.5) -------------------------------------
+      // Acknowledging changes no tenant, so no step-up (D7); it is audited.
+      ops.get('/alerts', async (req) => {
+        await opFrom(req);
+        return OpsAlertList.parse(await listAlerts(operatorDb, OpsAlertQuery.parse(req.query)));
+      });
+      ops.post<{ Params: { id: string } }>('/alerts/:id/acknowledge', async (req) => {
+        const op = await opFrom(req);
+        return OpsAlert.parse(
+          await acknowledgeAlert(operatorDb, req.params.id, {
+            operatorId: op.operatorId,
+            ip: ipOf(req),
+          }),
+        );
       });
 
       // FEAT-063: support sessions and the read-only support reads.

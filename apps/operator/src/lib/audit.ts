@@ -23,6 +23,8 @@ export const ACTION_TEXT: Record<OpsAuditAction, string> = {
   'support.session_started': 'Started support session',
   'support.session_ended': 'Ended support session',
   'support.viewed': 'Viewed under support access',
+  // FEAT-071: added in the backend build so the record stays complete; the UI build owns wording.
+  'alert.acknowledged': 'Acknowledged alert',
 };
 
 /** The Action filter's option groups. */
