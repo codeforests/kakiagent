@@ -1,5 +1,5 @@
 # Handoff: FEAT-065 — Home dashboard: KPIs, "Needs you", KB health
-Branch: feat/FEAT-065-home-dashboard · PR: (draft, see below) · Updated: 2026-12-23 by build (UI)
+Branch: feat/FEAT-065-home-dashboard · PR: https://github.com/codeforests/kakiagent/pull/89 (draft) · Updated: 2026-12-23 by build (UI)
 Stage done: build (T1–T6 of 6), status developer-done
 Next: verify — kickoff: "Verify FEAT-065 on branch feat/FEAT-065-home-dashboard. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
