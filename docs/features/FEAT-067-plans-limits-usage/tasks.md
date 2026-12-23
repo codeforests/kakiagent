@@ -1,7 +1,7 @@
 # Tasks: FEAT-067 — Plan stubs, limits, trial, downgrade preview, usage meter
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-23 (build, UI)
+> Status: accepted · Last updated: 2026-12-23 (verify)
 
 - [x] T1 — Schema: `0066_plans_limits.sql` + Drizzle (design §4): `plan_downgrades` (checks, partial unique, forced RLS, zone grants), `plan_usage_alerts`, `kb_sources.paused_at`, `channel_connections.plan_paused_at` (+ offline check), `visitor_facts` re-created with the paused-source filter and its grant, `plan_limit()`, `plan_usage_of()` (`kaki_plan_usage`), `plan_usage_sweep()` and `plan_downgrades_due()` (`kaki_plan_timer`), `plan_downgrade_apply()` (`kaki_plan_apply`, `KP001`), the three notification kinds and subject type `plan`, `TENANT_SCOPED_TABLES`, `tenant_purge()` entries and DELETE grants (AC-1, AC-4, AC-8, AC-10)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with both tables in the RLS suite and a `plans (FEAT-067)` block: `plan_limit` values; `plan_usage_of` counts (paused excluded, in-flight crawl reserves `page_limit`, SGT month boundary); a paused source's fact is not in `visitor_facts`; `plan_downgrade_apply` pauses the unkept items, sets the plan and refuses a second apply (`KP001`); the sweep returns a level once and re-arms a stock row.
