@@ -5621,3 +5621,123 @@ export const HomeView = z.object({
     .nullable(),
 });
 export type HomeView = z.infer<typeof HomeView>;
+
+// ---- Insights (DSH-02, APR-05; FEAT-066 §3) ---------------------------------------------------
+
+/** A Singapore calendar day, `YYYY-MM-DD`, that exists in the calendar. */
+export const PlainDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }, 'Not a calendar date');
+export type PlainDate = z.infer<typeof PlainDate>;
+/** `GET /api/v1/analytics?from&to`: inclusive SGT days; `from ≤ to ≤ today`, at most 366 days. */
+export const AnalyticsQuery = z.object({ from: PlainDate, to: PlainDate });
+export type AnalyticsQuery = z.infer<typeof AnalyticsQuery>;
+const InsightsTime = z.iso.datetime({ offset: true });
+export const AnalyticsDuration = z.object({
+  count: z.int().min(0),
+  medianSeconds: z.int().nullable(),
+  p90Seconds: z.int().nullable(),
+});
+export type AnalyticsDuration = z.infer<typeof AnalyticsDuration>;
+export const ApprovalEditChange = z.enum(['price', 'quantity', 'items', 'discount', 'note']);
+export type ApprovalEditChange = z.infer<typeof ApprovalEditChange>;
+/** `GET /api/v1/analytics`. `scope: 'own'` is an Agent's view (D3): business-wide figures are null. */
+export const AnalyticsView = z.object({
+  scope: z.enum(['business', 'own']),
+  generatedAt: InsightsTime,
+  range: z.object({
+    from: PlainDate,
+    to: PlainDate,
+    days: z.int().min(1).max(366),
+    /** `week` (Monday weeks) when days > 92 (D4). */
+    bucket: z.enum(['day', 'week']),
+  }),
+  trend: z.object({
+    /** Bucket start dates, oldest first, every bucket present. */
+    buckets: z.array(PlainDate),
+    /** `counts.length = buckets.length`; channels with total 0 included. */
+    channels: z.array(
+      z.object({
+        channel: ConversationChannel,
+        total: z.int().min(0),
+        counts: z.array(z.int().min(0)),
+      }),
+    ),
+    total: z.int().min(0),
+  }),
+  topQuestions: z
+    .array(z.object({ factId: z.uuid(), label: z.string(), answers: z.int().min(1) }))
+    .max(10)
+    .nullable(),
+  /** Null without `kb.manage`. */
+  unanswered: z
+    .object({
+      asks: z.int().min(0),
+      ungrouped: z.int().min(0),
+      byReason: z.object({
+        unavailable: z.int().min(0),
+        unsure: z.int().min(0),
+        escalated: z.int().min(0),
+      }),
+      topics: z
+        .array(
+          z.object({
+            correctionId: z.uuid(),
+            question: z.string(),
+            asks: z.int().min(1),
+            open: z.boolean(),
+          }),
+        )
+        .max(10),
+    })
+    .nullable(),
+  conversion: z
+    .object({
+      conversations: z.int().min(0),
+      withLead: z.int().min(0),
+      byChannel: z.array(
+        z.object({
+          channel: ConversationChannel,
+          conversations: z.int().min(0),
+          withLead: z.int().min(0),
+        }),
+      ),
+    })
+    .nullable(),
+  responseTimes: z.object({
+    ai: AnalyticsDuration.nullable(),
+    staff: AnalyticsDuration.extend({ unanswered: z.int().min(0) }),
+  }),
+  /** Thumbs-down only until FEAT-031 adds thumbs up and ratings. */
+  feedback: z.object({ thumbsDown: z.int().min(0), conversations: z.int().min(0) }).nullable(),
+  /** Null without approval rights. */
+  approvals: z
+    .object({
+      created: z.int().min(0),
+      pending: z.int().min(0),
+      approved: z.int().min(0),
+      editedApproved: z.int().min(0),
+      rejected: z.int().min(0),
+      expired: z.int().min(0),
+      undeliverable: z.int().min(0),
+      meanDecideSeconds: z.int().nullable(),
+      medianDecideSeconds: z.int().nullable(),
+      /** Most common first. */
+      editChanges: z.array(z.object({ change: ApprovalEditChange, count: z.int().min(1) })),
+      latestReasons: z
+        .array(
+          z.object({
+            status: z.enum(['edited_approved', 'rejected']),
+            reason: z.string(),
+            decidedAt: InsightsTime,
+          }),
+        )
+        .max(5),
+    })
+    .nullable(),
+});
+export type AnalyticsView = z.infer<typeof AnalyticsView>;

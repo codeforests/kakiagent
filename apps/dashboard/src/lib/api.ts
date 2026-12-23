@@ -152,6 +152,8 @@ import {
   OwnershipView,
   PlanView,
   HomeView,
+  AnalyticsView,
+  type AnalyticsQuery,
   DowngradePreview,
   type DowngradeSelectionBody,
   OwnershipTransfer,
@@ -577,6 +579,14 @@ export const api = {
     request('POST', '/api/v1/plan/resume', PlanView, { kind, id }),
   /** FEAT-065 §3: SCR-APP-013 Home (any member; Agents get their own stats). */
   home: () => getJson('/api/v1/home', HomeView),
+  /** FEAT-066 §3: SCR-APP-034 Insights for SGT days `from`–`to` (any member; Agents their own). */
+  analytics: (range: AnalyticsQuery) => getJson(`/api/v1/analytics${query(range)}`, AnalyticsView),
+  /** The CSV in the response, as sent (BOM kept); aggregates only (D8). */
+  analyticsCsv: async (range: AnalyticsQuery) => {
+    const res = await send('GET', `/api/v1/analytics/export${query(range)}`);
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1];
+    return { name: name ?? null, blob: await res.blob() };
+  },
   /** FEAT-010 §3: SCR-APP-053 Ownership and deletion (Owner; transfer and delete need re-auth). */
   ownership: () => getJson('/api/v1/ownership', OwnershipView),
   requestTransfer: (userId: string) =>

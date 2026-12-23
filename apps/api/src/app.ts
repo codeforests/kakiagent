@@ -159,6 +159,7 @@ import { registerSupportAccessRoutes, supportErrorReply } from './support-access
 import { registerTenantDeletionRoutes } from './tenant-deletion.js';
 import { registerPlanRoutes } from './plan.js';
 import { registerHomeRoutes } from './home.js';
+import { registerInsightRoutes } from './insights.js';
 import {
   AttestationRequiredError,
   FileTooLargeError,
@@ -812,6 +813,7 @@ export async function buildApp(deps: Deps) {
   registerTenantDeletionRoutes(app, deps, sessionFrom);
   registerPlanRoutes(app, deps, sessionFrom);
   registerHomeRoutes(app, deps, sessionFrom);
+  registerInsightRoutes(app, deps, sessionFrom);
   await registerOperatorRoutes(app, deps);
 
   return app;

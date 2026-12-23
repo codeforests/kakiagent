@@ -511,6 +511,8 @@ export const messages = pgTable(
     index('messages_gap_correction_idx')
       .on(t.tenantId, t.gapCorrectionId, t.createdAt.desc())
       .where(sql`${t.gapCorrectionId} is not null`),
+    /** Insights range queries: reply times, top questions, gaps (FEAT-066 §4). */
+    index('messages_tenant_created_idx').on(t.tenantId, t.createdAt),
     check(
       'messages_gap_ck',
       sql`(${t.gapReason} is null) = (${t.gapEmbedding} is null) and (${t.gapCorrectionId} is null or ${t.gapReason} is not null) and (${t.gapReason} is null or ${t.gapReason} in ('unavailable', 'unsure', 'escalated'))`,
@@ -2588,6 +2590,8 @@ export const approvals = pgTable(
       .on(t.tenantId, t.conversationId)
       .where(sql`${t.status} = 'pending'`),
     index('approvals_queue_idx').on(t.tenantId, t.status, t.slaDueAt),
+    /** Insights approval analytics by creation date (FEAT-066 §4). */
+    index('approvals_tenant_created_idx').on(t.tenantId, t.createdAt),
     check('approvals_kind_ck', sql`${t.kind} in (${inList(APPROVAL_KINDS)})`),
     check('approvals_status_ck', sql`${t.status} in (${inList(APPROVAL_STATUSES)})`),
     check(

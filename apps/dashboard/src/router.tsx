@@ -8,7 +8,6 @@ import { BusinessProfilePage, SetupProfilePage } from './pages/business-profile.
 import { AddWebsitePage, SetupSourcesPage } from './pages/add-website.tsx';
 import { InvitePage } from './pages/invite.tsx';
 import { ApprovalLinkPage } from './pages/approval-link.tsx';
-import { Placeholder } from './pages/placeholder.tsx';
 import { CoachPage, SetupTestPage } from './pages/coach.tsx';
 import { ConflictsPage } from './pages/conflicts.tsx';
 import { ReplayPage, ReplayPickPage } from './pages/replay.tsx';
@@ -21,6 +20,7 @@ import { FactPage } from './pages/fact.tsx';
 import { CoveragePage } from './pages/coverage.tsx';
 import { FactsPage } from './pages/facts.tsx';
 import { HomePage } from './pages/home.tsx';
+import { InsightsPage } from './pages/insights.tsx';
 import { InboxPage } from './pages/inbox.tsx';
 import { LegalPage } from './pages/legal.tsx';
 import { ChannelsPage } from './pages/channels.tsx';
@@ -130,7 +130,7 @@ export const router = createBrowserRouter([
       { path: 'leads/:leadId', element: <LeadPage /> },
       // Contact, verified merge and undo (SCR-APP-016; FEAT-039).
       { path: 'contacts/:contactId', element: <ContactPage /> },
-      { path: 'insights', element: <Placeholder title="Insights" feature="FEAT-066" /> },
+      { path: 'insights', element: <InsightsPage /> },
       // Settings index and Assistant (FEAT-024), Business profile (FEAT-009); the other
       // sections link as they are built.
       { path: 'settings', element: <SettingsPage /> },
