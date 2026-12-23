@@ -34,6 +34,7 @@ import { AuditPage } from './pages/audit.tsx';
 import { ExportPage } from './pages/export.tsx';
 import { SupportAccessPage } from './pages/support-access.tsx';
 import { OwnershipPage } from './pages/ownership.tsx';
+import { PlanPage } from './pages/plan.tsx';
 import { OwnershipAcceptPage } from './pages/ownership-accept.tsx';
 import { LeadsPage } from './pages/leads.tsx';
 import { LeadPage } from './pages/lead.tsx';
@@ -148,6 +149,7 @@ export const router = createBrowserRouter([
       { path: 'settings/export', element: <ExportPage /> },
       // FEAT-010: SCR-APP-053 (Owner) and SCR-APP-060 (the receiving Admin).
       { path: 'settings/ownership', element: <OwnershipPage /> },
+      { path: 'settings/plan', element: <PlanPage /> },
       { path: 'ownership/accept', element: <OwnershipAcceptPage /> },
       { path: 'settings/support-access', element: <SupportAccessPage /> },
       // Team (FEAT-006 two-step part, FEAT-007 members and invitations; SCR-APP-045).

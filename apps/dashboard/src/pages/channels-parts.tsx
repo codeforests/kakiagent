@@ -4,6 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError } from '../lib/api.ts';
+import { limitReached, pausedMaps, PLAN_KEY, planLimitOf, usePlan } from '../lib/plan.ts';
+import { PlanLimitPrompt } from './plan-limit-prompt.tsx';
 import { notReadyMissing } from '../lib/onboarding.ts';
 import { useTelegramChannel } from '../lib/telegram-channel.ts';
 import {
@@ -101,10 +103,16 @@ export function ChannelCard({
   const [notReady, setNotReady] = useState<number | null>(null);
   const notReadyRef = useRef<HTMLDivElement>(null);
   const next = status.live ? 'offline' : 'live';
+  // FEAT-067: paused by the plan (no Go live), or no room for another live channel.
+  const queryClient = useQueryClient();
+  const plan = usePlan();
+  const paused = pausedMaps(plan.data).channels.has(item.id);
+  const promptId = useId();
   const change = useMutation({
     mutationFn: () => api.setChannelState(item.id, next, item.version),
     onSuccess: (res) => {
       update(res);
+      void queryClient.invalidateQueries({ queryKey: PLAN_KEY });
       setConfirming(false);
       // Back to the card's action (now the opposite one) once the dialog has closed.
       setTimeout(() => actionRef.current?.focus());
@@ -117,6 +125,7 @@ export function ChannelCard({
         setConfirming(false);
         setConflict(true);
       }
+      if (planLimitOf(err)) setConfirming(false);
       const missing = notReadyMissing(err);
       if (missing) {
         setConfirming(false);
@@ -127,6 +136,12 @@ export function ChannelCard({
   });
   const verb = next === 'live' ? 'go live' : 'go offline';
   const headingId = useId();
+  const limitHit = planLimitOf(change.error);
+  const reached =
+    limitHit ??
+    (!status.live && item.kind !== 'widget' && !paused
+      ? limitReached(plan.data, 'channels')
+      : null);
 
   return (
     <section className="card channel-card" aria-labelledby={headingId}>
@@ -150,8 +165,9 @@ export function ChannelCard({
           {item.kind === 'telegram' && <TelegramMeta />}
         </div>
         <StatusChips item={item} />
+        {paused && <span className="chip chip--neutral">Paused by plan</span>}
         <div className="channel-card__action">
-          {status.live ? (
+          {paused ? null : status.live ? (
             <Button
               ref={actionRef}
               variant="danger-ghost"
@@ -166,6 +182,8 @@ export function ChannelCard({
             <Button
               ref={actionRef}
               variant="primary"
+              disabled={Boolean(reached) && !limitHit}
+              aria-describedby={reached ? promptId : undefined}
               onClick={() => {
                 change.reset();
                 setNotReady(null);
@@ -177,6 +195,13 @@ export function ChannelCard({
           )}
         </div>
       </div>
+
+      {paused && (
+        <p className="channel-card__meta">
+          Resume it on <Link to="/settings/plan">Plan and usage</Link>.
+        </p>
+      )}
+      {reached && <PlanLimitPrompt limit={reached} id={promptId} live={Boolean(limitHit)} />}
 
       {notReady !== null && (
         <div className="alert alert--warning" role="alert" tabIndex={-1} ref={notReadyRef}>
@@ -226,7 +251,7 @@ export function ChannelCard({
           notReadyRef.current.focus();
         }}
         alert={
-          change.isError && !conflict && notReady === null ? (
+          change.isError && !conflict && notReady === null && !limitHit ? (
             <div className="alert alert--danger" role="alert">
               <p>We couldn't {verb}. Check your connection and try again.</p>
             </div>

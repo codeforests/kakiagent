@@ -7214,3 +7214,128 @@ a.settings-row:hover {
     width: 100%;
   }
 }
+
+/* FEAT-067: Plan and usage (SCR-APP-046), the upgrade prompt and "Paused" chips. */
+.plan-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.plan-page .chip {
+  margin-left: var(--space-3);
+}
+.plan-meta {
+  margin: 0;
+}
+.plan-meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-6);
+}
+.plan-compare__table td,
+.plan-compare__table tbody th {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--color-border-default);
+  text-align: left;
+}
+.plan-compare__table tbody th {
+  font-weight: var(--font-weight-medium);
+}
+.plan-compare__list {
+  display: none;
+}
+.plan-compare__plan dl {
+  margin: var(--space-3) 0 0;
+}
+.plan-compare__plan dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border-default);
+}
+.plan-compare__plan dd {
+  margin: 0;
+  text-align: right;
+}
+@media (max-width: 767px) {
+  .plan-compare__table {
+    display: none;
+  }
+  .plan-compare__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+}
+.keep-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.keep-fieldset legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+}
+.keep-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.keep-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border-default);
+}
+.keep-row__check,
+.keep-row > .keep-row__name {
+  display: inline-flex;
+  gap: var(--space-3);
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.keep-row__meta {
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+}
+.keep-row .chip {
+  margin-left: 0;
+}
+.keep-totals {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.keep-totals--over {
+  color: var(--color-danger-default);
+  font-weight: var(--font-weight-medium);
+}
+.keep-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.paused-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.plan-limit {
+  margin-top: var(--space-4);
+}
+@media (max-width: 639px) {
+  .keep-actions .kaki-btn,
+  .keep-row .kaki-btn {
+    width: 100%;
+  }
+}
+.keep-row__check input {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  margin-top: var(--space-1);
+}

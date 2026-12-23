@@ -738,24 +738,7 @@ section.card:not(.channel-card, .settings-group),
   margin-left: 0;
 }
 .fair-use {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   min-width: calc(var(--space-11) * 1.5);
-}
-.fair-use .num {
-  text-align: left;
-}
-.meter--warning .progress__bar {
-  background: var(--color-warning-default);
-}
-.meter--over .progress__bar {
-  background: var(--color-danger-default);
-}
-.fair-use__over {
-  color: var(--color-danger-default);
-  font-size: var(--type-caption-size);
-  font-weight: var(--font-weight-medium);
 }
 .channel-dots {
   display: inline-flex;

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError, putFile } from '../lib/api.ts';
+import { limitReached, PLAN_KEY, planLimitOf, usePlan } from '../lib/plan.ts';
 import { Field } from '../lib/field.tsx';
 import { describedBy } from '../lib/form.ts';
 import {
@@ -13,6 +14,7 @@ import {
   useSources,
   useStatusAnnouncements,
 } from '../lib/sources.ts';
+import { PlanLimitPrompt } from './plan-limit-prompt.tsx';
 import { ChatIcon, SourceState } from './sources.tsx';
 
 const NAME_ERROR = 'Enter your name as it appears in the chat';
@@ -77,6 +79,10 @@ export function AddChatForm() {
 
   const list = useSources();
   const fileLimit = list.data?.fileLimit;
+  const plan = usePlan();
+  const [limitHit, setLimitHit] = useState<ReturnType<typeof planLimitOf>>(null);
+  const reached = limitHit ?? limitReached(plan.data, 'files');
+  const promptId = useId();
   const fileSources =
     list.data?.sources.filter(
       (s) => s.kind === 'file' || s.kind === 'spreadsheet' || s.kind === 'chat',
@@ -112,15 +118,17 @@ export function AddChatForm() {
       if (source) update(key, { state: 'added', sourceId: source.id });
       setSaid("Chat export added. We'll check it and remove personal data before reading it.");
       await queryClient.invalidateQueries({ queryKey: ['sources'] });
+      await queryClient.invalidateQueries({ queryKey: PLAN_KEY });
     } catch (err) {
-      const refusal =
-        err instanceof ApiError && err.code === 'file_limit_reached'
-          ? 'limit'
-          : err instanceof ApiError && err.code === 'unsupported_type'
-            ? 'type'
-            : err instanceof ApiError && err.code === 'file_too_large'
-              ? 'size'
-              : null;
+      const hit = planLimitOf(err);
+      if (hit) setLimitHit(hit);
+      const refusal = hit
+        ? 'limit'
+        : err instanceof ApiError && err.code === 'unsupported_type'
+          ? 'type'
+          : err instanceof ApiError && err.code === 'file_too_large'
+            ? 'size'
+            : null;
       if (refusal) update(key, { state: 'refused', refusal });
       else update(key, { state: 'failed' });
       setSaid(refusal ? `The chat export can't be uploaded.` : 'The upload failed.');
@@ -187,7 +195,8 @@ export function AddChatForm() {
         type="button"
         variant="secondary"
         className="add-chat__choose"
-        disabled={uploading}
+        disabled={uploading || Boolean(reached)}
+        aria-describedby={reached ? promptId : undefined}
         onClick={() => {
           setTouched(true);
           if (names) inputRef.current?.click();
@@ -195,6 +204,7 @@ export function AddChatForm() {
       >
         Upload chat export
       </Button>
+      {reached && <PlanLimitPrompt limit={reached} id={promptId} live={Boolean(limitHit)} />}
       <details className="add-chat__how">
         <summary>How do I export a chat?</summary>
         <p>

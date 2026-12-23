@@ -93,7 +93,14 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   },
   {
     title: 'Plan and usage',
-    rows: [{ name: 'Plan and usage', purpose: 'Your plan and what you have used' }],
+    rows: [
+      {
+        name: 'Plan and usage',
+        purpose: "Your plan, what it includes and how much you've used",
+        to: '/settings/plan',
+        managers: true,
+      },
+    ],
   },
 ];
 
@@ -101,37 +108,36 @@ const GROUPS: { title: string; rows: Row[] }[] = [
 export function SettingsPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const manager = me.data?.role === 'owner' || me.data?.role === 'admin';
+  const visible = (r: Row) => (!r.managers || manager) && (!r.owner || me.data?.role === 'owner');
   return (
     <>
       <h1 className="page-title">Settings</h1>
       <div className="settings-groups">
-        {GROUPS.map((g) => (
+        {GROUPS.filter((g) => g.rows.some(visible)).map((g) => (
           <section className="card settings-group" key={g.title} aria-label={g.title}>
             <h2 className="settings-group__title">{g.title}</h2>
             <ul className="settings-list">
-              {g.rows
-                .filter((r) => (!r.managers || manager) && (!r.owner || me.data?.role === 'owner'))
-                .map((r) => (
-                  <li key={r.name}>
-                    {r.to ? (
-                      <Link className="settings-row" to={r.to}>
-                        <span className="settings-row__text">
-                          <span className="settings-row__name">{r.name}</span>
-                          <span className="settings-row__purpose">{r.purpose}</span>
-                        </span>
-                        <span aria-hidden="true">›</span>
-                      </Link>
-                    ) : (
-                      <div className="settings-row settings-row--soon">
-                        <span className="settings-row__text">
-                          <span className="settings-row__name">{r.name}</span>
-                          <span>{r.purpose}</span>
-                        </span>
-                        <span className="settings-row__soon">Coming soon</span>
-                      </div>
-                    )}
-                  </li>
-                ))}
+              {g.rows.filter(visible).map((r) => (
+                <li key={r.name}>
+                  {r.to ? (
+                    <Link className="settings-row" to={r.to}>
+                      <span className="settings-row__text">
+                        <span className="settings-row__name">{r.name}</span>
+                        <span className="settings-row__purpose">{r.purpose}</span>
+                      </span>
+                      <span aria-hidden="true">›</span>
+                    </Link>
+                  ) : (
+                    <div className="settings-row settings-row--soon">
+                      <span className="settings-row__text">
+                        <span className="settings-row__name">{r.name}</span>
+                        <span>{r.purpose}</span>
+                      </span>
+                      <span className="settings-row__soon">Coming soon</span>
+                    </div>
+                  )}
+                </li>
+              ))}
             </ul>
           </section>
         ))}

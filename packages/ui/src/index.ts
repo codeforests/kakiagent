@@ -11,3 +11,4 @@ export {
   type TimelineState,
   type TimelineStep,
 } from './event-timeline.js';
+export { Meter, meterLevel, type MeterLevel, type MeterProps, type MeterUnit } from './meter.js';

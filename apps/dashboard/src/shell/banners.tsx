@@ -6,13 +6,15 @@ import { Button } from '@kaki/ui';
 import { canToggle, useAiStatus } from '../lib/ai-status.ts';
 import { api } from '../lib/api.ts';
 import { degradedBannerText, degradedChannels, useChannels } from '../lib/channels.ts';
+import { useNow } from '../lib/approvals.ts';
+import { planBanner, type PlanBanner } from '../lib/plan.ts';
 import { bannerText } from '../lib/support-access.ts';
 import { PauseIcon } from './ai-status.tsx';
 
 /**
  * The page-wide banner slot (design.md `banner`): in priority order, at most two at once.
  * FEAT-034 adds "Degraded channel" (#3); FEAT-057 adds "AI paused" (#1) above it; FEAT-063 adds
- * "Support access active" (#4).
+ * "Support access active" (#4); FEAT-067 adds "Trial / plan limit" (#2).
  */
 export function Banners({
   role,
@@ -23,6 +25,7 @@ export function Banners({
 }) {
   const banners = [
     useAiPausedBanner(role, onResumeAi),
+    usePlanBanner(role),
     useDegradedBanner(role),
     useSupportBanner(role),
   ]
@@ -48,6 +51,51 @@ function useAiPausedBanner(role: Role | null | undefined, onResume: () => void):
         <Button variant="secondary" className="banner__action" onClick={onResume}>
           Resume AI
         </Button>
+      )}
+    </div>
+  );
+}
+
+const PLAN_DISMISSED = 'kaki.plan-banner-dismissed';
+
+/**
+ * Owners and Admins (FEAT-067 ui-design banner 2): a pending plan change (warning, not
+ * dismissible), else trial ending or ended (info, dismissible for the browser session).
+ */
+function usePlanBanner(role: Role | null | undefined): ReactNode {
+  const manager = role === 'owner' || role === 'admin';
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, enabled: manager });
+  const now = useNow(60_000);
+  const { pathname } = useLocation();
+  const [dismissed, setDismissed] = useState(() => sessionStorage.getItem(PLAN_DISMISSED));
+  const banner: PlanBanner | null = manager
+    ? planBanner(me.data?.tenant?.plan, role === 'owner', now)
+    : null;
+  if (!banner || pathname === '/settings/plan') return null;
+  if (banner.dismissible && dismissed === banner.kind) return null;
+  return (
+    <div
+      className={`banner banner--${banner.tone}`}
+      key="plan"
+      role="region"
+      aria-label="Plan"
+      data-testid="plan-banner"
+    >
+      <p className="banner__text">
+        {banner.text} <Link to="/settings/plan">{banner.action}</Link>
+      </p>
+      {banner.dismissible && (
+        <button
+          type="button"
+          className="banner__dismiss"
+          aria-label="Dismiss"
+          onClick={() => {
+            sessionStorage.setItem(PLAN_DISMISSED, banner.kind);
+            setDismissed(banner.kind);
+          }}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
       )}
     </div>
   );

@@ -367,7 +367,7 @@ export function AuditTable({
       <tbody>
         {rows.map((r) => {
           const when = listTime(r.ts, now);
-          const what = eventText(r.eventType);
+          const what = eventText(r.eventType, r.payload);
           const who = actorText(r);
           return (
             <tr
@@ -474,7 +474,7 @@ export function EntryDetail({
           <div>
             <dt>What</dt>
             <dd>
-              {eventText(row.eventType)}{' '}
+              {eventText(row.eventType, row.payload)}{' '}
               <span className="audit-mono audit-row__code">{row.eventType}</span>
             </dd>
           </div>

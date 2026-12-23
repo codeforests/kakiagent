@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { PLAN_METRICS as CONTRACT_METRICS, PLAN_TIERS as CONTRACT_TIERS } from '@kaki/contracts';
+import {
+  PLAN_CATALOGUE,
+  PLAN_METRICS as CONTRACT_METRICS,
+  PLAN_TIERS as CONTRACT_TIERS,
+} from '@kaki/contracts';
 import { schema } from '@kaki/db';
 import { describe, expect, it } from 'vitest';
 import {
@@ -56,6 +60,14 @@ describe('plan tiers and fair use', () => {
 });
 
 describe('plan limits and features (FEAT-067 §3, SRS D2)', () => {
+  it("match the contracts' PLAN_CATALOGUE the dashboard's comparison reads", () => {
+    for (const tier of PLAN_TIERS)
+      expect(PLAN_CATALOGUE[tier]).toEqual({
+        ...PLAN_LIMITS[tier],
+        fairUse: PLAN_FAIR_USE[tier],
+        ...PLAN_FEATURES[tier],
+      });
+  });
   it('hold the D2 numbers and features', () => {
     expect(PLAN_LIMITS).toEqual({
       starter: { channels: 1, pages: 100, files: 50 },

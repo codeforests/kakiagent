@@ -1,12 +1,14 @@
 import { WizardFooter } from '../shell/wizard-header.tsx';
 import { Button } from '@kaki/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, ApiError } from '../lib/api.ts';
+import { limitReached, pagesShort, PLAN_KEY, planLimitOf, usePlan } from '../lib/plan.ts';
 import { Field } from '../lib/field.tsx';
 import { describedBy } from '../lib/form.ts';
 import { AddChatForm } from './add-chat.tsx';
+import { PlanLimitPrompt } from './plan-limit-prompt.tsx';
 import { AddFilesForm } from './add-files.tsx';
 import { NoPermission } from './system.tsx';
 
@@ -43,6 +45,8 @@ export function AddWebsiteForm() {
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState<Partial<Record<FieldName, string>>>({});
   const limits = useQuery({ queryKey: ['sources'], queryFn: api.sources });
+  const plan = usePlan();
+  const promptId = useId();
   const domain = domainOf(url);
   const subdomainList = subdomains
     .split('\n')
@@ -67,6 +71,7 @@ export function AddWebsiteForm() {
       }),
     onSuccess: async ({ source }) => {
       await queryClient.invalidateQueries({ queryKey: ['sources'] });
+      await queryClient.invalidateQueries({ queryKey: PLAN_KEY });
       void navigate(`/knowledge/sources/${source.id}`, {
         state: { toast: `Reading ${source.name}. You can leave this page; we'll keep going.` },
       });
@@ -89,7 +94,11 @@ export function AddWebsiteForm() {
   });
   const failure = create.error instanceof ApiError ? create.error : null;
   const exists = failure?.code === 'source_exists' ? failure : null;
-  const otherFailure = create.isError && !exists && !(failure && failure.status === 400);
+  const limitHit = planLimitOf(create.error);
+  const reached = limitHit ?? limitReached(plan.data, 'pages');
+  const short = reached ? null : pagesShort(plan.data, limits.data?.pageLimit);
+  const otherFailure =
+    create.isError && !exists && !limitHit && !(failure && failure.status === 400);
   const readOnly = create.isPending;
 
   const submit = (e: FormEvent) => {
@@ -223,7 +232,14 @@ export function AddWebsiteForm() {
         <p className="add-website__plan">Your plan reads up to {limits.data.pageLimit} pages.</p>
       )}
 
-      <Button type="submit" disabled={create.isPending} aria-busy={create.isPending || undefined}>
+      {reached && <PlanLimitPrompt limit={reached} id={promptId} live={Boolean(limitHit)} />}
+      {short && <PlanLimitPrompt limit={short} />}
+      <Button
+        type="submit"
+        disabled={create.isPending || Boolean(reached)}
+        aria-describedby={reached ? promptId : undefined}
+        aria-busy={create.isPending || undefined}
+      >
         {create.isPending ? 'Starting…' : 'Start reading pages'}
       </Button>
     </form>

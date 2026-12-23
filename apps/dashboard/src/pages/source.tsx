@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../lib/api.ts';
 import { updatedLabel } from '../lib/facts.ts';
 import { useToast } from '../lib/form.ts';
+import { dateText, pausedMaps, usePlan } from '../lib/plan.ts';
 import {
   busy,
   failureText,
@@ -27,6 +28,7 @@ import {
 import { SourceProgress, SourceState, UploadAgain } from './sources.tsx';
 import { SpreadsheetPage } from './spreadsheet.tsx';
 import { ChatPage } from './chat.tsx';
+import { PausedChip } from './plan-limit-prompt.tsx';
 import { NoPermission } from './system.tsx';
 
 type PageFilter = Page['status'] | '';
@@ -64,6 +66,7 @@ export function SourcePage() {
   const source = loaded.data?.source;
   const [announced, setAnnounced] = useStatusAnnouncements(source ? [source] : undefined);
   const retry = useRetry((s) => setAnnounced(`Retrying ${s.name}.`));
+  const pausedSources = pausedMaps(usePlan().data).sources;
   const remove = useMutation({
     mutationFn: (s: Source) => api.deleteSource(s.id, s.version),
     onSuccess: async () => {
@@ -129,6 +132,7 @@ export function SourcePage() {
   const removeError = remove.error instanceof ApiError ? remove.error : null;
   // Files (FEAT-015 ui-design): slides or parts instead of pages; an image has one page.
   const file = source.file;
+  const pausedAt = pausedSources.get(source.id);
   const type = file ? fileTypeOf(source.name, file.type) : null;
   const unit = unitWords(source);
   const pagesTitle = !file
@@ -178,7 +182,15 @@ export function SourcePage() {
       <MetaGrid
         className="source-meta"
         items={[
-          { label: 'Status', value: <SourceState source={source} /> },
+          {
+            label: 'Status',
+            value: (
+              <>
+                <SourceState source={source} />
+                {pausedAt && <PausedChip />}
+              </>
+            ),
+          },
           {
             label: 'Type',
             value: file
@@ -218,6 +230,15 @@ export function SourcePage() {
         ]}
       />
 
+      {pausedAt && (
+        <div className="alert alert--info" data-testid="paused-alert">
+          <p>
+            Paused by your plan on {dateText(pausedAt)}. Visitors don't get answers from this source
+            until it's resumed.
+          </p>
+          <Link to="/settings/plan">Plan and usage</Link>
+        </div>
+      )}
       <section className="card source-status" aria-labelledby="progress-title">
         <h2 className="section-title" id="progress-title">
           Progress
@@ -225,7 +246,7 @@ export function SourcePage() {
         {source.status === 'failed' && (
           <div className="alert alert--danger" role="alert">
             <p>{failureText(source)}</p>
-            {source.retryable ? (
+            {pausedAt ? null : source.retryable ? (
               <Button
                 variant="secondary"
                 onClick={onRetry}

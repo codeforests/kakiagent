@@ -5356,6 +5356,53 @@ export type PlanErrorCode = (typeof PLAN_ERRORS)[number];
 
 const PlanTime = z.iso.datetime({ offset: true });
 
+/**
+ * What each plan includes, for SCR-APP-046's comparison (FEAT-067 UI build): a copy of
+ * `PLAN_LIMITS`, `PLAN_FEATURES` and `PLAN_FAIR_USE` in `@kaki/tenancy/admin` (the source of
+ * truth; its test fails if they drift), because the dashboard can't import tenancy.
+ * `channels: null` = all channels.
+ */
+export const PLAN_CATALOGUE: Record<
+  (typeof PLAN_TIERS)[number],
+  {
+    channels: number | null;
+    pages: number;
+    files: number;
+    fairUse: number;
+    proactiveGreetings: boolean;
+    webhooks: boolean;
+    prioritySupport: boolean;
+  }
+> = {
+  starter: {
+    channels: 1,
+    pages: 100,
+    files: 50,
+    fairUse: 1000,
+    proactiveGreetings: false,
+    webhooks: false,
+    prioritySupport: false,
+  },
+  growth: {
+    channels: null,
+    pages: 500,
+    files: 200,
+    fairUse: 3000,
+    proactiveGreetings: true,
+    webhooks: false,
+    prioritySupport: false,
+  },
+  pro: {
+    channels: null,
+    pages: 2000,
+    files: 1000,
+    fairUse: 10000,
+    proactiveGreetings: true,
+    webhooks: true,
+    prioritySupport: true,
+  },
+};
+
 export const PlanLimits = z.object({
   /** Live channels other than the widget; null = all (D1). */
   channels: z.number().int().positive().nullable(),

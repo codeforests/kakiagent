@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError, putFile } from '../lib/api.ts';
+import { limitReached, PLAN_KEY, planLimitOf, usePlan } from '../lib/plan.ts';
 import {
   fileTypeOf,
   isImage,
@@ -14,6 +15,7 @@ import {
   useStatusAnnouncements,
   waitingToMap,
 } from '../lib/sources.ts';
+import { PlanLimitPrompt } from './plan-limit-prompt.tsx';
 import { FileIcon, PictureIcon, SourceState, TableIcon } from './sources.tsx';
 
 /** What this part takes; chat exports have their own part (FEAT-017). */
@@ -74,6 +76,10 @@ export function AddFilesForm() {
   const [said, setSaid] = useState('');
   const list = useSources();
   const fileLimit = list.data?.fileLimit;
+  const plan = usePlan();
+  const [limitHit, setLimitHit] = useState<ReturnType<typeof planLimitOf>>(null);
+  const reached = limitHit ?? limitReached(plan.data, 'files');
+  const promptId = useId();
   // Spreadsheets and chat exports count toward the plan's file limit too (FEAT-016, FEAT-017).
   const fileSources =
     list.data?.sources.filter(
@@ -112,8 +118,11 @@ export function AddFilesForm() {
         if (source) update(key, { state: 'added', sourceId: source.id });
         setSaid(`${file.name} added. We'll check it and read it.`);
         await queryClient.invalidateQueries({ queryKey: ['sources'] });
+        await queryClient.invalidateQueries({ queryKey: PLAN_KEY });
       } catch (err) {
-        if (err instanceof ApiError && err.code === 'file_limit_reached') {
+        const hit = planLimitOf(err);
+        if (hit) {
+          setLimitHit(hit);
           // The limit stops the queue: nothing else waiting can be added.
           setRows((rs) =>
             rs.map((r) =>
@@ -230,12 +239,15 @@ export function AddFilesForm() {
           type="button"
           variant="secondary"
           className="add-files__choose"
+          disabled={Boolean(reached)}
+          aria-describedby={reached ? promptId : undefined}
           onClick={() => inputRef.current?.click()}
         >
           Choose files
         </Button>
         <span className="add-files__or">or drop them here</span>
       </div>
+      {reached && <PlanLimitPrompt limit={reached} id={promptId} live={Boolean(limitHit)} />}
       {fileLimit !== undefined && (
         <p className="add-files__plan">
           Every file is checked for malware before we read it. Your plan holds up to {fileLimit}{' '}
