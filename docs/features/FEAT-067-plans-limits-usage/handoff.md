@@ -1,21 +1,18 @@
 # Handoff: FEAT-067 — Plan stubs, limits, trial, downgrade preview, usage meter
-Branch: feat/FEAT-067-plans-limits-usage · PR: none · Updated: 2026-12-23 by build (backend)
-Stage done: build (T1–T5 of 9)
-Next: build (UI, T6–T9) — kickoff: "Build FEAT-067 (UI) on branch feat/FEAT-067-plans-limits-usage. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage build."
+Branch: feat/FEAT-067-plans-limits-usage · PR: PRLINK (draft) · Updated: 2026-12-23 by build (UI)
+Stage done: build (T1–T9 of 9), developer-done
+Next: verify — kickoff: "Verify FEAT-067 on branch feat/FEAT-067-plans-limits-usage. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
-## What the UI session needs
-- Dashboard routes (`apps/api/src/plan.ts`): `GET /api/v1/plan` → `PlanView` (Owner and Admin; `canChoose` true only for the Owner), `GET /plan/downgrade` → `DowngradePreview`, `PUT /plan/downgrade` (`DowngradeSelectionBody`) → `DowngradePreview`, `POST /plan/downgrade/apply` (`DowngradeApplyBody`) → `PlanView`, `POST /plan/resume` (`ResumeBody`) → `PlanView`. Contracts are in `@kaki/contracts` "Plans and usage" (`PLAN_ERRORS`, `PlanLimitError`, `OverLimitError`, ...).
-- Errors: `plan_limit` 409 {metric, limit, used, plan} on uploads, sources, retry, go-live and resume; `over_limit` 422 {metric, limit, keep}; `state_changed` 409; `no_pending_downgrade` 404 (also when nothing is pending); `invalid_selection` 400; `not_paused` 404; `source_paused` / `channel_paused` 409.
-- `file_limit_reached` is gone: `add-files.tsx:116` and `add-chat.tsx:117` must switch to `plan_limit` (the files list's `fileLimit` now comes from the plan: 200 on Growth).
-- `/me`: `tenant.plan` = {tier, state, trialEndsAt, pending: {to, effectiveAt} | null} (null on a new workspace until refetch; `welcome.tsx` sets it null) for banner 2.
-- Operator: `PUT /ops/v1/tenants/:id/plan` now returns `PlanChangeResult` {applied, pending, detail}, so `apps/operator/src/lib/api.ts:134` must parse that (T7); `GET /tenants/:id/plan-preview?plan=` → `OpsPlanPreview`; `DELETE /tenants/:id/plan/pending` needs step-up; `OpsTenantDetail.pendingDowngrade`; operator audit `tenant.plan_changed` may carry `pending: true`.
-- Chain events for `lib/audit.ts` texts: `plan.downgrade_scheduled`, `plan.downgrade_cancelled`, `plan.downgrade_choice_saved`, `plan.downgrade_applied`, `plan.source_resumed`, `plan.channel_resumed` (codes and counts only). Notification kinds `plan_usage`, `plan_downgrade_scheduled`, `plan_downgrade_applied` link to `/settings/plan`.
-- API test setup for E2E ideas: `apps/api/test/plan.int.test.ts` (fresh tenant, 52 files, 2 live channels; schedule via `changePlan`). Names in `chosenBy.name` fall back to the email's local part.
-- Deviations: limits live only in tenancy (`PLAN_LIMITS`); kb gets them through a `PlanGate` port (kb is below tenancy); the default selection skips sources that don't fit rather than stopping; `applyDue` reads without a row lock (the outbox zone can't lock). Paused items don't count toward usage.
+## What the next stage needs
+- UI: SCR-APP-046 `pages/plan.tsx` (`/settings/plan`), `lib/plan.ts`, `pages/plan-limit-prompt.tsx` (`PlanLimitPrompt`, `PausedChip`), banner 2 in `shell/banners.tsx` (hidden on `/settings/plan` itself, where card 4 says the same), `Meter` in `@kaki/ui` (operator `FairUseMeter` wraps it). Operator: `ChangePlanDialog` preview, `PlanCard` pending items + `CancelPlanChangeDialog`.
+- Deviations: (1) contracts gained `PLAN_CATALOGUE` (all three plans for the comparison card; the dashboard can't import tenancy); tenancy `plans.test.ts` fails if it drifts from `PLAN_LIMITS`/`PLAN_FEATURES`/`PLAN_FAIR_USE`. (2) Cancel plan change is one step-up `ActionDialog`, not `ConfirmDialog` then step-up. (3) "Apply now…" saves an unsaved choice first, then applies. (4) The prompt shows before the action when `GET /plan` is at the limit (button disabled with the prompt as its description) and as `role="alert"` after a 409. (5) Settings hides a group with no visible rows (Agents no longer see an empty "Plan and usage" card). (6) `eventText(code, payload)` words the plan events' counts; `@kaki/ui` has no test script, so `meterLevel` is tested from `apps/dashboard/src/lib/plan.test.ts`.
+- Paused chips come from `PlanView.paused` (Source and ChannelItem have no paused field), so only Owners/Admins see them.
+- Stubbed-API Playwright run of SCR-APP-046 (Owner, pending + paused) at 1440 and 375 × 5000: axe clean; banner, live totals, over text and disabled Save checked. The operator dialog and the real flow were not rendered here.
 
 ## Left to CI or later
-- Docker-only: `uploads.int` S3 presigner block (LocalStack), governance `anchors.int` and `tenant-purge.int` (purge catalogue). E2E `plan-usage.e2e.ts` and axe run in verify's GitHub CI.
-- Full `pnpm lint` and `pnpm typecheck` pass at 2026-12-23 (after T5).
+- E2E `e2e/tests/plan-usage.e2e.ts` (new; drives the operator console, inserts 52 own file sources on the second tenant, restores in `afterEach`) and its axe checks: never run (no stack here). Also re-check `operator-console.e2e.ts` (Change plan dialog now shows a preview) and `files.e2e.ts` (Add files texts).
+- Docker-only from backend: `uploads.int` S3 presigner block, governance `anchors.int`, `tenant-purge.int`.
+- Local full checks passed 2026-12-23: format:check, lint, typecheck, test (211 files, 2,175 tests); `check-rtm FEAT-067` passed.
 
 ## Pending for Ken
 - Non-blocking: D1, D2, D4 for his next decision-log review (pending-actions.md).
