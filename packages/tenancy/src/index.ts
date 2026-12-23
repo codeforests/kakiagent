@@ -224,3 +224,5 @@ export {
   saveSelection,
   type OwnerActor,
 } from './downgrade.js';
+export { sweepPlans, type PlanSweepResult } from './plan-timers.js';
+export { planView } from './plan-view.js';

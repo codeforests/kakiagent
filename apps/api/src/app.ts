@@ -84,7 +84,12 @@ import {
   textsFor,
 } from '@kaki/agent';
 import {
+  DowngradeChangedError,
   InvalidProfileError,
+  InvalidSelectionError,
+  NoPendingDowngradeError,
+  NotPausedError,
+  OverLimitError,
   resolveWidgetKey,
   SettingsConflictError,
   UnknownTopicError,
@@ -152,6 +157,7 @@ import { exportErrorReply, registerExportRoutes } from './exports.js';
 import { ownershipErrorReply, registerOwnershipRoutes } from './ownership.js';
 import { registerSupportAccessRoutes, supportErrorReply } from './support-access.js';
 import { registerTenantDeletionRoutes } from './tenant-deletion.js';
+import { registerPlanRoutes } from './plan.js';
 import {
   AttestationRequiredError,
   FileTooLargeError,
@@ -242,6 +248,31 @@ export async function buildApp(deps: Deps) {
         plan: err.plan,
         message: "Your plan's limit is reached.",
       });
+    // FEAT-067 §3: pending downgrades and paused items.
+    if (err instanceof OverLimitError)
+      return reply.code(422).send({
+        error: 'over_limit',
+        metric: err.metric,
+        limit: err.limit,
+        keep: err.keep,
+        message: 'Keep fewer to fit the new plan.',
+      });
+    if (err instanceof DowngradeChangedError)
+      return reply.code(409).send({
+        error: 'state_changed',
+        message: 'The plan change was updated. Reload and try again.',
+      });
+    if (err instanceof NoPendingDowngradeError)
+      return reply
+        .code(404)
+        .send({ error: 'no_pending_downgrade', message: 'No plan change is waiting.' });
+    if (err instanceof InvalidSelectionError)
+      return reply.code(400).send({
+        error: 'invalid_selection',
+        message: 'Choose from the sources and channels listed.',
+      });
+    if (err instanceof NotPausedError)
+      return reply.code(404).send({ error: 'not_paused', message: 'Nothing paused by that ID.' });
     if (err instanceof SourcePausedError)
       return reply.code(409).send({
         error: 'source_paused',
@@ -778,6 +809,7 @@ export async function buildApp(deps: Deps) {
   registerSupportAccessRoutes(app, deps, sessionFrom);
   registerOwnershipRoutes(app, deps, sessionFrom);
   registerTenantDeletionRoutes(app, deps, sessionFrom);
+  registerPlanRoutes(app, deps, sessionFrom);
   await registerOperatorRoutes(app, deps);
 
   return app;

@@ -38,6 +38,7 @@ import {
 } from '@kaki/identity';
 import { liveGrant } from '@kaki/identity/support';
 import { channels, type Publisher } from '@kaki/platform';
+import { pendingDowngrade, planState } from '@kaki/tenancy';
 import { createHash } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from 'fastify';
 import type { App, Deps } from './server.js';
@@ -323,6 +324,12 @@ export function registerAuth(app: App, deps: Deps) {
     return reply.clearCookie(SESSION_COOKIE, { path: '/' }).code(204).send();
   });
 
+  /** The plan and its trial state for `Me.tenant.plan` (FEAT-067 §3, AC-5). */
+  function planStateOf(row: typeof schema.tenants.$inferSelect) {
+    const st = planState(row, new Date());
+    return { tier: row.plan, state: st.state, trialEndsAt: st.trialEndsAt?.toISOString() ?? null };
+  }
+
   /** `Me` for an authenticated session; also the answer to accept and switch (FEAT-007 §3). */
   async function meOf(a: AuthContext): Promise<Me> {
     let tenant = null;
@@ -330,7 +337,7 @@ export function registerAuth(app: App, deps: Deps) {
     let incoming = null;
     if (a.tenantId) {
       const tenantId = a.tenantId;
-      const [row, live, transfer] = await withTenant(
+      const [row, live, transfer, pending] = await withTenant(
         dashboardDb,
         tenantId,
         async (tx) =>
@@ -340,6 +347,8 @@ export function registerAuth(app: App, deps: Deps) {
             await liveGrant(tx),
             // FEAT-010 §3: the Home notice for a pending transfer to this member.
             await incomingTransfer(tx, tenantId, a.userId),
+            // FEAT-067 §3: banner 2 on every page.
+            await pendingDowngrade(tx),
           ] as const,
       );
       if (row) {
@@ -356,6 +365,10 @@ export function registerAuth(app: App, deps: Deps) {
                   deleteAfter: row.deleteAfter.toISOString(),
                 }
               : null,
+          plan: {
+            ...planStateOf(row),
+            pending: pending ? { to: pending.to, effectiveAt: pending.effectiveAt } : null,
+          },
         };
         supportAccess = live;
         if (transfer) {

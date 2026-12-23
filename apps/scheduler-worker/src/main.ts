@@ -39,6 +39,7 @@ import { autoCloseOnce } from './auto-close.js';
 import { dsrDueOnce } from './dsr-due.js';
 import { exportSweepOnce } from './export-sweep.js';
 import { tenantDeletionOnce } from './tenant-deletion.js';
+import { planTimersOnce } from './plan-timers.js';
 import { retentionPurgeOnce } from './retention-purge.js';
 import { handoffPurgeOnce } from './handoff-purge.js';
 import { trackingPurgeOnce } from './tracking-purge.js';
@@ -118,6 +119,7 @@ const config = loadConfig(
       EXPORT_SWEEP_MS: z.coerce.number().int().positive().default(300_000),
       /** Tenant deletion (FEAT-010 §5.3): claims due tenants and sends the 7-day reminder; hourly. */
       TENANT_DELETION_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
+      PLAN_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
       /** The retention purge (FEAT-059 §5.4): hourly ticks; each tenant runs once a day from 03:00 SGT. */
       RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
       /** Rows per stage per batch transaction, and batches per tenant per tick (D7). */
@@ -349,6 +351,11 @@ const tenantDeletionTimer = setInterval(
   config.TENANT_DELETION_SWEEP_MS,
 );
 
+// Plans (DSH-07, DSH-08; FEAT-067 §5.3): hourly, applies downgrades whose 7 days are over and
+// alerts Owners at 80 % and 100 % of a limit.
+const planRun = planTimersOnce(outboxDb, logger);
+const planTimer = setInterval(() => void planTimersOnce(outboxDb, logger), config.PLAN_SWEEP_MS);
+
 // Retention purge (GOV-06; FEAT-059 §5.4): from 03:00 Singapore time, each tenant's conversations,
 // leads and left-over contacts past its periods are deleted in audited batches.
 const retentionOpts = { batch: config.RETENTION_BATCH, maxBatches: config.RETENTION_MAX_BATCHES };
@@ -397,6 +404,7 @@ async function shutdown() {
   clearInterval(dsrDueTimer);
   clearInterval(exportSweepTimer);
   clearInterval(tenantDeletionTimer);
+  clearInterval(planTimer);
   clearInterval(retentionTimer);
   clearInterval(escalationTimer);
   clearInterval(approvalTimer);
@@ -416,6 +424,7 @@ async function shutdown() {
     dsrDueRun,
     exportSweepRun,
     tenantDeletionRun,
+    planRun,
     retentionRun,
     escalationRun,
     approvalRun,
