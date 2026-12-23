@@ -662,10 +662,10 @@
           "permission",
           "staff edit row"
         ],
-        "gaps": [
-          "Home KB health tiles (FEAT-065, SCR-APP-013)"
-        ],
-        "supplements": []
+        "gaps": [],
+        "supplements": [
+          "features/FEAT-065-home-dashboard/ui-design.md#knowledge-health-kbhealth-owneradmin"
+        ]
       },
       "contract_bindings": [
         "GET /api/v1/corrections",
@@ -3210,6 +3210,53 @@
         "corrections": [],
         "escalations": [
           "No mockup (FEAT-067 D12, M5 run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-23"
+    },
+    "SCR-APP-013": {
+      "name": "Home",
+      "surface": "APP",
+      "feature": "FEAT-065",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-065-home-dashboard/ui-design.md#scr-app-013--home-all-members",
+        "supplements": [
+          "features/FEAT-076-harbour-v2-restyle/mockup/harbour-v2-mockup.html"
+        ]
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "new tenant (setup card)",
+          "business (Owner/Admin)",
+          "own stats (Agent)",
+          "agent with approval rights",
+          "needs you empty",
+          "needs you with View all",
+          "knowledge health all clear",
+          "usage loading",
+          "usage error",
+          "after-hours leads",
+          "no closed conversations",
+          "stale after failed refetch"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /api/v1/home",
+        "GET /api/v1/plan",
+        "GET /api/v1/me",
+        "GET /api/v1/onboarding/progress"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "No new mockup: KPI tiles follow FEAT-076's approved Home frame; the rest is code-native (FEAT-065 D10, M5 run)"
         ]
       },
       "status": "designed",

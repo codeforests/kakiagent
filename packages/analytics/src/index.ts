@@ -11,3 +11,10 @@ export {
   type GovernorChange,
   type GovernorConfig,
 } from './usage.js';
+export {
+  homeMetrics,
+  NEEDS_YOU_EACH,
+  windowsOf,
+  type HomeMetricsInput,
+  type HomeWindows,
+} from './metrics.js';

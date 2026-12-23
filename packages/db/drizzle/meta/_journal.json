@@ -470,6 +470,13 @@
       "when": 1798005031487,
       "tag": "0066_plans_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798051183853,
+      "tag": "0067_home_metrics",
+      "breakpoints": true
     }
   ]
 }

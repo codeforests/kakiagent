@@ -10,6 +10,7 @@ import {
 import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AI_STATUS_KEY } from './ai-status.ts';
+import { HOME_KEY } from './home.ts';
 import { appendMessage, applySummary, COUNTS_KEY, filterOfKey, threadKey } from './inbox.ts';
 
 export type LiveState = 'connecting' | 'live' | 'offline';
@@ -70,6 +71,7 @@ export function onConversation(queryClient: QueryClient, summary: ConversationSu
     queryClient.setQueryData<ListData>(key, (old) => applySummary(old, summary, filter, meId));
   }
   void queryClient.invalidateQueries({ queryKey: COUNTS_KEY });
+  void queryClient.invalidateQueries({ queryKey: HOME_KEY });
   const thread = queryClient.getQueryData<ConversationThread>(threadKey(summary.id));
   // A state or flag change needs the new version and divider: refetch the thread.
   if (
@@ -126,6 +128,7 @@ export function useInboxSocket(enabled = true): void {
           void queryClient.invalidateQueries({ queryKey: COUNTS_KEY });
           void queryClient.invalidateQueries({ queryKey: ['conversation'] });
           void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+          void queryClient.invalidateQueries({ queryKey: HOME_KEY });
           return;
         }
         const member = MemberEvent.safeParse(data);
@@ -155,6 +158,7 @@ export function useInboxSocket(enabled = true): void {
           // A draft, a decision or an expiry (FEAT-055): the queue, its count and the page.
           void queryClient.invalidateQueries({ queryKey: ['approvals'] });
           void queryClient.invalidateQueries({ queryKey: ['approval', event.data.id] });
+          void queryClient.invalidateQueries({ queryKey: HOME_KEY });
           approvalEvents.dispatchEvent(new ApprovalNotice(event.data.id, event.data.status));
         }
       };

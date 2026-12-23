@@ -228,7 +228,7 @@ Feature IDs are in definition order and are permanent: they are never renumbered
 
 | ID | Feature | Pri | FRs | UCs | Screens | Blocks / endpoints | Data |
 |---|---|---|---|---|---|---|---|
-| FEAT-065 | Home dashboard: KPIs, "Needs you", KB health | M | DSH-01 | UC-37 | SCR-APP-013 | `analytics.metrics` | metrics rollups |
+| FEAT-065 | Home dashboard: KPIs, "Needs you", KB health | M | DSH-01, DSH-08 (p: Home usage meter), KB-17 (p: overdue count on Home), KB-18 (p: open count on Home) | UC-37 | SCR-APP-013 | `analytics.metrics` | metrics rollups |
 | FEAT-066 | Analytics with date range and CSV; approval analytics | M | DSH-02, APR-05 | UC-37 | SCR-APP-034 | rollup jobs | metrics rollups |
 | FEAT-067 | Plan stubs, limits, trial, downgrade preview, usage meter | M | DSH-04, DSH-07, DSH-08 | UC-37 | SCR-APP-046 | `tenancy.limits` | plans, usage_events |
 | FEAT-068 | EIS expense report | S | DSH-05 | UC-37 | SCR-APP-054 | PDF/CSV export | plans |

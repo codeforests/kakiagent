@@ -151,6 +151,7 @@ import {
   SupportAccessView,
   OwnershipView,
   PlanView,
+  HomeView,
   DowngradePreview,
   type DowngradeSelectionBody,
   OwnershipTransfer,
@@ -574,6 +575,8 @@ export const api = {
     request('POST', '/api/v1/plan/downgrade/apply', PlanView, { version }),
   resumePaused: (kind: 'source' | 'channel', id: string) =>
     request('POST', '/api/v1/plan/resume', PlanView, { kind, id }),
+  /** FEAT-065 §3: SCR-APP-013 Home (any member; Agents get their own stats). */
+  home: () => getJson('/api/v1/home', HomeView),
   /** FEAT-010 §3: SCR-APP-053 Ownership and deletion (Owner; transfer and delete need re-auth). */
   ownership: () => getJson('/api/v1/ownership', OwnershipView),
   requestTransfer: (userId: string) =>
