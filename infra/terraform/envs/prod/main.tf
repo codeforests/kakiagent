@@ -495,6 +495,9 @@ module "service" {
         RETENTION_MAX_BATCHES = "25"
         # FEAT-062: tenant exports expire after 24 hours; stuck builds fail after 2.
         EXPORT_SWEEP_MS = "300000"
+        # FEAT-071: spend-spike sweep and operator alert emails, hourly; the console link.
+        SPEND_SWEEP_MS       = "3600000"
+        OPERATOR_CONSOLE_URL = local.public_url
       }
     }[each.key] : k => v },
   )

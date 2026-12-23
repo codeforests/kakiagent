@@ -38,6 +38,7 @@ import { channelDeliveriesOnce } from './channel-deliveries.js';
 import { autoCloseOnce } from './auto-close.js';
 import { dsrDueOnce } from './dsr-due.js';
 import { exportSweepOnce } from './export-sweep.js';
+import { spendAlertsOnce } from './spend-alerts.js';
 import { tenantDeletionOnce } from './tenant-deletion.js';
 import { planTimersOnce } from './plan-timers.js';
 import { retentionPurgeOnce } from './retention-purge.js';
@@ -120,6 +121,10 @@ const config = loadConfig(
       /** Tenant deletion (FEAT-010 §5.3): claims due tenants and sends the 7-day reminder; hourly. */
       TENANT_DELETION_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
       PLAN_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
+      /** Spend spikes and the operator alert emails (FEAT-071 §5.4): hourly. */
+      SPEND_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
+      /** The operator console's origin, for the link in alert emails (FEAT-071 §5.4). */
+      OPERATOR_CONSOLE_URL: envSchemas.url.default('http://localhost:5174'),
       /** The retention purge (FEAT-059 §5.4): hourly ticks; each tenant runs once a day from 03:00 SGT. */
       RETENTION_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
       /** Rows per stage per batch transaction, and batches per tenant per tick (D7). */
@@ -356,6 +361,14 @@ const tenantDeletionTimer = setInterval(
 const planRun = planTimersOnce(outboxDb, logger);
 const planTimer = setInterval(() => void planTimersOnce(outboxDb, logger), config.PLAN_SWEEP_MS);
 
+// Operator alerts (GOV-13; FEAT-071 §5.4): hourly, raises spend-spike alerts and emails every
+// new alert (spend and abuse flags) once to the active operators.
+const spendRun = spendAlertsOnce(outboxDb, mailer, config.OPERATOR_CONSOLE_URL, logger);
+const spendTimer = setInterval(
+  () => void spendAlertsOnce(outboxDb, mailer, config.OPERATOR_CONSOLE_URL, logger),
+  config.SPEND_SWEEP_MS,
+);
+
 // Retention purge (GOV-06; FEAT-059 §5.4): from 03:00 Singapore time, each tenant's conversations,
 // leads and left-over contacts past its periods are deleted in audited batches.
 const retentionOpts = { batch: config.RETENTION_BATCH, maxBatches: config.RETENTION_MAX_BATCHES };
@@ -405,6 +418,7 @@ async function shutdown() {
   clearInterval(exportSweepTimer);
   clearInterval(tenantDeletionTimer);
   clearInterval(planTimer);
+  clearInterval(spendTimer);
   clearInterval(retentionTimer);
   clearInterval(escalationTimer);
   clearInterval(approvalTimer);
@@ -425,6 +439,7 @@ async function shutdown() {
     exportSweepRun,
     tenantDeletionRun,
     planRun,
+    spendRun,
     retentionRun,
     escalationRun,
     approvalRun,

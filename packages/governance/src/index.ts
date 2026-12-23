@@ -203,3 +203,9 @@ export {
   type ObjectReader,
 } from './export/build.js';
 export { sweepExports } from './export/sweep.js';
+export {
+  ALERT_EMAIL_BATCH,
+  alertEmailText,
+  emailOperatorAlerts,
+  sweepSpend,
+} from './abuse/index.js';
