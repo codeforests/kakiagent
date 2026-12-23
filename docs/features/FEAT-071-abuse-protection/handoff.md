@@ -1,5 +1,5 @@
 # Handoff: FEAT-071 — Abuse protection and spend alerts
-Branch: feat/FEAT-071-abuse-protection · PR: (draft, see thread) · Updated: 2026-12-23 by build (UI)
+Branch: feat/FEAT-071-abuse-protection · PR: https://github.com/codeforests/kakiagent/pull/91 (draft) · Updated: 2026-12-23 by build (UI)
 Stage done: build (T1–T10 of 10), status developer-done
 Next: verify — kickoff: "Verify FEAT-071 on branch feat/FEAT-071-abuse-protection. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
