@@ -98,6 +98,37 @@ describe('sweepSpend (AC-6)', () => {
     expect((await alerts(TENANT_C))[0]!.detail).toMatchObject({ todayUsd: 5, baselineDays: 2 });
   });
 
+  // Added in verify: the US$1 floor and a baseline shorter than 30 days (tasks.md T2 Done when).
+  it('needs at least US$1 today and averages over the days a younger tenant has', async () => {
+    const zdb = tdb.zone('outbox');
+    const tenantD = (
+      await q(
+        `insert into tenants (slug, name, widget_key, created_at) values ('abuse-d', 'Tenant D', 'wk_abuse_d', $1) returning id`,
+        [new Date(+NOW - 10 * DAY)],
+      )
+    )[0]!.id as string;
+    for (let d = 1; d <= 10; d++) await spend(tenantD, 0.1, new Date(+NOW - d * DAY));
+    // 9.9 × the average, but under the US$1 floor.
+    await spend(tenantD, 0.99, new Date('2026-12-23T09:00:00+08:00'));
+    await sweepSpend(zdb, NOW);
+    expect(await alerts(tenantD)).toEqual([]);
+    await spend(tenantD, 0.01, new Date('2026-12-23T10:00:00+08:00'));
+    await sweepSpend(zdb, NOW);
+    expect(await alerts(tenantD)).toEqual([
+      {
+        kind: 'spend_spike',
+        dedupe_key: `spend:${tenantD}:2026-12-23`,
+        detail: { day: '2026-12-23', todayUsd: 1, averageUsd: 0.1, ratio: 10, baselineDays: 10 },
+      },
+    ]);
+    await q(`delete from operator_alerts where target_tenant_id = $1`, [tenantD]);
+    // Out of the later sweeps.
+    await q(
+      `update tenants set deletion_requested_at = now(), delete_after = now() + interval '30 days' where id = $1`,
+      [tenantD],
+    );
+  });
+
   it('skips a tenant being deleted', async () => {
     const zdb = tdb.zone('outbox');
     await q(`delete from operator_alerts where target_tenant_id = $1`, [TENANT_C]);

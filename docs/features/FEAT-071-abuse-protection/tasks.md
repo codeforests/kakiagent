@@ -1,7 +1,7 @@
 # Tasks: FEAT-071 — Abuse protection and spend alerts
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-23 (build, UI)
+> Status: accepted · Last updated: 2026-12-23 (verify)
 
 - [x] T1 — Schema and contracts: `0069_abuse_protection.sql` (`operator_alerts`, grants, `kaki_ops_alerts` functions `ops_raise_alert`, `ops_spend_sweep`, `ops_alerts_to_email`, `ops_alert_recipients`; notice kind `rate_limited`; design §4) + Drizzle table; contracts section "Abuse protection" (`RateLimited`, `OPS_ALERT_KINDS`, `OpsAlert`, `OpsAlertQuery`, `OpsAlertList`, notice kind, operator audit action) and the Zod-free `@kaki/contracts/signals` entry (`WIDGET_SIGNALS_HEADER`, `parseSignals`, `formatSignals`) (AC-4, AC-8)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes, with new cases: `app_dashboard` and `app_visitor` can't SELECT `operator_alerts`, `app_operator` can't UPDATE `kind`/`detail`, `ops_raise_alert` from `app_visitor` rejects `spend_spike`, dedupe key upsert updates `detail` until `emailed_at`; `parseSignals` unit tests (each field, cap, malformed → null); `pnpm --filter @kaki/contracts typecheck` passes.
