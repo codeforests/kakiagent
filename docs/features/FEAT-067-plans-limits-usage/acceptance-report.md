@@ -66,6 +66,7 @@ All run in this session (2026-12-23), `scripts/test-env.sh scripts/check-summary
 
 - F1 (fixed by test, no code change): AC-2 seats and AC-5 `/me` trial clauses had no test.
 - F2 (cosmetic, design stage): DSH-07 and DSH-08 RTM Design ref lists `FEAT-067 ui-design.md` twice. Left as is (append-only column).
+- F3 (outside this feature, fixed on the branch): CI dependency scan and an aged `approvals.int` date (CI section).
 - Follow-ups from the design stand: FEAT-030/FEAT-053 must call `planFeature`; FEAT-065 renders the Home meter from `GET /plan`; Ken to review D1, D2, D4 (pending actions).
 
 ## RTM
@@ -79,4 +80,7 @@ Test ref appended to:
 
 ## CI
 
-CI_LINE
+- **Run 163** at `a875313`: Chromium and WebKit E2E (incl. `plan-usage.e2e.ts` with axe) green. Two jobs red on things outside this feature that fail on main too:
+  - Dependency scan: new high advisories in `ws` < 8.23.0 and `domutils` <= 4.0.2 (transitive). Fixed in `60fe706` with pnpm overrides (`ws` 8.23.0, `domutils` 4.1.2; decision row 100). `ws` 8.23.4 was tried first and failed the realtime `/ws` tests with 400.
+  - Integration: `approvals.int` "lists pending ones…" asserted decided approvals exist, but its fixed November dates fell out of the 30-day decided window on 2026-12-04. Fixed in `027efe7` by passing the test's `now` (lesson: fixed test dates expire).
+- **Run 164** at `027efe7` (code head), 2026-12-23: **all green on attempt 1**: format, lint, typecheck, unit and contrast, integration and coverage, build and widget budget, AI eval (fast), Terraform, dependency scan, workflow lint, and E2E in Chromium, Firefox and WebKit (`plan-usage.e2e.ts`, `operator-console.e2e.ts`, `files.e2e.ts` included).
