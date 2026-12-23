@@ -27,6 +27,7 @@ let secret = '';
 let limiter = memoryRateLimiter();
 const rateLimiter: RateLimiter = {
   hit: (...args) => limiter.hit(...args),
+  peek: (key) => limiter.peek(key),
   close: async () => {},
 };
 

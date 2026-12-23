@@ -51,6 +51,12 @@ export const schema = envSchemas.base
     TELEGRAM_API_BASE: envSchemas.url.default('https://api.telegram.org'),
     /** Webhook requests per connection per minute (FEAT-037 §5.6). */
     HOOK_RATE_LIMIT: z.coerce.number().int().min(10).max(100_000).default(600),
+    /** Widget limits (GOV-13; FEAT-071 §5.1, D1): messages per visitor and new conversations per tenant, per minute. */
+    WIDGET_MESSAGES_PER_MIN: z.coerce.number().int().min(1).max(10_000).default(20),
+    WIDGET_NEW_CONVERSATIONS_PER_MIN: z.coerce.number().int().min(1).max(100_000).default(30),
+    /** Abuse flags (D5): refused widget messages per tenant per SGT hour, and suspect conversations (D3). */
+    ABUSE_MESSAGE_REFUSALS_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(10),
+    ABUSE_SUSPECTS_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(20),
     /** The product name authenticator apps show as the issuer (D4 placeholder name). */
     APP_NAME: z.string().min(1).max(40).default('KakiAgent'),
     /** `smtp://localhost:1025` (Mailpit) locally; the SES SMTP endpoint in AWS (MD). */

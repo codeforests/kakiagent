@@ -15,6 +15,7 @@ import {
   WidgetConfigQuery,
   WidgetConfigResponse,
   type RealtimeEvent,
+  type RateLimited,
 } from '@kaki/contracts';
 import { ping, withTenant } from '@kaki/db';
 import {
@@ -125,6 +126,8 @@ import { registerPrivacyRoutes, retentionErrorReply } from './privacy.js';
 import { registerRuleRoutes, rulesErrorReply } from './rules.js';
 import { registerOperatorRoutes } from './operator.js';
 import { createServer, type Deps } from './server.js';
+import { createWidgetLimits } from './widget-limits.js';
+import { WIDGET_SIGNALS_HEADER } from '@kaki/contracts/signals';
 import { registerUploadRoutes } from './uploads.js';
 import { registerConflictRoutes, toConflict } from './conflicts.js';
 import { registerReviewRoutes, toPreview } from './review.js';
@@ -528,7 +531,10 @@ export async function buildApp(deps: Deps) {
       reply
         .header('access-control-allow-origin', origin ?? '*')
         .header('access-control-allow-methods', 'GET, POST')
-        .header('access-control-allow-headers', 'authorization, content-type, x-kaki-visitor')
+        .header(
+          'access-control-allow-headers',
+          'authorization, content-type, x-kaki-visitor, x-kaki-signals',
+        )
         .header('access-control-max-age', '600')
         .header('vary', 'origin')
         .code(204)
@@ -646,14 +652,27 @@ export async function buildApp(deps: Deps) {
       ),
     );
 
+  // GOV-13 (FEAT-071 §5.1): limits before anything is stored; 429 with Retry-After.
+  const widgetLimits = createWidgetLimits({
+    rateLimiter: deps.rateLimiter,
+    visitorDb,
+    config,
+    logger: deps.logger,
+  });
+  const rateLimited = (reply: FastifyReply, body: RateLimited) =>
+    reply.code(429).header('retry-after', String(body.retryAfterSeconds)).send(body);
+
   app.post('/widget/v1/conversations', async (req, reply) => {
     const v = visitorFrom(req, reply);
+    const limited = await widgetLimits.limitConversation(v);
+    if (limited) return rateLimited(reply, limited);
     // ONB-10: a channel that isn't live starts no conversation (FEAT-034 §3).
     const conv = await withTenant(visitorDb, v.t, async (tx) =>
       (await visitorChannel(tx, 'widget')).live ? createConversation(tx, v.t, v.v) : null,
     );
     if (!conv)
       return reply.code(409).send({ error: 'not_live', message: "This chat isn't open yet." });
+    await widgetLimits.countSuspect(v, req.headers[WIDGET_SIGNALS_HEADER]);
     await notify([channels.inbox(v.t)], {
       type: 'conversation',
       conversation: toSummary(conv, null),
@@ -668,6 +687,8 @@ export async function buildApp(deps: Deps) {
       const body = SendMessageBody.parse(req.body);
       const conversationId = req.params.id;
       if (!/^[0-9a-f-]{36}$/i.test(conversationId)) throw new NotFoundError();
+      const limited = await widgetLimits.limitMessage(v);
+      if (limited) return rateLimited(reply, limited);
       const result = await withTenant(visitorDb, v.t, async (tx) => {
         // FEAT-038 §5.8 (AC-8): a chat that continued elsewhere takes no more widget messages.
         const conv = await getConversation(tx, v.t, conversationId);
