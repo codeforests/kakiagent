@@ -45,9 +45,10 @@ async function valkeyDel(pattern: string) {
 
 /** The bakery's message flags and their hour counters (alerts dedupe per SGT hour). */
 async function clearMessageFlags() {
-  await owner.query(`delete from operator_alerts where tenant_id = $1 and kind = 'message_limit'`, [
-    BAKERY,
-  ]);
+  await owner.query(
+    `delete from operator_alerts where target_tenant_id = $1 and kind = 'message_limit'`,
+    [BAKERY],
+  );
   for (const k of ['wmx', 'wmv', 'wmvn']) await valkeyDel(`rl:${k}:${BAKERY}:*`);
 }
 

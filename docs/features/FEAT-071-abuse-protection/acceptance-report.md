@@ -39,7 +39,10 @@ No skips, `.only` or loosened assertions.
 
 ## Corrected tests
 
-- Added `governance/test/abuse-spend.int.test.ts` "needs at least US$1 today and averages over the days a younger tenant has" (AC-6 floor and 10-day baseline). No production code changed.
+- Added `governance/test/abuse-spend.int.test.ts` "needs at least US$1 today and averages over the days a younger tenant has" (AC-6 floor and 10-day baseline).
+- `e2e/tests/abuse-limits.e2e.ts`: its setup deleted from `operator_alerts` by `tenant_id`, which the table doesn't have (`target_tenant_id`); CI run 168 failed it in all three browsers in 3 ms. Column name corrected; no assertion changed.
+- `platform/test/rate-limit.int.test.ts` (Valkey, container-only, so not run in the build): still expected `hit` without the `resetMs` that T3 added; CI run 168's integration job failed on it. Now asserts `resetMs` within the window and not growing, exactly 1000 on a new window, and `peek` (as the unit test does). Checked here against a local Redis: 2/2.
+No production code changed.
 
 ## Independent execution
 

@@ -16,12 +16,25 @@ afterAll(async () => {
 
 describe('Valkey rate limiter', () => {
   it('allows the limit, refuses the next hit, and resets after the window', async () => {
-    for (let i = 1; i <= 5; i++)
-      expect(await rl.hit('t:k', 5, 1000)).toEqual({ allowed: true, count: i });
-    expect(await rl.hit('t:k', 5, 1000)).toEqual({ allowed: false, count: 6 });
+    // FEAT-071: `hit` also returns the time left in the window (PTTL), and `peek` reads the count.
+    const inWindow = (r: { resetMs: number }) => r.resetMs > 0 && r.resetMs <= 1000;
+    const first = await rl.hit('t:k', 5, 1000);
+    expect(first).toEqual({ allowed: true, count: 1, resetMs: expect.any(Number) });
+    expect(inWindow(first)).toBe(true);
+    for (let i = 2; i <= 5; i++) {
+      const r = await rl.hit('t:k', 5, 1000);
+      expect(r).toEqual({ allowed: true, count: i, resetMs: expect.any(Number) });
+      expect(inWindow(r) && r.resetMs <= first.resetMs).toBe(true);
+    }
+    const over = await rl.hit('t:k', 5, 1000);
+    expect(over).toEqual({ allowed: false, count: 6, resetMs: expect.any(Number) });
+    expect(inWindow(over)).toBe(true);
+    expect(await rl.peek('t:k')).toBe(6);
+    expect(await rl.peek('t:none')).toBe(0);
     expect((await rl.hit('t:other', 5, 1000)).allowed).toBe(true);
     await new Promise((r) => setTimeout(r, 1100));
-    expect(await rl.hit('t:k', 5, 1000)).toEqual({ allowed: true, count: 1 });
+    expect(await rl.peek('t:k')).toBe(0);
+    expect(await rl.hit('t:k', 5, 1000)).toEqual({ allowed: true, count: 1, resetMs: 1000 });
   });
 
   it('later hits do not extend the window', async () => {
