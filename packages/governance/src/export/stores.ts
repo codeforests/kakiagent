@@ -88,6 +88,10 @@ export const EXPORT_STORES: Record<string, ExportStoreEntry> = {
     'created_at',
     'id',
   ]),
+  // FEAT-067 §4: the plan's downgrades; the operator's ID stays out (operators are platform staff).
+  plan_downgrades: at('settings', 'settings/plan-downgrades.csv', 'csv', ['requested_at', 'id'], {
+    omit: ['requested_by'],
+  }),
   // kb/
   facts: at('kb', 'kb/facts.jsonl', 'jsonl', ['id']),
   fact_versions: {
@@ -190,6 +194,7 @@ export const EXPORT_STORES: Record<string, ExportStoreEntry> = {
   used_link_nonces: omit('short-lived approval link nonces'),
   handoff_links: omit('short-lived channel handoff links'),
   tenant_exports: omit('export job metadata, not business data'),
+  plan_usage_alerts: omit('usage alert bookkeeping (which levels were alerted), not business data'),
 };
 
 export const exportedStores = (): [string, ExportedStore][] =>

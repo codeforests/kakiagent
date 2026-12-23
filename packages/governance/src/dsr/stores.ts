@@ -58,6 +58,11 @@ export const DSR_STORES: Record<string, DsrStoreEntry> = {
     action: 'keep',
     why: 'staff role records, not data subjects (FEAT-010 §4)',
   },
+  plan_downgrades: { action: 'keep', why: 'plan records: IDs, plans and counts (FEAT-067 §4)' },
+  plan_usage_alerts: {
+    action: 'keep',
+    why: 'usage levels alerted, no personal data (FEAT-067 §4)',
+  },
   outbox: { action: 'keep', why: 'IDs-only job rows, short-lived' },
   audit_entries: { action: 'keep', why: 'IDs-only hash chain (ADR-014)' },
   audit_heads: { action: 'keep', why: 'chain head' },

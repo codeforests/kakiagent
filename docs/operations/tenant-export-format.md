@@ -32,6 +32,7 @@ This archive holds all the data KakiAgent keeps for your business (GOV-12). It w
 | `settings/support-access.csv` | CSV | Support access grants: areas, length, note, who granted or revoked them and when, the support person's name. |
 | `settings/support-sessions.csv` | CSV | Support sessions under each grant: the support person's name, start, last activity, end and why it ended. |
 | `settings/ownership-transfers.csv` | CSV | Ownership transfers: from and to whom (user IDs, named in team.csv), state, when asked, answered and when they expire. |
+| `settings/plan-downgrades.csv` | CSV | Plan downgrades: from and to which plan, state, when requested, due and applied, what the Owner kept (source and channel IDs), who chose (user ID) and how many sources and channels were paused. |
 | `kb/facts.jsonl` | JSON Lines | Knowledge-base facts, one per line, each with its `versions` (oldest first). |
 | `kb/sources.csv` | CSV | Knowledge sources (websites, files, chat exports) and their results. |
 | `kb/source-pages.jsonl` | JSON Lines | Pages and file parts read from each source, with their text. |

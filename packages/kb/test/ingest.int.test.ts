@@ -495,6 +495,21 @@ describe('extract and promote (KB-05, KB-12, KB-16; FEAT-012 §5.3–5.4)', () =
     ).toBe(5);
   });
 
+  it("leaves a paused source's stage waiting, queued (FEAT-067 §5.2)", async () => {
+    const s = await addSource();
+    const { fetcher } = fakeSite(BAKERY, ROBOTS);
+    const zdb = tdb.zone('ingest');
+    await owner.query(`update kb_sources set paused_at = now() where id = $1`, [s.id]);
+    const crawl: IngestJobBody = { tenantId: TENANT_A, sourceId: s.id, attempt: 1, stage: 'crawl' };
+    expect(await runIngestJob({ zdb, llm, fetcher }, crawl, 1)).toEqual({ result: 'stale' });
+    expect(await source(s.id)).toMatchObject({ status: 'queued', stage: 'crawl', pages_found: 0 });
+    await owner.query(`update kb_sources set paused_at = null where id = $1`, [s.id]);
+    expect(await runIngestJob({ zdb, llm, fetcher }, crawl, 1)).toEqual({
+      result: 'next',
+      stage: 'extract',
+    });
+  });
+
   it('skips extracted facts the tenant already has word for word, and keeps tenants apart', async () => {
     await owner.query(
       `insert into facts (tenant_id, type, status, value, gst_treatment) values ($1, 'faq', 'approved',

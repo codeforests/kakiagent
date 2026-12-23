@@ -62,7 +62,8 @@ const actor = () => ({ operatorId: op, ip: IP });
 
 describe('plan changes (AC-6)', () => {
   it('write the columns and both logs together; the same plan again is same_plan', async () => {
-    const detail = await changePlan(tdb.zone('operator'), TENANT_B, 'pro', actor());
+    const { detail, applied } = await changePlan(tdb.zone('operator'), TENANT_B, 'pro', actor());
+    expect(applied).toBe(true);
     expect(detail).toMatchObject({
       id: TENANT_B,
       plan: 'pro',
@@ -90,7 +91,7 @@ describe('plan changes (AC-6)', () => {
   });
 
   it('assigning the trial plan (growth) to an unassigned tenant is a change', async () => {
-    const d = await changePlan(tdb.zone('operator'), TENANT_A, 'growth', actor());
+    const { detail: d } = await changePlan(tdb.zone('operator'), TENANT_A, 'growth', actor());
     expect(d).toMatchObject({ plan: 'growth', planState: 'assigned' });
   });
 
@@ -228,6 +229,8 @@ describe('cross-tenant reads (AC-6)', () => {
         'mfaRequired',
         'name',
         'owners',
+        // FEAT-067 §3.
+        'pendingDowngrade',
         'plan',
         'planAssignedAt',
         'planAssignedBy',

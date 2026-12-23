@@ -1,4 +1,4 @@
-import type { OpsTenantDetail, SuspendReason } from '@kaki/contracts';
+import type { OpsTenantDetail, PendingDowngrade, SuspendReason } from '@kaki/contracts';
 import { sql, withTenant, type Tx, type ZoneDb } from '@kaki/db';
 import { audit, auditCode } from '@kaki/governance';
 import { operatorAudit } from '@kaki/identity/operators';
@@ -9,8 +9,11 @@ import {
   TenantDeletingError,
   TenantNotFoundError,
 } from './errors.js';
-import type { PlanTier } from './plans.js';
+import { planUsage } from '../limits.js';
+import { cancelPendingIn, schedule } from './downgrade.js';
+import { fitsPlan, type PlanTier } from './plans.js';
 import { tenantDetail } from './read.js';
+import { inTenant } from './tenant-tx.js';
 
 /**
  * Plan changes and suspension (DSH-06; FEAT-070 §5.2, D8, D9). Each runs in one transaction
@@ -41,50 +44,68 @@ async function current(tx: Tx, tenantId: string): Promise<Current> {
   return rows[0];
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-async function inTenant<T>(opDb: ZoneDb, tenantId: string, fn: (tx: Tx) => Promise<T>) {
-  // A malformed ID can't name a tenant; checked here so Postgres never sees it.
-  if (!UUID_RE.test(tenantId)) throw new TenantNotFoundError();
-  return withTenant(opDb, tenantId, fn);
-}
-
-/** Assigns a plan (§3 `PUT /tenants/:id/plan`); `SamePlanError` when already assigned to it. */
+/**
+ * Assigns a plan (§3 `PUT /tenants/:id/plan`; FEAT-067 §5.2, D4). A plan the tenant's usage
+ * fits applies at once, as before; one it doesn't becomes a pending downgrade that takes
+ * effect after `DOWNGRADE_NOTICE_DAYS`, with the Owner alerted. Any older pending downgrade is
+ * cancelled first (assigning the current plan again only cancels it). `SamePlanError` when
+ * already assigned to it with nothing pending.
+ */
 export async function changePlan(
   opDb: ZoneDb,
   tenantId: string,
   plan: PlanTier,
   actor: OperatorActor,
-): Promise<OpsTenantDetail> {
-  await inTenant(opDb, tenantId, async (tx) => {
+): Promise<{ applied: boolean; pending: PendingDowngrade | null; detail: OpsTenantDetail }> {
+  const result = await inTenant(opDb, tenantId, async (tx) => {
     const before = await current(tx, tenantId);
-    if (before.plan === plan && before.plan_assigned_at !== null) throw new SamePlanError();
-    const { rows } = await tx.execute(
-      sql`update tenants
-             set plan = ${plan}, plan_assigned_at = now(), plan_assigned_by = ${actor.operatorId}
-           where id = ${tenantId}
-             and (plan is distinct from ${plan} or plan_assigned_at is null)
-          returning id`,
-    );
-    if (!rows[0]) throw new SamePlanError();
-    await audit.append(tx, tenantId, {
-      action: 'plan.changed',
-      actorType: 'operator',
-      actorId: actor.operatorId,
-      subjectType: 'tenant',
-      subjectId: tenantId,
-      payload: { from: auditCode(before.plan), to: auditCode(plan) },
-    });
-    await operatorAudit(tx, {
-      actor: 'operator',
-      operatorId: actor.operatorId,
-      action: 'tenant.plan_changed',
-      tenantId,
-      detail: { from: before.plan, to: plan },
-      ip: actor.ip,
-    });
+    const cancelled = await cancelPendingIn(tx, tenantId, actor);
+    if (before.plan === plan && before.plan_assigned_at !== null) {
+      if (!cancelled) throw new SamePlanError();
+      return { applied: true, pending: null };
+    }
+    const usage = await planUsage(tx, tenantId);
+    if (before.plan === plan || fitsPlan(plan, usage)) {
+      await assignNow(tx, tenantId, before.plan, plan, actor);
+      return { applied: true, pending: null };
+    }
+    const pending = await schedule(tx, tenantId, before.plan, plan, actor);
+    return { applied: false, pending };
   });
-  return tenantDetail(opDb, tenantId);
+  return { ...result, detail: await tenantDetail(opDb, tenantId) };
+}
+
+async function assignNow(
+  tx: Tx,
+  tenantId: string,
+  from: PlanTier,
+  plan: PlanTier,
+  actor: OperatorActor,
+) {
+  const { rows } = await tx.execute(
+    sql`update tenants
+           set plan = ${plan}, plan_assigned_at = now(), plan_assigned_by = ${actor.operatorId}
+         where id = ${tenantId}
+           and (plan is distinct from ${plan} or plan_assigned_at is null)
+        returning id`,
+  );
+  if (!rows[0]) throw new SamePlanError();
+  await audit.append(tx, tenantId, {
+    action: 'plan.changed',
+    actorType: 'operator',
+    actorId: actor.operatorId,
+    subjectType: 'tenant',
+    subjectId: tenantId,
+    payload: { from: auditCode(from), to: auditCode(plan) },
+  });
+  await operatorAudit(tx, {
+    actor: 'operator',
+    operatorId: actor.operatorId,
+    action: 'tenant.plan_changed',
+    tenantId,
+    detail: { from, to: plan },
+    ip: actor.ip,
+  });
 }
 
 /**

@@ -59,7 +59,11 @@ const SHAPES: Partial<
 > = {
   'operator.signed_in': { required: { method } },
   'operator.step_up': { required: { method } },
-  'tenant.plan_changed': { required: { from: plan, to: plan } },
+  // FEAT-067: `pending` when the change waits as a downgrade (true) or cancels one (false).
+  'tenant.plan_changed': {
+    required: { from: plan, to: plan },
+    optional: { pending: (v: unknown) => typeof v === 'boolean' },
+  },
   'tenant.suspended': { required: { reason }, optional: { note } },
   'tenant.unsuspended': { required: {}, optional: { note } },
   // FEAT-063 §5.3, D6: IDs and codes only, never filters or search text.

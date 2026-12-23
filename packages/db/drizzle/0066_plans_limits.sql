@@ -57,7 +57,11 @@ ALTER TABLE "notifications" ADD CONSTRAINT "notifications_subject_ck" CHECK ("no
 ALTER TABLE plan_downgrades ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE plan_downgrades FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY tenant_isolation ON plan_downgrades USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant());--> statement-breakpoint
-GRANT SELECT ON plan_downgrades TO app_dashboard, app_operator, app_outbox, app_export;--> statement-breakpoint
+GRANT SELECT ON plan_downgrades TO app_dashboard, app_operator, app_outbox;--> statement-breakpoint
+-- The export (EXPORT_STORES) leaves out the operator's ID.
+GRANT SELECT (tenant_id, id, from_plan, to_plan, state, requested_at, effective_at, keep_source_ids,
+  keep_channel_ids, chosen_by, chosen_at, applied_at, applied_by, paused_sources, paused_channels,
+  version) ON plan_downgrades TO app_export;--> statement-breakpoint
 GRANT UPDATE (keep_source_ids, keep_channel_ids, chosen_by, chosen_at, version) ON plan_downgrades TO app_dashboard;--> statement-breakpoint
 GRANT INSERT (tenant_id, from_plan, to_plan, requested_by, effective_at) ON plan_downgrades TO app_operator;--> statement-breakpoint
 GRANT UPDATE (state, version) ON plan_downgrades TO app_operator;--> statement-breakpoint
@@ -71,7 +75,6 @@ GRANT SELECT ON plan_usage_alerts TO app_dashboard;--> statement-breakpoint
 -- Paused items: the dashboard already updates kb_sources; it reads and clears a channel's
 -- pause (resume). The export and the console's support reads see the pause.
 GRANT SELECT (plan_paused_at), UPDATE (plan_paused_at) ON channel_connections TO app_dashboard;--> statement-breakpoint
-GRANT SELECT (plan_paused_at) ON channel_connections TO app_export;--> statement-breakpoint
 GRANT SELECT (paused_at) ON kb_sources TO app_export;--> statement-breakpoint
 
 -- The operator zone writes the Owner's plan_downgrade_scheduled alert (§5.2).

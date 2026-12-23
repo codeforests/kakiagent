@@ -65,6 +65,14 @@ const DEFINED: Record<string, RetentionStoreEntry> = {
     action: 'keep',
     why: 'ownership record, kept with the audit log (FEAT-010 §4)',
   },
+  plan_downgrades: {
+    action: 'keep',
+    why: "plan record, kept for the tenant's life (FEAT-067 §4)",
+  },
+  plan_usage_alerts: {
+    action: 'keep',
+    why: 'alert bookkeeping; stock rows re-arm themselves (FEAT-067 §4)',
+  },
 };
 
 /** Every other table is `keep`, for the reason `DSR_STORES` gives (or D9's for the KB). */

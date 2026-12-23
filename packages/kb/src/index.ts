@@ -109,6 +109,7 @@ export {
   isUpload,
   retryable,
   retrySource,
+  enqueueStage,
   sourceFactCounts,
   type PageReason,
   type PageRecord,

@@ -210,3 +210,17 @@ export {
   type Readiness,
   type ReadinessKey,
 } from './readiness.js';
+export {
+  applyDue,
+  applyNow,
+  DowngradeChangedError,
+  InvalidSelectionError,
+  NoPendingDowngradeError,
+  NotPausedError,
+  OverLimitError,
+  pendingDowngrade,
+  previewDowngrade,
+  resume,
+  saveSelection,
+  type OwnerActor,
+} from './downgrade.js';
