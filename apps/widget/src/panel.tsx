@@ -7,7 +7,8 @@
 import type { LeadCaptureConfig, Message } from '@kaki/contracts';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { ChatEndedError, MovedError, createApi } from './api.js';
+import { ChatEndedError, MovedError, RateLimitedError, createApi } from './api.js';
+import { formatSignals } from '@kaki/contracts/signals';
 import {
   ContactForm,
   HandoffCard,
@@ -409,6 +410,12 @@ function Panel({
   const [error, setError] = useState(false);
   // Talk to a person (FEAT-044 SCR-WGT-002): the transient asking row, or the failed row.
   const [asking, setAsking] = useState<'idle' | 'asking' | 'failed'>('idle');
+  // Rate limited (FEAT-071 SCR-WGT-002): one notice and Send held for the wait; a new 429
+  // replaces the object, so the timer restarts and the notice never stacks.
+  const [limited, setLimited] = useState<{ ms: number } | null>(null);
+  // Interaction signals for the create request (FEAT-071 D3): opened at, a trusted key or
+  // pointer event inside the panel.
+  const signals = useRef({ openedAt: performance.now(), interacted: false }).current;
   const logRef = useRef<HTMLOListElement>(null);
   const menuRef = useRef<HTMLButtonElement | null>(null);
   // The visitor's end of chat (SCR-WGT-006): composer → confirm → ending → done card.
@@ -456,6 +463,32 @@ function Panel({
     } else if (target === 'input') inputRef.current?.focus();
     else if (target === 'allow') allowRef.current?.focus();
   });
+
+  useEffect(() => {
+    const mark = (e: Event) => {
+      if (e.isTrusted) signals.interacted = true;
+    };
+    ctx.mount.addEventListener('keydown', mark);
+    ctx.mount.addEventListener('pointerdown', mark);
+    return () => {
+      ctx.mount.removeEventListener('keydown', mark);
+      ctx.mount.removeEventListener('pointerdown', mark);
+    };
+  }, []);
+  useEffect(() => {
+    if (!limited) return;
+    const timer = setTimeout(() => setLimited(null), limited.ms);
+    return () => clearTimeout(timer);
+  }, [limited]);
+  /** Opens the conversation with the signals header (sent on create only). */
+  const create = () =>
+    api.createConversation(
+      formatSignals({
+        webdriver: navigator.webdriver === true,
+        interacted: signals.interacted,
+        elapsedMs: performance.now() - signals.openedAt,
+      }),
+    );
 
   // The chrome follows the latest reply's language (FEAT-033 D3, AC-7).
   const locale = chromeLocale(chat, navigator.language);
@@ -561,7 +594,7 @@ function Panel({
     if (preview || asking === 'asking') return;
     setAsking('asking');
     try {
-      const id = conversationId ?? (await api.createConversation());
+      const id = conversationId ?? (await create());
       if (!conversationId) setConversationId(id);
       const res = await api.escalate(id);
       // The same notice may also arrive over SSE; withMessage merges by id.
@@ -571,6 +604,11 @@ function Panel({
       if (err instanceof MovedError) {
         setAsking('idle');
         setMovedTo(err.channel);
+        return;
+      }
+      if (err instanceof RateLimitedError) {
+        setAsking('idle');
+        setLimited({ ms: err.retryAfterSeconds * 1000 });
         return;
       }
       if (err instanceof ChatEndedError) {
@@ -631,11 +669,11 @@ function Panel({
   async function submit(e: Event) {
     e.preventDefault();
     const body = text.trim();
-    if (!body || sending || ended || preview) return;
+    if (!body || sending || ended || preview || limited) return;
     setSending(true);
     setError(false);
     try {
-      const id = conversationId ?? (await api.createConversation());
+      const id = conversationId ?? (await create());
       if (!conversationId) setConversationId(id);
       const sent = await api.send(id, body, newId(), pathOf(location));
       setChat((c) => withMessage(c, sent));
@@ -643,6 +681,11 @@ function Panel({
     } catch (err) {
       if (err instanceof MovedError) {
         setMovedTo(err.channel);
+        return;
+      }
+      // The text stays in the composer and focus stays where it is (ui-design.md).
+      if (err instanceof RateLimitedError) {
+        setLimited({ ms: err.retryAfterSeconds * 1000 });
         return;
       }
       if (err instanceof ChatEndedError) {
@@ -915,6 +958,11 @@ function Panel({
                 {t.slow}
               </li>
             )}
+            {limited && (
+              <li class="notice" role="status" id="kaki-limited">
+                {t.rateLimited}
+              </li>
+            )}
           </ol>
           {error && (
             <p class="error" role="alert">
@@ -1021,6 +1069,10 @@ function Panel({
                 class="send"
                 type="submit"
                 disabled={sending || ended || !!preview || !text.trim()}
+                {...(limited && {
+                  'aria-disabled': 'true',
+                  'aria-describedby': 'kaki-limited',
+                })}
               >
                 {t.send}
               </button>

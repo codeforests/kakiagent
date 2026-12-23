@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChatEndedError, MovedError, createApi, mergeMessages } from './api.js';
+import { ChatEndedError, MovedError, RateLimitedError, createApi, mergeMessages } from './api.js';
 import { ALL_STRINGS, pickLocale, strings } from './strings.js';
 
 const m = (id: string, seq: number) => ({
@@ -166,5 +166,51 @@ describe('handoff (FEAT-038 §3)', () => {
     const err = await api.send('c1', 'hi', 'm1').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MovedError);
     expect((err as MovedError).channel).toBe('telegram');
+  });
+});
+
+describe('rate limits (FEAT-071 §5.3, AC-10)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const limited = (body: unknown, retryAfter?: string) =>
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(body), {
+          status: 429,
+          headers: retryAfter ? { 'retry-after': retryAfter } : {},
+        }),
+    );
+
+  it('maps a 429 on send and on create to RateLimitedError with the wait', async () => {
+    vi.stubGlobal('fetch', limited({ error: 'rate_limited', message: 'x', retryAfterSeconds: 42 }));
+    const api = createApi('https://api.test', 'tok');
+    const err = await api.send('c1', 'hi', 'm1').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RateLimitedError);
+    expect((err as RateLimitedError).retryAfterSeconds).toBe(42);
+    vi.stubGlobal('fetch', limited({}, '7'));
+    const created = await api.createConversation().catch((e: unknown) => e);
+    expect((created as RateLimitedError).retryAfterSeconds).toBe(7);
+    vi.stubGlobal('fetch', limited(null));
+    const fallback = await api.send('c1', 'hi', 'm1').catch((e: unknown) => e);
+    expect((fallback as RateLimitedError).retryAfterSeconds).toBe(30);
+  });
+
+  it('sends the signals header on create only when given', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ conversationId: 'c9' })));
+    vi.stubGlobal('fetch', fetch);
+    const api = createApi('https://api.test', 'tok');
+    expect(await api.createConversation('v1;w0;i1;t2400')).toBe('c9');
+    await api.createConversation();
+    const headersOf = (i: number) =>
+      (fetch.mock.calls[i] as unknown as [string, RequestInit])[1].headers as Record<
+        string,
+        string
+      >;
+    expect(headersOf(0)['x-kaki-signals']).toBe('v1;w0;i1;t2400');
+    expect(headersOf(1)).not.toHaveProperty('x-kaki-signals');
+  });
+
+  it('has the rate-limited notice in both locales', () => {
+    expect(strings('en').rateLimited).toMatch(/wait a moment/);
+    expect(strings('zh-Hans').rateLimited).toBe('您发送消息太快了。请稍等片刻再发送。');
   });
 });
