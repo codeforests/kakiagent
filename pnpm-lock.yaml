@@ -664,13 +664,22 @@ importers:
 
   packages/analytics:
     dependencies:
+      '@kaki/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@kaki/db':
         specifier: workspace:*
         version: link:../db
       '@kaki/llm-gateway':
         specifier: workspace:*
         version: link:../llm-gateway
+      '@kaki/tenancy':
+        specifier: workspace:*
+        version: link:../tenancy
     devDependencies:
+      '@kaki/governance':
+        specifier: workspace:*
+        version: link:../governance
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
