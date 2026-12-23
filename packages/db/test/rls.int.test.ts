@@ -451,7 +451,7 @@ describe('opening hours and message notices (FEAT-023)', () => {
       });
     await expect(insert('We are closed', null)).rejects.toThrow(/messages_notice_ck/);
     await expect(insert(null, 'after_hours')).rejects.toThrow(/messages_notice_ck/);
-    await expect(insert('We are closed', 'rate_limited')).rejects.toThrow(/messages_notice_ck/);
+    await expect(insert('We are closed', 'not_a_kind')).rejects.toThrow(/messages_notice_ck/);
     await expect(insert('We are closed', 'after_hours')).resolves.toBeTruthy();
   });
 

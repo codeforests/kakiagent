@@ -41,6 +41,8 @@ export const ACTION_GROUPS: [string, OpsAuditAction[]][] = [
     'Support access',
     (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('support.')),
   ],
+  // FEAT-071: added in the backend build with the action; the UI build owns the wording.
+  ['Alerts', (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('alert.'))],
 ];
 
 /** "Growth → Pro"; the reason; the note in quotes; "Recovery code" for that method. */

@@ -433,12 +433,7 @@ export async function runVisitorTurn(
   // notice per burst (not again while it is the last thing said) and no model is called; the
   // message stays for staff. Audited as a code. A failing limiter lets the turn run (D6).
   if (deps.turnLimiter) {
-    let allowed = true;
-    try {
-      allowed = await deps.turnLimiter.allow(tenantId, conversationId);
-    } catch {
-      allowed = true;
-    }
+    const allowed = await deps.turnLimiter.allow(tenantId, conversationId).catch(() => true);
     if (!allowed) {
       const text = textsFor(language, persona).rateLimited;
       const stored = await withTenant(zdb, tenantId, async (tx) => {
