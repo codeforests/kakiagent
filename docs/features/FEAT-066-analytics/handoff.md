@@ -1,5 +1,5 @@
 # Handoff: FEAT-066 — Insights: analytics with date range and CSV; approval analytics
-Branch: feat/FEAT-066-analytics · PR: PRLINK · Updated: 2026-12-24 by build (UI)
+Branch: feat/FEAT-066-analytics · PR: https://github.com/codeforests/kakiagent/pull/90 · Updated: 2026-12-24 by build (UI)
 Stage done: build (T1–T7 of 7), developer-done
 Next: verify — kickoff: "Verify FEAT-066 on branch feat/FEAT-066-analytics. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
