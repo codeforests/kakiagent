@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Navigate, NavLink, Outlet, useNavigate } from 'react-router';
 import { api, ME_KEY } from './lib/api.ts';
+import { ALERTS_KEY } from './lib/alerts.ts';
 import { runWithStepUp } from './lib/step-up.ts';
 import { RecoveryCodesView } from './parts/recovery-codes.tsx';
 import { StepUpCodeField } from './parts/step-up-field.tsx';
@@ -13,6 +14,7 @@ import { useStepUpField } from './parts/use-step-up.ts';
 // Only built areas show (FEAT-070 D15).
 const NAV = [
   ['Tenants', '/tenants', 'M4 3h16v18H4zM9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1'],
+  ['Alerts', '/alerts', 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4'],
   [
     'Operator audit',
     '/audit',
@@ -27,6 +29,14 @@ const NAV = [
  */
 export function OperatorShell() {
   const me = useQuery({ queryKey: ME_KEY, queryFn: api.me });
+  // SCR-OPS-006: the open count beside "Alerts", refetched every minute.
+  const openAlerts = useQuery({
+    queryKey: [...ALERTS_KEY, 'count'],
+    queryFn: () => api.alerts({ state: 'open' }),
+    select: (d) => d.openCount,
+    refetchInterval: 60_000,
+    enabled: me.data?.state === 'ok',
+  });
   if (me.data?.state === 'challenge') return <Navigate to="/two-step" replace />;
   if (me.data?.state === 'enrol') return <Navigate to="/two-step/setup" replace />;
   return (
@@ -50,6 +60,12 @@ export function OperatorShell() {
                   <path d={path} />
                 </svg>
                 {label}
+                {to === '/alerts' && !!openAlerts.data && (
+                  <span className="ops__nav-count">
+                    {openAlerts.data}
+                    <span className="sr-only"> open</span>
+                  </span>
+                )}
               </NavLink>
             </li>
           ))}

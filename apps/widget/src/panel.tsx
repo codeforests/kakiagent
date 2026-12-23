@@ -959,8 +959,11 @@ function Panel({
               </li>
             )}
             {limited && (
-              <li class="notice" role="status" id="kaki-limited">
-                {t.rateLimited}
+              // role on an inner span: an `li` with a role breaks the log's list (axe `list`).
+              <li class="notice">
+                <span role="status" id="kaki-limited">
+                  {t.rateLimited}
+                </span>
               </li>
             )}
           </ol>
