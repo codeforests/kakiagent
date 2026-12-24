@@ -37,6 +37,8 @@ export {
   IncidentError,
   listIncidents,
   noteIncident,
+  previewIncidentNotice,
+  queueIncidentNotice,
   recordIncident,
   setIncidentStatus,
   updateIncident,

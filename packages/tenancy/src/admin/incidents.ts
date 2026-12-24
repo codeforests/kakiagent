@@ -2,9 +2,11 @@ import {
   INCIDENT_NOTICE_HOURS,
   OPS_PAGE_SIZE,
   OpsIncident,
+  type IncidentNoticeKind,
   type IncidentStatus,
   type OpsIncidentCreate,
   type OpsIncidentList,
+  type OpsIncidentNoticePreview,
   type OpsIncidentQuery,
   type OpsIncidentStatusBody,
   type OpsIncidentSummary,
@@ -12,6 +14,7 @@ import {
   type OpsIncidentUpdate,
 } from '@kaki/contracts';
 import { sql, type Tx, type ZoneDb } from '@kaki/db';
+import { renderIncidentNotice } from '@kaki/governance';
 import { operatorAudit } from '@kaki/identity/operators';
 import { piiMask } from '@kaki/platform';
 import type { OperatorActor } from './tenant-tx.js';
@@ -611,6 +614,138 @@ export async function noteIncident(
     const cur = await lockIncident(tx, id, { allowClosed: true });
     await addEvent(tx, { incidentId: id, kind: 'note', now, operatorId: actor.operatorId, note });
     await audit(tx, actor, 'incident.noted', cur);
+    return getIncident(tx, id, now);
+  });
+}
+
+interface NoticeTarget {
+  inc: IncidentRow;
+  tenantName: string;
+  individuals: number | null;
+}
+
+async function noticeTarget(tx: Tx, inc: IncidentRow, tenantId: string): Promise<NoticeTarget> {
+  if (!UUID_RE.test(tenantId)) throw new IncidentError('not_found');
+  const { rows } = await tx.execute<{ state: string; individuals: number | null }>(
+    sql`select state, individuals from incident_tenants
+         where incident_id = ${inc.id} and target_tenant_id = ${tenantId} for update`,
+  );
+  const t = rows[0];
+  if (!t) throw new IncidentError('not_found');
+  if (t.state !== 'affected') throw new IncidentError('not_affected');
+  const names = await namesOf(tx, [tenantId]);
+  return { inc, tenantName: names.get(tenantId) ?? 'your business', individuals: t.individuals };
+}
+
+function render(
+  t: NoticeTarget,
+  kind: IncidentNoticeKind,
+  supportEmail: string | null,
+  now: Date,
+): ReturnType<typeof renderIncidentNotice> {
+  return renderIncidentNotice({
+    kind,
+    ref: t.inc.ref,
+    tenantName: t.tenantName,
+    summary: t.inc.summary,
+    source: t.inc.source,
+    detectedAt: t.inc.detected_at,
+    occurredFrom: t.inc.occurred_from,
+    occurredTo: t.inc.occurred_to,
+    cause: t.inc.cause,
+    dataCategories: t.inc.data_categories,
+    harm: t.inc.harm,
+    containment: t.inc.containment,
+    tenantSteps: t.inc.tenant_steps,
+    individuals: t.individuals,
+    supportEmail: supportEmail ?? 'our support team',
+    preparedAt: now,
+  });
+}
+
+async function recipientCount(tx: Tx, tenantId: string): Promise<number> {
+  const { rows } = await tx.execute<{ n: number }>(
+    sql`select incident_notice_recipient_count(${tenantId}) as n`,
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+/**
+ * §3 `GET …/tenants/:tenantId/notice-preview` (AC-4): the exact text that queuing would freeze
+ * now, with the recipient count and the facts still missing. `not_affected` unless affected.
+ */
+export async function previewIncidentNotice(
+  opDb: ZoneDb,
+  id: string,
+  tenantId: string,
+  kind: IncidentNoticeKind,
+  supportEmail: string | null,
+  now: Date,
+): Promise<OpsIncidentNoticePreview> {
+  return opDb.db.transaction(async (tx) => {
+    const inc = await lockIncident(tx, id, { allowClosed: true });
+    const target = await noticeTarget(tx, inc, tenantId);
+    const n = render(target, kind, supportEmail, now);
+    return {
+      subject: n.subject,
+      text: n.text,
+      missing: n.missing,
+      recipients: await recipientCount(tx, tenantId),
+    };
+  });
+}
+
+/**
+ * §3 `POST …/tenants/:tenantId/notices` (AC-5, D4): renders the notice and stores it frozen for
+ * the scheduler to send (ADR-012: nothing is emailed in the request). One unsent notice per
+ * tenant (`notice_pending`); one sent initial (`notice_sent`); an update needs a sent initial
+ * (`no_initial`); a notice always names a contact (`no_support_email`). The route checks
+ * step-up first.
+ */
+export async function queueIncidentNotice(
+  opDb: ZoneDb,
+  id: string,
+  tenantId: string,
+  kind: IncidentNoticeKind,
+  supportEmail: string | null,
+  actor: OperatorActor,
+  now: Date,
+): Promise<OpsIncident> {
+  if (!supportEmail) throw new IncidentError('no_support_email');
+  return opDb.db.transaction(async (tx) => {
+    const inc = await lockIncident(tx, id);
+    const target = await noticeTarget(tx, inc, tenantId);
+    const { rows: existing } = await tx.execute<{
+      kind: IncidentNoticeKind;
+      sent_at: Ts | null;
+      failed_at: Ts | null;
+    }>(
+      sql`select kind, sent_at, failed_at from incident_notices
+           where incident_id = ${id} and target_tenant_id = ${tenantId}`,
+    );
+    if (existing.some((n) => n.sent_at === null && n.failed_at === null))
+      throw new IncidentError('notice_pending');
+    const initialSent = existing.some((n) => n.kind === 'initial' && n.sent_at !== null);
+    if (kind === 'update' && !initialSent) throw new IncidentError('no_initial');
+    if (kind === 'initial' && initialSent) throw new IncidentError('notice_sent');
+    const n = render(target, kind, supportEmail, now);
+    const { rows } = await tx.execute<{ id: string }>(
+      sql`insert into incident_notices
+            (incident_id, target_tenant_id, kind, subject, body, queued_at, queued_by, next_attempt_at)
+          values (${id}, ${tenantId}, ${kind}, ${n.subject}, ${n.text}, ${now.toISOString()},
+                  ${actor.operatorId}, ${now.toISOString()})
+          returning id`,
+    );
+    const noticeId = rows[0]!.id;
+    await addEvent(tx, {
+      incidentId: id,
+      kind: 'notice_queued',
+      now,
+      operatorId: actor.operatorId,
+      tenantId,
+      noticeId,
+    });
+    await audit(tx, actor, 'incident.notice_queued', inc, { kind, noticeId }, tenantId);
     return getIncident(tx, id, now);
   });
 }

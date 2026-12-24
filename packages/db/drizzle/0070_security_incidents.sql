@@ -199,6 +199,16 @@ ALTER FUNCTION incident_notice_recipients(uuid) OWNER TO kaki_incidents;--> stat
 REVOKE ALL ON FUNCTION incident_notice_recipients(uuid) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION incident_notice_recipients(uuid) TO app_outbox;--> statement-breakpoint
 
+-- The recipient count only, for the console's notice preview (§3); never the addresses.
+CREATE FUNCTION incident_notice_recipient_count(p_tenant uuid)
+  RETURNS integer
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+  AS $$ SELECT count(*)::integer FROM incident_notice_recipients(p_tenant) $$;--> statement-breakpoint
+ALTER FUNCTION incident_notice_recipient_count(uuid) OWNER TO kaki_incidents;--> statement-breakpoint
+REVOKE ALL ON FUNCTION incident_notice_recipient_count(uuid) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION incident_notice_recipient_count(uuid) TO app_operator;--> statement-breakpoint
+
 -- A send's result (§5.4). ok: sent_at, recipients and a notice_sent event. Not ok: one more
 -- attempt with backoff (1, 5, 15, 30, 60 min, then hourly); once 24 h have passed since it was
 -- queued, failed_at, a notice_failed event and an incident_notice_failed operator alert.

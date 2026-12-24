@@ -3,6 +3,9 @@ import {
   OpsIncidentCreate,
   OpsIncidentList,
   OpsIncidentNoteBody,
+  OpsIncidentNoticeBody,
+  OpsIncidentNoticePreview,
+  OpsIncidentNoticePreviewQuery,
   OpsIncidentParams,
   OpsIncidentQuery,
   OpsIncidentStatusBody,
@@ -18,6 +21,8 @@ import {
   getIncident,
   listIncidents,
   noteIncident,
+  previewIncidentNotice,
+  queueIncidentNotice,
   recordIncident,
   setIncidentStatus,
   updateIncident,
@@ -39,9 +44,10 @@ export interface IncidentOpsHelpers {
 export function registerIncidentOpsRoutes(
   ops: FastifyInstance,
   deps: Deps,
-  { opFrom, ipOf }: IncidentOpsHelpers,
+  { opFrom, requireStepUp, ipOf }: IncidentOpsHelpers,
 ) {
-  const { operatorDb } = deps;
+  const { operatorDb, config } = deps;
+  const supportEmail = config.SUPPORT_EMAIL ?? null;
   const actorOf = (op: OperatorAuth, req: FastifyRequest) => ({
     operatorId: op.operatorId,
     ip: ipOf(req),
@@ -109,5 +115,32 @@ export function registerIncidentOpsRoutes(
     return OpsIncident.parse(
       await noteIncident(operatorDb, id, note, actorOf(op, req), new Date()),
     );
+  });
+
+  ops.get('/incidents/:id/tenants/:tenantId/notice-preview', async (req) => {
+    await opFrom(req);
+    const { id, tenantId } = OpsIncidentTenantParams.parse(req.params);
+    const { kind } = OpsIncidentNoticePreviewQuery.parse(req.query);
+    return OpsIncidentNoticePreview.parse(
+      await previewIncidentNotice(operatorDb, id, tenantId, kind, supportEmail, new Date()),
+    );
+  });
+
+  // Step-up (D4): a notice can't be recalled once sent.
+  ops.post('/incidents/:id/tenants/:tenantId/notices', async (req, reply) => {
+    const op = await opFrom(req);
+    const { id, tenantId } = OpsIncidentTenantParams.parse(req.params);
+    const { kind } = OpsIncidentNoticeBody.parse(req.body);
+    requireStepUp(op);
+    const incident = await queueIncidentNotice(
+      operatorDb,
+      id,
+      tenantId,
+      kind,
+      supportEmail,
+      actorOf(op, req),
+      new Date(),
+    );
+    return reply.code(202).send(OpsIncident.parse(incident));
   });
 }
