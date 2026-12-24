@@ -12,6 +12,7 @@ import {
 } from '@kaki/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from './api.ts';
+import { legalNotifiedText } from './terms.ts';
 
 /**
  * SCR-APP-050 Audit log (FEAT-060 ui-design, "Shared words"; GOV-01, GOV-02, UC-32): the
@@ -251,6 +252,7 @@ export const EVENT_TEXT: Record<string, string> = {
   'tenant.suspended': 'Account suspended',
   'tenant.unsuspended': 'Account restored',
   'terms.accepted': 'Terms accepted',
+  'legal.notified': 'Legal notice emailed',
   'tool.lookup_kb': 'Assistant looked up knowledge',
   'tracking.choice': 'Tracking choice recorded',
   'widget.appearance_changed': 'Widget look changed',
@@ -284,6 +286,9 @@ const PAYLOAD_TEXT: Record<string, (p: Record<string, unknown>) => string | null
       ? `Chose what stays on after the plan change (${sources} sources, ${channels} channels kept)`
       : null;
   },
+  // FEAT-073: codes only (document, version, kind); re-acceptance carries `reason`.
+  'legal.notified': legalNotifiedText,
+  'terms.accepted': (p) => (p.reason === 'reaccept' ? 'Accepted updated terms' : null),
   // FEAT-072: the ref is stored lower-cased (codes only in the chain); shown as on the notice.
   'incident.notified': (p) =>
     typeof p.ref === 'string' && /^inc-\d{4}-\d{3,}$/.test(p.ref)
@@ -331,6 +336,7 @@ const SUBJECT_LABEL: Record<string, string> = {
   tenant: 'Business',
   widget: 'Widget',
   export: 'Data export',
+  legal_document: 'Legal document',
 };
 
 export const subjectLabel = (type: string) => SUBJECT_LABEL[type] ?? humanise(type);

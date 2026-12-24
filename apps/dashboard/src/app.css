@@ -7800,3 +7800,45 @@ a.settings-row:hover {
   justify-content: center;
   gap: var(--space-4);
 }
+
+/* FEAT-073: terms re-acceptance (SCR-APP-047), the gate and /legal/:document. */
+.privacy-terms__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.privacy-terms__title {
+  font-weight: var(--font-weight-medium);
+}
+.privacy-terms .terms-badge {
+  margin-left: 0;
+}
+.terms-accept-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.terms-accept-list p {
+  margin: 0 0 var(--space-1);
+  overflow-wrap: anywhere;
+}
+.terms-accept-list__title {
+  font-weight: var(--font-weight-medium);
+}
+.terms-gate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--size-reading-max);
+}
+.terms-gate .page-title:focus {
+  outline: none;
+}
+.legal-body p {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}

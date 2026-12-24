@@ -1,5 +1,5 @@
 import type { PrivacySettingsResponse } from '@kaki/contracts';
-import { Button, EmptyState, ErrorState } from '@kaki/ui';
+import { Button, EmptyState, ErrorState, FormDialog } from '@kaki/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useEffect,
@@ -27,6 +27,16 @@ import {
   type NoticeDraft,
   type PurposeDraft,
 } from '../lib/privacy.ts';
+import {
+  ACCEPTED_TEXT,
+  acceptedText,
+  newVersionText,
+  termsBadge,
+  toAcceptOf,
+  upcomingText,
+  useTerms,
+} from '../lib/terms.ts';
+import { AcceptTermsForm, ReadLink } from './terms-parts.tsx';
 
 /**
  * The parts of SCR-APP-047 Privacy and data and SCR-APP-009 (p) the setup step (GOV-14,
@@ -558,8 +568,21 @@ export function DocumentsSection({
       </h2>
       <p className="privacy-lede">
         KakiAgent processes your visitors' data for you. These are the services we use and where
-        data is processed. Updated {formatDay(documents.effectiveOn)}.
+        data is processed.
       </p>
+      <p className="privacy-saved" data-testid="subprocessors-version">
+        Sub-processors (version {documents.version}, in effect since{' '}
+        {formatDay(documents.effectiveOn)})
+      </p>
+      {documents.upcoming && (
+        <div className="alert alert--info" data-testid="subprocessors-upcoming">
+          <p>
+            <strong>Changing on {formatDay(documents.upcoming.effectiveOn)}:</strong>{' '}
+            {upcomingText(documents.upcoming)}. If you object, contact support before{' '}
+            {formatDay(documents.upcoming.effectiveOn)}.
+          </p>
+        </div>
+      )}
       <p className="privacy-statement">
         {CHECK}
         All your data is stored in Singapore.
@@ -633,36 +656,102 @@ export function DocumentsSection({
   );
 }
 
-export function TermsSection({ data }: { data: PrivacySettingsResponse }) {
+/**
+ * Terms (FEAT-073 ui-design): one row per document with what was accepted and any new
+ * version; the Owner reviews and accepts in a dialog, Admins see the rows read-only.
+ */
+export function TermsSection({
+  data,
+  onToast,
+}: {
+  data: PrivacySettingsResponse;
+  onToast: (message: string) => void;
+}) {
+  const terms = useTerms();
+  const status = terms.data ?? data.terms;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const accepted = useRef(false);
+  const waiting = toAcceptOf(status).length > 0;
+  // The banner links to #terms: bring the section into view once it renders.
+  useEffect(() => {
+    if (window.location.hash !== '#terms') return;
+    headingRef.current?.scrollIntoView({ block: 'start' });
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <section className="card stack" aria-labelledby="privacy-terms-title">
-      <h2 className="section-title" id="privacy-terms-title">
-        Terms you accepted
+    <section className="card stack" id="terms" aria-labelledby="privacy-terms-title">
+      <h2 className="section-title" id="privacy-terms-title" ref={headingRef} tabIndex={-1}>
+        Terms
       </h2>
       <ul className="privacy-terms">
-        {data.terms.documents.map((t) => {
-          // FEAT-073 backend: mapped from TermsStatus; the UI session (T8) replaces this section.
-          const newer = t.toAccept !== null;
+        {status.documents.map((t) => {
+          const badge = termsBadge(t);
           return (
-            <li key={t.document}>
-              <span>
-                {t.title}
-                {t.accepted
-                  ? ` · version ${t.accepted.version} · accepted ${formatDay(t.accepted.acceptedAt)}`
-                  : ' · not accepted yet'}
-              </span>
-              {newer && (
-                <>
-                  <span className="chip chip--warning">New version {t.toAccept?.version}</span>
-                  <p className="privacy-saved">
-                    You'll be asked to accept it the next time you sign in.
-                  </p>
-                </>
+            <li key={t.document} data-testid={`terms-${t.document}`}>
+              <div className="privacy-terms__row">
+                <span className="privacy-terms__title">{t.title}</span>
+                <span>{acceptedText(t)}</span>
+                {badge && (
+                  <span className={`chip chip--${badge.tone} terms-badge`}>
+                    <span aria-hidden="true">!</span> {badge.text}
+                  </span>
+                )}
+              </div>
+              {t.toAccept && (
+                <p className="privacy-saved">
+                  {newVersionText(t)}{' '}
+                  <ReadLink document={t.document} title={t.title} version={t.toAccept.version} />
+                </p>
               )}
             </li>
           );
         })}
       </ul>
+      {waiting &&
+        (status.canAccept ? (
+          <div>
+            <Button onClick={() => setOpen(true)}>Review and accept</Button>
+          </div>
+        ) : (
+          <p className="privacy-saved">Only the Owner can accept the terms.</p>
+        ))}
+      <FormDialog
+        open={open}
+        onOpenChange={(next) => (busy ? undefined : setOpen(next))}
+        title="Accept the updated terms"
+        busy={busy}
+        onCloseAutoFocus={(e) => {
+          // After accepting, the button is gone: focus goes to the section heading.
+          if (!accepted.current) return;
+          accepted.current = false;
+          e.preventDefault();
+          headingRef.current?.focus();
+        }}
+      >
+        <AcceptTermsForm
+          terms={status}
+          idPrefix="terms-dialog"
+          submitLabel="Accept"
+          busyChange={setBusy}
+          secondary={
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </Button>
+          }
+          onAccepted={() => {
+            accepted.current = true;
+            setOpen(false);
+            onToast(ACCEPTED_TEXT);
+          }}
+        />
+      </FormDialog>
     </section>
   );
 }

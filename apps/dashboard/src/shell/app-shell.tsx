@@ -17,6 +17,8 @@ import { useInboxSocket } from '../lib/realtime.ts';
 import { MemberToasts } from './member-toasts.tsx';
 import { ReauthProvider } from './reauth-dialog.tsx';
 import { DeletingOwnerShell, TenantDeletingClosed } from './tenant-deleting.tsx';
+import { TermsGate } from './terms-gate.tsx';
+import { ACCEPTED_TEXT, gateShows, useTerms } from '../lib/terms.ts';
 import { TenantSwitcher } from './tenant-switcher.tsx';
 import { SIDEBAR, TAB_BAR } from './nav.ts';
 
@@ -88,6 +90,9 @@ export function AppShell({ focused = false }: { focused?: boolean }) {
   // A suspended workspace's socket would only be refused (4403), so none is opened.
   // FEAT-010: nor one for a workspace scheduled for deletion (refused 4403 `tenant_deleting`).
   useInboxSocket(Boolean(me.data?.tenant) && me.data?.tenant?.status === 'active');
+  // FEAT-073 D4: the Owner's re-acceptance gate replaces the page until they accept.
+  const terms = useTerms(me.data?.role === 'owner' && me.data?.tenant?.status === 'active');
+  const gate = gateShows(terms.data);
   const openKillSwitch = (mode: KillSwitchMode) => {
     change.reset();
     setKillSwitch(mode);
@@ -146,8 +151,14 @@ export function AppShell({ focused = false }: { focused?: boolean }) {
               <p>You're no longer a member of {lostWorkspace}.</p>
             </div>
           )}
-          <Banners role={me.data?.role} onResumeAi={() => openKillSwitch('resume')} />
-          {online ? <Outlet /> : <Offline />}
+          {gate && terms.data ? (
+            <TermsGate terms={terms.data} onAccepted={() => setToast(ACCEPTED_TEXT)} />
+          ) : (
+            <>
+              <Banners role={me.data?.role} onResumeAi={() => openKillSwitch('resume')} />
+              {online ? <Outlet /> : <Offline />}
+            </>
+          )}
         </main>
         {!focused && (
           <nav className="tabbar" aria-label="Main">

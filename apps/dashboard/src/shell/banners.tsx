@@ -9,12 +9,15 @@ import { degradedBannerText, degradedChannels, useChannels } from '../lib/channe
 import { useNow } from '../lib/approvals.ts';
 import { planBanner, type PlanBanner } from '../lib/plan.ts';
 import { bannerText } from '../lib/support-access.ts';
+import { bannerDate, useTerms } from '../lib/terms.ts';
+import { formatDay } from '../lib/privacy.ts';
 import { PauseIcon } from './ai-status.tsx';
 
 /**
  * The page-wide banner slot (design.md `banner`): in priority order, at most two at once.
  * FEAT-034 adds "Degraded channel" (#3); FEAT-057 adds "AI paused" (#1) above it; FEAT-063 adds
- * "Support access active" (#4); FEAT-067 adds "Trial / plan limit" (#2).
+ * "Support access active" (#4); FEAT-067 adds "Trial / plan limit" (#2); FEAT-073 adds "Terms
+ * re-acceptance needed" (#5).
  */
 export function Banners({
   role,
@@ -28,6 +31,7 @@ export function Banners({
     usePlanBanner(role),
     useDegradedBanner(role),
     useSupportBanner(role),
+    useTermsBanner(role),
   ]
     .filter(Boolean)
     .slice(0, 2);
@@ -156,6 +160,45 @@ function useSupportBanner(role: Role | null | undefined): ReactNode {
           </>
         )}
       </p>
+    </div>
+  );
+}
+
+const TERMS_DISMISSED = 'kaki.terms-banner-dismissed';
+
+/**
+ * The Owner, during a material change's notice (FEAT-073 ui-design banner 5): warning,
+ * dismissible for the browser session; never with the gate, which replaces the page.
+ */
+function useTermsBanner(role: Role | null | undefined): ReactNode {
+  const owner = role === 'owner';
+  const terms = useTerms(owner);
+  const [dismissed, setDismissed] = useState(() => sessionStorage.getItem(TERMS_DISMISSED));
+  const date = owner ? bannerDate(terms.data) : null;
+  if (!date || dismissed === date) return null;
+  return (
+    <div
+      className="banner banner--warning"
+      key="terms"
+      role="region"
+      aria-label="Updated terms"
+      data-testid="terms-banner"
+    >
+      <p className="banner__text">
+        Updated terms take effect on {formatDay(date)}. Review and accept them.{' '}
+        <Link to="/settings/privacy#terms">Review terms</Link>
+      </p>
+      <button
+        type="button"
+        className="banner__dismiss"
+        aria-label="Dismiss"
+        onClick={() => {
+          sessionStorage.setItem(TERMS_DISMISSED, date);
+          setDismissed(date);
+        }}
+      >
+        <span aria-hidden="true">×</span>
+      </button>
     </div>
   );
 }
