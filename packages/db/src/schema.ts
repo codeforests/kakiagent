@@ -3353,6 +3353,14 @@ export const OPS_AUDIT_ACTIONS = [
   'support.viewed',
   // FEAT-071 §3.
   'alert.acknowledged',
+  // FEAT-072 §3: the security incident register.
+  'incident.recorded',
+  'incident.updated',
+  'incident.status_changed',
+  'incident.tenant_added',
+  'incident.tenant_assessed',
+  'incident.notice_queued',
+  'incident.noted',
 ] as const;
 
 /**
@@ -3496,6 +3504,9 @@ export const OPS_ALERT_KINDS = [
   'conversation_limit',
   'message_limit',
   'automation_suspect',
+  // FEAT-072 §3: a tenant notice not sent 12 h after confirmation; a notice that failed for 24 h.
+  'incident_notice_due',
+  'incident_notice_failed',
 ] as const;
 
 /**
@@ -3525,6 +3536,208 @@ export const operatorAlerts = pgTable(
     check(
       'operator_alerts_ack_ck',
       sql`(${t.acknowledgedAt} is null) = (${t.acknowledgedBy} is null)`,
+    ),
+  ],
+);
+
+/** Security incidents (GOV-10, UC-38; FEAT-072 §3); the same lists as in contracts. */
+export const INCIDENT_STATUSES = ['suspected', 'assessing', 'confirmed', 'closed'] as const;
+export const INCIDENT_OUTCOMES = ['breach', 'not_breach'] as const;
+export const INCIDENT_SOURCES = [
+  'operator_alert',
+  'tenant_report',
+  'sub_processor',
+  'staff',
+  'other',
+] as const;
+export const INCIDENT_DATA_CATEGORIES = [
+  'contact_details',
+  'conversation_content',
+  'uploaded_files',
+  'lead_details',
+  'staff_accounts',
+  'other',
+] as const;
+export const INCIDENT_TENANT_STATES = ['possible', 'affected', 'not_affected'] as const;
+export const INCIDENT_NOTICE_KINDS = ['initial', 'update'] as const;
+export const INCIDENT_EVENT_KINDS = [
+  'recorded',
+  'updated',
+  'status_changed',
+  'tenant_added',
+  'tenant_affected',
+  'tenant_not_affected',
+  'notice_queued',
+  'notice_sent',
+  'notice_failed',
+  'note',
+  'closed',
+] as const;
+
+/**
+ * The security incident register (GOV-10; FEAT-072 §4, D1): platform tables like
+ * `operator_alerts`, not tenant-scoped, no FK to tenants (a purge leaves the record, which holds
+ * no personal data: D6). `app_operator` writes them; the scheduler only through `kaki_incidents`
+ * functions. Operator text is stored after `piiMask`.
+ */
+export const incidentRefCounters = pgTable('incident_ref_counters', {
+  year: integer('year').primaryKey(),
+  last: integer('last').notNull().default(0),
+});
+
+export const incidents = pgTable(
+  'incidents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** `INC-<SGT year>-<3-digit seq>` from `incident_next_ref()`. */
+    ref: text('ref').notNull().unique(),
+    title: text('title').notNull(),
+    status: text('status', { enum: INCIDENT_STATUSES }).notNull().default('suspected'),
+    outcome: text('outcome', { enum: INCIDENT_OUTCOMES }),
+    source: text('source', { enum: INCIDENT_SOURCES }).notNull(),
+    detectedAt: timestamp('detected_at', { withTimezone: true }).notNull(),
+    occurredFrom: timestamp('occurred_from', { withTimezone: true }),
+    occurredTo: timestamp('occurred_to', { withTimezone: true }),
+    summary: text('summary').notNull(),
+    cause: text('cause'),
+    dataCategories: text('data_categories')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    harm: text('harm'),
+    containment: text('containment'),
+    tenantSteps: text('tenant_steps'),
+    closedNote: text('closed_note'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => operators.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    index('incidents_status_detected_idx').on(t.status, t.detectedAt.desc()),
+    check('incidents_status_ck', sql`${t.status} in (${inList(INCIDENT_STATUSES)})`),
+    check(
+      'incidents_outcome_ck',
+      sql`${t.outcome} is null or ${t.outcome} in (${inList(INCIDENT_OUTCOMES)})`,
+    ),
+    check('incidents_source_ck', sql`${t.source} in (${inList(INCIDENT_SOURCES)})`),
+    check(
+      'incidents_categories_ck',
+      sql`${t.dataCategories} <@ array[${inList(INCIDENT_DATA_CATEGORIES)}]::text[]`,
+    ),
+    check(
+      'incidents_occurred_ck',
+      sql`${t.occurredFrom} is null or ${t.occurredTo} is null or ${t.occurredFrom} <= ${t.occurredTo}`,
+    ),
+    check(
+      'incidents_closed_ck',
+      sql`(${t.status} = 'closed') = (${t.outcome} is not null and ${t.closedAt} is not null)`,
+    ),
+    check('incidents_ref_ck', sql`${t.ref} ~ '^INC-[0-9]{4}-[0-9]{3,}$'`),
+    check(
+      'incidents_text_ck',
+      sql`char_length(${t.title}) between 1 and 120 and char_length(${t.summary}) between 1 and 4000`,
+    ),
+    check('incidents_version_ck', sql`${t.version} > 0`),
+  ],
+);
+
+export const incidentTenants = pgTable(
+  'incident_tenants',
+  {
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => incidents.id),
+    targetTenantId: uuid('target_tenant_id').notNull(),
+    state: text('state', { enum: INCIDENT_TENANT_STATES }).notNull().default('possible'),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => operators.id),
+    /** Set once, the first time the tenant is marked affected (D3): the 24-hour clock. */
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    assessedBy: uuid('assessed_by').references(() => operators.id),
+    individuals: integer('individuals'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.incidentId, t.targetTenantId] }),
+    check('incident_tenants_state_ck', sql`${t.state} in (${inList(INCIDENT_TENANT_STATES)})`),
+    check(
+      'incident_tenants_individuals_ck',
+      sql`${t.individuals} is null or ${t.individuals} between 0 and 10000000`,
+    ),
+    check(
+      'incident_tenants_confirmed_ck',
+      sql`${t.state} <> 'affected' or ${t.confirmedAt} is not null`,
+    ),
+  ],
+);
+
+export const incidentNotices = pgTable(
+  'incident_notices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    incidentId: uuid('incident_id').notNull(),
+    targetTenantId: uuid('target_tenant_id').notNull(),
+    kind: text('kind', { enum: INCIDENT_NOTICE_KINDS }).notNull(),
+    /** The exact subject and text sent, frozen at queue time (D4). */
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+    queuedBy: uuid('queued_by')
+      .notNull()
+      .references(() => operators.id),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    attempts: integer('attempts').notNull().default(0),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    recipients: integer('recipients'),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: 'incident_notices_tenant_fk',
+      columns: [t.incidentId, t.targetTenantId],
+      foreignColumns: [incidentTenants.incidentId, incidentTenants.targetTenantId],
+    }),
+    uniqueIndex('incident_notices_one_unsent_uq')
+      .on(t.incidentId, t.targetTenantId)
+      .where(sql`${t.sentAt} is null and ${t.failedAt} is null`),
+    index('incident_notices_due_idx')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.sentAt} is null and ${t.failedAt} is null`),
+    check('incident_notices_kind_ck', sql`${t.kind} in (${inList(INCIDENT_NOTICE_KINDS)})`),
+    check(
+      'incident_notices_sent_ck',
+      sql`(${t.sentAt} is null) = (${t.recipients} is null) and not (${t.sentAt} is not null and ${t.failedAt} is not null)`,
+    ),
+    check('incident_notices_attempts_ck', sql`${t.attempts} >= 0`),
+  ],
+);
+
+/** The incident's append-only timeline (FEAT-072 §4): grants and a trigger. */
+export const incidentEvents = pgTable(
+  'incident_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => incidents.id),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    kind: text('kind', { enum: INCIDENT_EVENT_KINDS }).notNull(),
+    operatorId: uuid('operator_id').references(() => operators.id),
+    targetTenantId: uuid('target_tenant_id'),
+    noticeId: uuid('notice_id').references(() => incidentNotices.id),
+    note: text('note'),
+  },
+  (t) => [
+    index('incident_events_incident_idx').on(t.incidentId, t.at.desc()),
+    check('incident_events_kind_ck', sql`${t.kind} in (${inList(INCIDENT_EVENT_KINDS)})`),
+    check(
+      'incident_events_note_ck',
+      sql`${t.note} is null or char_length(${t.note}) between 1 and 4000`,
     ),
   ],
 );
