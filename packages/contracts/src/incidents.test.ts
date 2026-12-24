@@ -37,7 +37,10 @@ describe('security incident contracts (FEAT-072 §3)', () => {
     expect(list('incident_notices_kind_ck')).toEqual([...INCIDENT_NOTICE_KINDS]);
     expect(list('incident_events_kind_ck')).toEqual([...INCIDENT_EVENT_KINDS]);
     expect(list('operator_alerts_kind_ck')).toEqual([...OPS_ALERT_KINDS]);
-    expect(list('operator_audit_action_ck')).toEqual([...OPS_AUDIT_ACTIONS]);
+    // FEAT-073's 0071 widens it with the `legal.*` actions (legal.test.ts).
+    expect(list('operator_audit_action_ck')).toEqual(
+      OPS_AUDIT_ACTIONS.filter((a) => !a.startsWith('legal.')),
+    );
   });
 
   it('bodies: trimmed text, occurred order, closing needs outcome and note', () => {

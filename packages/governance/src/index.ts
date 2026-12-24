@@ -222,3 +222,4 @@ export {
   sweepIncidentDue,
   type IncidentSendResult,
 } from './incidents/index.js';
+export * from './legal/index.js';

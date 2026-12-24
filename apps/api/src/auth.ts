@@ -17,7 +17,7 @@ import {
   canApprove,
   consumeMagicLink,
   createWorkspace,
-  CURRENT_TERMS,
+  currentTerms,
   incomingTransfer,
   memberContacts,
   OAUTH_COOKIE,
@@ -140,6 +140,7 @@ const OAUTH_NEXT_COOKIE = 'kaki_oauth_next';
  */
 export function registerAuth(app: App, deps: Deps) {
   const { config, identityDb, dashboardDb, mailer, rateLimiter, google, publisher } = deps;
+  const clock = deps.now ?? (() => new Date());
   const appOrigin = new URL(config.PUBLIC_APP_URL).origin;
   const secure = config.COOKIE_SECURE === 'true';
   const approvalKey = approvalLinkKey(config.MAGIC_LINK_SECRET);
@@ -202,12 +203,14 @@ export function registerAuth(app: App, deps: Deps) {
     };
   }
 
-  app.get('/api/v1/auth/options', async () =>
-    AuthOptions.parse({
+  // The versions in effect now (FEAT-073 AC-1), read from the published versions.
+  app.get('/api/v1/auth/options', async () => {
+    const current = await identityDb.db.transaction((tx) => currentTerms(tx, clock()));
+    return AuthOptions.parse({
       google: google !== null,
-      terms: TERMS_DOCUMENTS.map((document) => ({ document, ...CURRENT_TERMS[document] })),
-    }),
-  );
+      terms: TERMS_DOCUMENTS.map((document) => ({ document, ...current[document] })),
+    });
+  });
 
   app.post('/api/v1/auth/magic-link', async (req, reply) => {
     const { email, invitation, approvalLink } = MagicLinkRequest.parse(req.body);
@@ -400,7 +403,7 @@ export function registerAuth(app: App, deps: Deps) {
   app.post('/api/v1/workspaces', async (req, reply) => {
     const a = await authFrom(req);
     const body = CreateWorkspaceBody.parse(req.body);
-    const tenant = await createWorkspace(identityDb, a, body);
+    const tenant = await createWorkspace(identityDb, a, body, clock());
     return reply.code(201).send(CreateWorkspaceResponse.parse({ tenant }));
   });
 

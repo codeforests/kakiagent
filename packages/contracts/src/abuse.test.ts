@@ -26,7 +26,7 @@ describe('abuse protection contracts (FEAT-071 §3)', () => {
       OPS_ALERT_KINDS.filter((k) => !k.startsWith('incident_')),
     );
     expect(list('operator_audit_action_ck')).toEqual(
-      OPS_AUDIT_ACTIONS.filter((a) => !a.startsWith('incident.')),
+      OPS_AUDIT_ACTIONS.filter((a) => !a.startsWith('incident.') && !a.startsWith('legal.')),
     );
     expect(list('messages_notice_ck')).toContain('rate_limited');
     expect(Message.shape.noticeKind.unwrap().options).toContain('rate_limited');

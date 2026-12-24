@@ -1,10 +1,8 @@
-import { SEED_TERMS_VERSION } from '@kaki/db/setup';
 import { describe, expect, it } from 'vitest';
 import {
   backoffSeconds,
   can,
   canApprove,
-  CURRENT_TERMS,
   hashToken,
   inviteToken,
   isTokenShaped,
@@ -13,7 +11,6 @@ import {
   magicLinkUrl,
   newSessionToken,
   normaliseEmail,
-  termsAreCurrent,
   workspaceSlug,
 } from './index.js';
 
@@ -70,18 +67,6 @@ describe('email', () => {
 
   it('backs off 10 s, doubling, capped at 2 minutes', () => {
     expect([1, 2, 3, 4, 5, 9].map(backoffSeconds)).toEqual([10, 20, 40, 80, 120, 120]);
-  });
-});
-
-describe('terms (AUTH-08)', () => {
-  it('the dev seed accepted the current versions', () => {
-    for (const d of Object.values(CURRENT_TERMS)) expect(d.version).toBe(SEED_TERMS_VERSION);
-  });
-
-  it('accepts only the current version of every document', () => {
-    const v = CURRENT_TERMS.tos.version;
-    expect(termsAreCurrent({ tos: v, aup: v, dpa: v })).toBe(true);
-    expect(termsAreCurrent({ tos: v, aup: v, dpa: '2020-01-01' })).toBe(false);
   });
 });
 

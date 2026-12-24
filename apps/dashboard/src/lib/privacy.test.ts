@@ -24,8 +24,15 @@ const base: PrivacySettingsResponse = {
     template: { organisationName: 'Kaki Bakery', uen: '201912345K', contactEmail: 'hi@kaki.sg' },
   },
   readiness: { privacyNotice: false, purposeStatement: false },
-  documents: { updatedOn: '2026-10-27', dpaVersion: '1.0', subProcessors: [], transfers: [] },
-  terms: [],
+  documents: {
+    version: '2026-10-27',
+    effectiveOn: '2026-10-27',
+    dpaVersion: '1.0',
+    subProcessors: [],
+    transfers: [],
+    upcoming: null,
+  },
+  terms: { documents: [], subProcessorChange: null, canAccept: true },
 };
 const saved = { seq: 3, savedAt: '2026-10-27T02:00:00.000Z' };
 const fields = {

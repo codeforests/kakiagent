@@ -35,7 +35,7 @@ export function PrivacyPage() {
           <DataRequestsCard />
           <RetentionCard onToast={setToast} />
           <DocumentsSection data={data} onToast={setToast} />
-          <TermsSection data={data} />
+          <TermsSection data={data} onToast={setToast} />
           {toast && (
             <div className="toast" role="status">
               {toast}

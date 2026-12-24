@@ -12,6 +12,8 @@ import { AlertsPage } from './pages/alerts.tsx';
 import { AuditPage } from './pages/audit.tsx';
 import { IncidentPage } from './pages/incident.tsx';
 import { IncidentsPage } from './pages/incidents.tsx';
+import { LegalPage } from './pages/legal.tsx';
+import { LegalVersionPage } from './pages/legal-version.tsx';
 import { SignInPage } from './pages/sign-in.tsx';
 import { TwoStepSetupPage } from './pages/two-step-setup.tsx';
 import { TwoStepPage } from './pages/two-step.tsx';
@@ -42,6 +44,8 @@ export const router = createBrowserRouter([
       { path: '/alerts', element: <AlertsPage /> },
       { path: '/incidents', element: <IncidentsPage /> },
       { path: '/incidents/:id', element: <IncidentPage /> },
+      { path: '/legal', element: <LegalPage /> },
+      { path: '/legal/versions/:id', element: <LegalVersionPage /> },
       { path: '/audit', element: <AuditPage /> },
       {
         path: '*',

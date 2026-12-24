@@ -1805,9 +1805,7 @@
           "re-acceptance needed (read-only)",
           "permission"
         ],
-        "gaps": [
-          "Terms re-acceptance flow (FEAT-073)"
-        ],
+        "gaps": [],
         "supplements": [
           {
             "feature": "FEAT-061",
@@ -1818,6 +1816,11 @@
             "feature": "FEAT-059",
             "spec": "features/FEAT-059-retention-purge/ui-design.md#scr-app-047--privacy-and-data-partial",
             "adds": "\"How long we keep data\" card: retention periods, last and next clean-up, confirm and re-auth when shortening"
+          },
+          {
+            "feature": "FEAT-073",
+            "spec": "features/FEAT-073-legal-documents/ui-design.md#scr-app-047--privacy-and-data-partial",
+            "adds": "Terms re-acceptance (Review and accept, Owner), upcoming sub-processor change, banner 5 and the Owner's re-acceptance gate"
           }
         ]
       },
@@ -1830,7 +1833,9 @@
         "GET /api/v1/data-requests?view=open (counts)",
         "GET /api/v1/settings/privacy/retention",
         "GET /api/v1/settings/privacy/retention/preview",
-        "PUT /api/v1/settings/privacy/retention"
+        "PUT /api/v1/settings/privacy/retention",
+        "GET /api/v1/terms",
+        "POST /api/v1/terms/accept"
       ],
       "conformance": {
         "result": "pass",
@@ -3395,6 +3400,47 @@
         "corrections": [],
         "escalations": [
           "No mockup (FEAT-072 D10, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-24"
+    },
+    "SCR-OPS-009": {
+      "name": "Legal documents",
+      "surface": "OPS",
+      "feature": "FEAT-073",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-073-legal-documents/ui-design.md#scr-ops-009--legal-documents"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "error",
+          "populated",
+          "scheduled",
+          "publish-validation",
+          "effective-too-soon",
+          "registry-diff",
+          "withdraw",
+          "version-accepted-tracking",
+          "notice-failed",
+          "not-found"
+        ],
+        "gaps": [],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /ops/v1/legal",
+        "GET /ops/v1/legal/versions/:id",
+        "POST /ops/v1/legal/versions",
+        "POST /ops/v1/legal/versions/:id/withdraw"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "No mockup (FEAT-073 D10, M5 autonomous run)"
         ]
       },
       "status": "designed",

@@ -44,6 +44,7 @@ import { autoCloseOnce } from './auto-close.js';
 import { dsrDueOnce } from './dsr-due.js';
 import { exportSweepOnce } from './export-sweep.js';
 import { incidentNoticesOnce } from './incident-notices.js';
+import { legalNoticesOnce } from './legal-notices.js';
 import { spendAlertsOnce } from './spend-alerts.js';
 import { tenantDeletionOnce } from './tenant-deletion.js';
 import { planTimersOnce } from './plan-timers.js';
@@ -131,6 +132,8 @@ const config = loadConfig(
       SPEND_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
       /** Tenant incident notices and the 12-hour alert sweep (FEAT-072 §5.4): every minute. */
       INCIDENT_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
+      /** Legal version notices and withdrawals to tenants (FEAT-073 §5.4): every minute. */
+      LEGAL_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
       /** The incident runbook, linked from incident alert emails (FEAT-072 §5.4, §5.5). */
       INCIDENT_RUNBOOK_URL: envSchemas.url.default(
         'https://github.com/codeforests/kakiagent/blob/main/docs/operations/incident-runbook.md',
@@ -395,6 +398,14 @@ const incidentTimer = setInterval(
   config.INCIDENT_SWEEP_MS,
 );
 
+// Legal documents (GOV-07, AUTH-08; FEAT-073 §5.4): every minute, emails queued notices of new
+// terms and sub-processor versions (and withdrawals) to Owners, and Admins for sub-processors.
+const legalRun = legalNoticesOnce(outboxDb, mailer, logger);
+const legalTimer = setInterval(
+  () => void legalNoticesOnce(outboxDb, mailer, logger),
+  config.LEGAL_SWEEP_MS,
+);
+
 // Retention purge (GOV-06; FEAT-059 §5.4): from 03:00 Singapore time, each tenant's conversations,
 // leads and left-over contacts past its periods are deleted in audited batches.
 const retentionOpts = { batch: config.RETENTION_BATCH, maxBatches: config.RETENTION_MAX_BATCHES };
@@ -446,6 +457,7 @@ async function shutdown() {
   clearInterval(planTimer);
   clearInterval(spendTimer);
   clearInterval(incidentTimer);
+  clearInterval(legalTimer);
   clearInterval(retentionTimer);
   clearInterval(escalationTimer);
   clearInterval(approvalTimer);
@@ -468,6 +480,7 @@ async function shutdown() {
     planRun,
     spendRun,
     incidentRun,
+    legalRun,
     retentionRun,
     escalationRun,
     approvalRun,

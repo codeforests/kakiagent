@@ -103,6 +103,7 @@ export async function testApp(
     auditAnchors?: AnchorSource;
     auditExportMax?: number;
     exportDownloads?: DownloadSigner;
+    now?: () => Date;
   } = {},
 ) {
   return buildApp({
@@ -125,6 +126,7 @@ export async function testApp(
     auditAnchors: opts.auditAnchors ?? { list: async () => [] },
     ...(opts.auditExportMax === undefined ? {} : { auditExportMax: opts.auditExportMax }),
     ...(opts.exportDownloads ? { exportDownloads: opts.exportDownloads } : {}),
+    ...(opts.now ? { now: opts.now } : {}),
   });
 }
 

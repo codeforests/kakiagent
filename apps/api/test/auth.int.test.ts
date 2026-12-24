@@ -2,7 +2,8 @@
  * Sign-in, sessions and workspaces over HTTP (FEAT-005 design §3; AC-1–AC-3, AC-5–AC-13).
  */
 import { startTestDatabase, TENANT_A, type TestDatabase } from '@kaki/db/testing';
-import { createGoogleSignIn, CURRENT_TERMS, SESSION_COOKIE } from '@kaki/identity';
+import { SEED_TERMS_VERSION } from '@kaki/db/setup';
+import { createGoogleSignIn, SESSION_COOKIE } from '@kaki/identity';
 import { startTestOidcProvider, type TestOidcProvider } from '@kaki/identity/testing';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -15,9 +16,9 @@ let owner: pg.Client;
 let app: App;
 const mailer = fakeMailer();
 const current = {
-  tos: CURRENT_TERMS.tos.version,
-  aup: CURRENT_TERMS.aup.version,
-  dpa: CURRENT_TERMS.dpa.version,
+  tos: SEED_TERMS_VERSION,
+  aup: SEED_TERMS_VERSION,
+  dpa: SEED_TERMS_VERSION,
 };
 
 beforeAll(async () => {

@@ -47,6 +47,8 @@ export interface Deps {
   auditExportMax?: number;
   /** Signs tenant export downloads (FEAT-062 §5.5); from `EXPORTS_BUCKET` when absent. */
   exportDownloads?: DownloadSigner;
+  /** Tests only: the clock of the legal routes (FEAT-073), which compare versions with `now`. */
+  now?: () => Date;
 }
 
 /** The Telegram channel's ports (FEAT-037); from config unless a test passes its own. */

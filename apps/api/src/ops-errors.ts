@@ -58,4 +58,21 @@ export const OPS_ERRORS: Record<OpsErrorCode, { status: number; message: string 
     status: 409,
     message: 'Set SUPPORT_EMAIL first: every notice names a contact.',
   },
+  // FEAT-073 §3: legal document versions.
+  version_exists: { status: 409, message: 'This version label is already used.' },
+  version_scheduled: {
+    status: 409,
+    message: 'A version of this document is already scheduled. Withdraw it first.',
+  },
+  no_changes: { status: 409, message: 'The sub-processor list has not changed.' },
+  effective_too_soon: {
+    status: 400,
+    message: 'This change needs 30 days of notice. Choose a later date.',
+  },
+  effective_in_past: { status: 400, message: 'Choose today or a later date.' },
+  unsupported_characters: {
+    status: 400,
+    message: 'The DPA text has a character the PDF cannot show.',
+  },
+  not_scheduled: { status: 409, message: 'Only a scheduled version can be withdrawn.' },
 };

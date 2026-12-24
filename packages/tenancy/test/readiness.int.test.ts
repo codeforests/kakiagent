@@ -3,9 +3,8 @@
  * and skip rules, each readiness item from its own source, and the first-go-live gate.
  */
 import { withTenant, type Tx } from '@kaki/db';
-import { BAKERY_HOURS } from '@kaki/db/setup';
+import { BAKERY_HOURS, SEED_TERMS_VERSION } from '@kaki/db/setup';
 import { startTestDatabase, type TestDatabase } from '@kaki/db/testing';
-import { CURRENT_TERMS } from '@kaki/identity';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -78,9 +77,11 @@ const fix: Record<ReadinessKey, (t: { tenantId: string; userId: string }) => Pro
       [
         tenantId,
         userId,
-        JSON.stringify(
-          Object.fromEntries(Object.entries(CURRENT_TERMS).map(([k, v]) => [k, v.version])),
-        ),
+        JSON.stringify({
+          tos: SEED_TERMS_VERSION,
+          aup: SEED_TERMS_VERSION,
+          dpa: SEED_TERMS_VERSION,
+        }),
       ],
     ),
   rules: ({ tenantId, userId }) =>
@@ -290,5 +291,33 @@ describe('going live (AC-4, AC-6, AC-7)', () => {
     expect((await dash(t.tenantId, (tx) => getProgress(tx, t.tenantId))).firstLiveAt).toEqual(
       p.firstLiveAt,
     );
+  });
+
+  it('terms fail while a material version in effect is not accepted; go-live is refused (FEAT-073 AC-6)', async () => {
+    const t = await readyTenant();
+    // A material DPA version in effect from 2098 (dates far ahead keep other suites unaffected).
+    await owner.query(
+      `insert into legal_documents (document, seq, version, title, summary, material, needs_notice,
+                                    notice_subject, notice_body, withdrawal_body, effective_at)
+       values ('dpa', 60, '2098-01-01', 'Data Processing Agreement', 'Change.', true, true,
+               's', 'b', 'w', '2098-01-01T00:00:00+08:00')`,
+    );
+    const later = new Date('2098-02-01T00:00:00Z');
+    const terms = async (now: Date) =>
+      (
+        await dash(t.tenantId, (tx) => goLiveReadiness(tx, t.tenantId, t.userId, TODAY, now))
+      ).items.find((i) => i.key === 'terms')!.ok;
+    expect(await terms(new Date())).toBe(true);
+    expect(await terms(later)).toBe(false);
+    const w = await widget(t.tenantId);
+    const err = await dash(t.tenantId, (tx) =>
+      goLive(tx, { ...t, channels: [w], acknowledgeWarnings: true, today: TODAY, now: later }),
+    ).catch(missingOf);
+    expect(err).toEqual(['terms']);
+    await owner.query(
+      `insert into terms_acceptances (tenant_id, user_id, document, version) values ($1, $2, 'dpa', '2098-01-01')`,
+      [t.tenantId, t.userId],
+    );
+    expect(await terms(later)).toBe(true);
   });
 });

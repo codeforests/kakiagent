@@ -10,10 +10,12 @@ const FIELDS = {
 };
 const REF = { seq: 2, savedAt: '2026-10-27T03:00:00.000Z' };
 const DOCS = {
-  updatedOn: '2026-10-27',
+  version: '2026-10-27',
+  effectiveOn: '2026-10-27',
   dpaVersion: '2026-10-20',
   subProcessors: [],
   transfers: [],
+  upcoming: null,
 };
 
 describe('privacy contracts (FEAT-058 §3)', () => {
@@ -64,15 +66,20 @@ describe('privacy contracts (FEAT-058 §3)', () => {
       },
       readiness: { privacyNotice: false, purposeStatement: false },
       documents: DOCS,
-      terms: [
-        {
-          document: 'dpa',
-          title: 'Data Processing Agreement',
-          currentVersion: '2026-10-20',
-          acceptedVersion: null,
-          acceptedAt: null,
-        },
-      ],
+      terms: {
+        documents: [
+          {
+            document: 'dpa',
+            title: 'Data Processing Agreement',
+            state: 'ok',
+            accepted: { version: '2026-10-20', acceptedAt: '2026-10-20T01:00:00.000Z' },
+            current: { version: '2026-10-20', effectiveOn: '2026-10-20' },
+            toAccept: null,
+          },
+        ],
+        subProcessorChange: null,
+        canAccept: true,
+      },
     };
     for (const notice of [
       { mode: 'none' },

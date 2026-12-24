@@ -1,6 +1,6 @@
 export { can, canApprove, type Role, type Capability } from './capabilities.js';
 export {
-  CURRENT_TERMS,
+  currentTerms,
   TERMS_DOCUMENTS,
   termsAccepted,
   termsAreCurrent,

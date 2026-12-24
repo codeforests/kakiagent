@@ -57,6 +57,9 @@ import {
   type OnboardingStep,
   type StepOutcomeBody,
   PrivacySettingsResponse,
+  LegalDocumentView,
+  TermsStatus,
+  type TermsAcceptBody,
   LeadSettings,
   LeadSettingsSaved,
   LeadDetail,
@@ -265,6 +268,15 @@ function query(params: Record<string, string | number | undefined>) {
 export const api = {
   me: () => getJson('/api/v1/me', Me),
   authOptions: () => getJson('/api/v1/auth/options', AuthOptions),
+  // ---- Legal documents and terms (FEAT-073 §3) ----
+  legalDocument: (document: string, version?: string) =>
+    getJson(
+      `/api/v1/legal/${encodeURIComponent(document)}${version ? `?version=${encodeURIComponent(version)}` : ''}`,
+      LegalDocumentView,
+    ),
+  terms: () => getJson('/api/v1/terms', TermsStatus),
+  acceptTerms: (body: TermsAcceptBody) =>
+    request('POST', '/api/v1/terms/accept', TermsStatus, body),
   /**
    * `invitation`: the invite token, so the link also joins (FEAT-007 §3, SCR-APP-004).
    * `approvalLink`: the approval link's token, handed back on verify (FEAT-056 D1).

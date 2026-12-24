@@ -1,9 +1,9 @@
 import { schema, sql, withTenant, type ZoneDb } from '@kaki/db';
-import { audit, auditCode } from '@kaki/governance';
+import { audit, versionCode } from '@kaki/governance';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { NotMemberError, TermsOutdatedError } from './errors.js';
 import type { Role } from './capabilities.js';
-import { CURRENT_TERMS, TERMS_DOCUMENTS, termsAreCurrent, type TermsDocument } from './terms.js';
+import { currentTerms, TERMS_DOCUMENTS, type TermsDocument } from './terms.js';
 
 export interface CreatedWorkspace {
   id: string;
@@ -39,11 +39,15 @@ export async function createWorkspace(
   idDb: ZoneDb,
   who: { sessionId: string; userId: string },
   input: { businessName: string; accepted: Record<TermsDocument, string> },
+  now: Date = new Date(),
 ): Promise<CreatedWorkspace> {
-  if (!termsAreCurrent(input.accepted)) throw new TermsOutdatedError();
   const tenantId = randomUUID();
   const name = input.businessName.trim();
   await withTenant(idDb, tenantId, async (tx) => {
+    // The versions in effect now (FEAT-073 §5.2); an outdated form is refused before any write.
+    const current = await currentTerms(tx, now);
+    if (!TERMS_DOCUMENTS.every((d) => input.accepted[d] === current[d].version))
+      throw new TermsOutdatedError();
     await tx.insert(schema.tenants).values({
       id: tenantId,
       slug: workspaceSlug(name),
@@ -58,7 +62,7 @@ export async function createWorkspace(
         tenantId,
         userId: who.userId,
         document,
-        version: CURRENT_TERMS[document].version,
+        version: current[document].version,
       })),
     );
     const actor = { actorType: 'user' as const, actorId: who.userId };
@@ -74,9 +78,7 @@ export async function createWorkspace(
       subjectType: 'tenant',
       subjectId: tenantId,
       related: [{ type: 'user', id: who.userId }],
-      payload: Object.fromEntries(
-        TERMS_DOCUMENTS.map((d) => [d, auditCode(CURRENT_TERMS[d].version)]),
-      ),
+      payload: Object.fromEntries(TERMS_DOCUMENTS.map((d) => [d, versionCode(current[d].version)])),
     });
     await tx.execute(
       sql`update sessions set active_tenant_id = ${tenantId} where id = ${who.sessionId}`,
