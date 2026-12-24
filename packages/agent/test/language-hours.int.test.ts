@@ -16,7 +16,7 @@ import {
   type GenerateRequest,
   type UsageEvent,
 } from '@kaki/llm-gateway';
-import { sgDay, sgInstant } from '@kaki/tenancy';
+import { isSgPublicHoliday, sgDay, sgInstant } from '@kaki/tenancy';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { fakeTriage, fakeVisitorResponder, runVisitorTurn, textsFor } from '../src/index.js';
@@ -88,6 +88,7 @@ async function ask(
   c: { conversationId: string; visitorId: string },
   text: string,
   triage?: FakeScript,
+  clock?: () => Date,
 ) {
   const { message } = await withTenant(tdb.zone('visitor'), TENANT_A, (tx) =>
     appendVisitorMessage(tx, {
@@ -115,7 +116,12 @@ async function ask(
   );
   const segments: string[] = [];
   const result = await runVisitorTurn(
-    { zdb: tdb.zone('visitor'), llm, publishSegment: async (s) => void segments.push(s.text) },
+    {
+      zdb: tdb.zone('visitor'),
+      llm,
+      publishSegment: async (s) => void segments.push(s.text),
+      ...(clock ? { clock } : {}),
+    },
     { tenantId: TENANT_A, conversationId: c.conversationId, messageId: message.id },
   );
   return { result, models, segments, usage, systems };
@@ -313,15 +319,32 @@ describe('holiday exceptions through the turn (FEAT-009 AC-6)', () => {
   });
 
   it('a closure today brings the notice and "closed today", and leaves system unchanged', async () => {
+    // A closure on a public holiday reads as the holiday (hours.ts), so on a holiday the turn
+    // runs on the next ordinary day instead of today.
+    let day = sgDay(new Date());
+    while (isSgPublicHoliday(day))
+      day = sgDay(new Date(sgInstant(day, '12:00').getTime() + 86_400_000));
+    const at = day === sgDay(new Date()) ? new Date() : sgInstant(day, '12:00');
+    const clock = () => at;
     await owner.query(`delete from holidays where tenant_id = $1`, [TENANT_A]);
-    const before = await ask(await conversation(), 'what are your opening hours today?');
+    const before = await ask(
+      await conversation(),
+      'what are your opening hours today?',
+      undefined,
+      clock,
+    );
     expect(before.result!.message.notice).toBeNull();
 
     await owner.query(
       `insert into holidays (tenant_id, day, kind, label) values ($1, $2, 'closed', 'Staff day off')`,
-      [TENANT_A, sgDay(new Date())],
+      [TENANT_A, day],
     );
-    const en = await ask(await conversation(), 'what are your opening hours today?');
+    const en = await ask(
+      await conversation(),
+      'what are your opening hours today?',
+      undefined,
+      clock,
+    );
     expect(en.result).toMatchObject({ afterHours: true });
     expect(en.result!.message.noticeKind).toBe('after_hours');
     // Open all day every day, so the next opening is tomorrow's midnight start.
@@ -331,7 +354,7 @@ describe('holiday exceptions through the turn (FEAT-009 AC-6)', () => {
     expect(en.result!.message.body).toContain('closed today');
     expect(en.result!.message.body).not.toContain('Staff day off');
 
-    const zh = await ask(await conversation(), '今天几点营业？');
+    const zh = await ask(await conversation(), '今天几点营业？', undefined, clock);
     expect(zh.result!.message.body).toContain('今天休息');
 
     // Exceptions never enter the cached prefix (D4).

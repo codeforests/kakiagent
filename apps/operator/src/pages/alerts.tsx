@@ -12,6 +12,7 @@ import {
   ALERTS_KEY,
   KIND_TEXT,
   alertDetailText,
+  alertIncidentId,
   alertFiltersFromSearch,
   alertFiltersToSearch,
   alertStatusText,
@@ -34,6 +35,8 @@ const KIND_ICON: Record<OpsAlert['kind'], string> = {
   conversation_limit: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM5.6 5.6l12.8 12.8',
   message_limit: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM5.6 5.6l12.8 12.8',
   automation_suspect: 'M5 8h14v11H5zM12 4v4M9 13h.01M15 13h.01M9 16h6',
+  incident_notice_due: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM12 8v4l2 2',
+  incident_notice_failed: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM12 8v4M12 16h.01',
 };
 
 /** SCR-OPS-006 Alerts: spend spikes and abuse flags across all tenants (GOV-13, UC-34). */
@@ -269,7 +272,16 @@ export function AlertsPage() {
                         <td>
                           <Link to={`/tenants/${a.tenant.id}`}>{a.tenant.name}</Link>
                         </td>
-                        <td>{alertDetailText(a)}</td>
+                        <td>
+                          {alertIncidentId(a) ? (
+                            // FEAT-072: incident alerts open their incident.
+                            <Link to={`/incidents/${alertIncidentId(a)}`}>
+                              {alertDetailText(a)}
+                            </Link>
+                          ) : (
+                            alertDetailText(a)
+                          )}
+                        </td>
                         <td>{alertStatusText(a)}</td>
                         <td>
                           {!a.acknowledged && (

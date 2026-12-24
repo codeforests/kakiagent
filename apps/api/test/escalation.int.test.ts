@@ -36,8 +36,12 @@ async function member(email: string, displayName: string | null, role: string, t
   ]);
   return u.rows[0].id as string;
 }
+// Open on public holidays too, so the hours alone decide (a holiday would close the bakery).
 const setHours = (hours: Record<string, unknown>) =>
-  owner.query(`update business_profiles set hours = $2 where tenant_id = $1`, [TENANT_A, hours]);
+  owner.query(
+    `update business_profiles set hours = $2, open_on_public_holidays = true where tenant_id = $1`,
+    [TENANT_A, hours],
+  );
 
 beforeAll(async () => {
   tdb = await startTestDatabase();

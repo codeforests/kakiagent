@@ -21,8 +21,13 @@ const list = (constraint: string) => {
 
 describe('abuse protection contracts (FEAT-071 §3)', () => {
   it('mirrors the 0069 checks: alert kinds, operator audit actions, notice kinds', () => {
-    expect(list('operator_alerts_kind_ck')).toEqual([...OPS_ALERT_KINDS]);
-    expect(list('operator_audit_action_ck')).toEqual([...OPS_AUDIT_ACTIONS]);
+    // FEAT-072's 0070 widens both with the incident kinds and actions (incidents.test.ts).
+    expect(list('operator_alerts_kind_ck')).toEqual(
+      OPS_ALERT_KINDS.filter((k) => !k.startsWith('incident_')),
+    );
+    expect(list('operator_audit_action_ck')).toEqual(
+      OPS_AUDIT_ACTIONS.filter((a) => !a.startsWith('incident.')),
+    );
     expect(list('messages_notice_ck')).toContain('rate_limited');
     expect(Message.shape.noticeKind.unwrap().options).toContain('rate_limited');
   });

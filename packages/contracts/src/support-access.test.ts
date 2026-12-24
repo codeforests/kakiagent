@@ -117,9 +117,10 @@ describe('support access contracts (FEAT-063 §3)', () => {
       const m = migration.match(new RegExp(`"${constraint}" CHECK \\(([^\\n]*)`));
       return [...(m?.[1] ?? '').matchAll(/'([a-z_.]+)'/g)].map((x) => x[1]);
     };
-    // FEAT-071's 0069 widens the check with `alert.acknowledged` (abuse.test.ts mirrors that).
+    // FEAT-071's 0069 widens the check with `alert.acknowledged` (abuse.test.ts mirrors that),
+    // FEAT-072's 0070 with the `incident.*` actions (incidents.test.ts).
     expect(list('operator_audit_action_ck')).toEqual(
-      OPS_AUDIT_ACTIONS.filter((a) => a !== 'alert.acknowledged'),
+      OPS_AUDIT_ACTIONS.filter((a) => a !== 'alert.acknowledged' && !a.startsWith('incident.')),
     );
     expect(list('support_grants_areas_ck')).toEqual([...SUPPORT_AREAS]);
     expect(list('support_sessions_end_ck')).toEqual([...SUPPORT_END_REASONS]);

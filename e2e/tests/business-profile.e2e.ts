@@ -88,12 +88,27 @@ async function openProfile(page: Page) {
 test('the owner sets a closure for today, answers a suggested question, and the widget says it is closed', async ({
   page,
 }) => {
-  // Open around the clock, so only the closure can close the bakery.
-  await owner.query(`update business_profiles set hours = $2 where tenant_id = $1`, [
-    BAKERY,
-    JSON.stringify(ALWAYS),
-  ]);
+  // Open around the clock and closed on public holidays, so only a closure (or, on a public
+  // holiday, the holiday itself) can close the bakery today.
+  await owner.query(
+    `update business_profiles set hours = $2, open_on_public_holidays = false where tenant_id = $1`,
+    [BAKERY, JSON.stringify(ALWAYS)],
+  );
+  const loaded = page.waitForResponse(
+    (r) => r.request().method() === 'GET' && r.url().endsWith('/api/v1/settings/business-profile'),
+  );
   await openProfile(page);
+  const { calendar } = (await (await loaded).json()) as {
+    calendar: { holidays: { day: string }[] };
+  };
+  // A closure on a public holiday is listed under that holiday, not as a closure, so on a
+  // holiday the closure goes on the next ordinary day (and the holiday closes the bakery today).
+  const holidays = new Set(calendar.holidays.map((h) => h.day));
+  let closureDay = sgToday();
+  while (holidays.has(closureDay))
+    closureDay = new Date(Date.parse(`${closureDay}T00:00:00Z`) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
   await expectNoSeriousA11yViolations(page);
   await expect(page.getByLabel('Industry')).toHaveValue('fnb');
   await expect(page.getByLabel('Contact phone')).toHaveValue('+65 9123 4567');
@@ -110,9 +125,9 @@ test('the owner sets a closure for today, answers a suggested question, and the 
   await expect(uen).toBeFocused();
   await uen.fill('53312345a');
 
-  // A closure for today.
+  // A closure for today (the next ordinary day on a public holiday).
   await page.getByRole('button', { name: 'Add a closure' }).click();
-  await page.getByLabel('Closure 1 date').fill(sgToday());
+  await page.getByLabel('Closure 1 date').fill(closureDay);
   await page.getByLabel('Reason (optional)').fill('Staff day off');
   await expect(page.getByText('Public holidays are listed through 2027.')).toBeVisible();
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -120,7 +135,7 @@ test('the owner sets a closure for today, answers a suggested question, and the 
     'Business profile saved. Your assistant uses it from the next reply.',
   );
   await expect(uen).toHaveValue('53312345A');
-  await expect(page.getByLabel('Closure 1 date')).toHaveValue(sgToday());
+  await expect(page.getByLabel('Closure 1 date')).toHaveValue(closureDay);
 
   // The F&B template's suggestions: answer one, and it shows as added.
   const suggestions = page.getByRole('region', { name: /Suggested questions/ });

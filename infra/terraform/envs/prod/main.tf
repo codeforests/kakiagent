@@ -556,6 +556,7 @@ module "mail" {
   dmarc_report_address = var.dmarc_report_address
   region               = local.region
   inbound_bucket_name  = "${local.bucket_pfx}-inbound-mail"
+  incident_runbook_url = var.incident_runbook_url
 }
 
 module "ci" {

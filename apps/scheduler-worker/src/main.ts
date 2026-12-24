@@ -1,6 +1,11 @@
 import { DEFAULT_GOVERNOR, runCostGovernor } from '@kaki/analytics';
 import { createZoneDb, ping } from '@kaki/db';
-import { anchorHeads, createS3AnchorStore } from '@kaki/governance';
+import {
+  anchorHeads,
+  createS3AnchorStore,
+  emailOperatorAlerts,
+  sweepSpend,
+} from '@kaki/governance';
 import {
   sendPendingEmailChanges,
   sendPendingInvitations,
@@ -38,6 +43,7 @@ import { channelDeliveriesOnce } from './channel-deliveries.js';
 import { autoCloseOnce } from './auto-close.js';
 import { dsrDueOnce } from './dsr-due.js';
 import { exportSweepOnce } from './export-sweep.js';
+import { incidentNoticesOnce } from './incident-notices.js';
 import { spendAlertsOnce } from './spend-alerts.js';
 import { tenantDeletionOnce } from './tenant-deletion.js';
 import { planTimersOnce } from './plan-timers.js';
@@ -123,6 +129,12 @@ const config = loadConfig(
       PLAN_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
       /** Spend spikes and the operator alert emails (FEAT-071 §5.4): hourly. */
       SPEND_SWEEP_MS: z.coerce.number().int().positive().default(3_600_000),
+      /** Tenant incident notices and the 12-hour alert sweep (FEAT-072 §5.4): every minute. */
+      INCIDENT_SWEEP_MS: z.coerce.number().int().positive().default(60_000),
+      /** The incident runbook, linked from incident alert emails (FEAT-072 §5.4, §5.5). */
+      INCIDENT_RUNBOOK_URL: envSchemas.url.default(
+        'https://github.com/codeforests/kakiagent/blob/main/docs/operations/incident-runbook.md',
+      ),
       /** The operator console's origin, for the link in alert emails (FEAT-071 §5.4). */
       OPERATOR_CONSOLE_URL: envSchemas.url.default('http://localhost:5174'),
       /** The retention purge (FEAT-059 §5.4): hourly ticks; each tenant runs once a day from 03:00 SGT. */
@@ -363,10 +375,24 @@ const planTimer = setInterval(() => void planTimersOnce(outboxDb, logger), confi
 
 // Operator alerts (GOV-13; FEAT-071 §5.4): hourly, raises spend-spike alerts and emails every
 // new alert (spend and abuse flags) once to the active operators.
-const spendRun = spendAlertsOnce(outboxDb, mailer, config.OPERATOR_CONSOLE_URL, logger);
+// FEAT-072: incident alerts in that email carry the incident link and the runbook.
+const spendDeps = {
+  sweep: (z: typeof outboxDb) => sweepSpend(z),
+  email: (z: typeof outboxDb, m: typeof mailer, url: string) =>
+    emailOperatorAlerts(z, m, url, config.INCIDENT_RUNBOOK_URL),
+};
+const spendRun = spendAlertsOnce(outboxDb, mailer, config.OPERATOR_CONSOLE_URL, logger, spendDeps);
 const spendTimer = setInterval(
-  () => void spendAlertsOnce(outboxDb, mailer, config.OPERATOR_CONSOLE_URL, logger),
+  () => void spendAlertsOnce(outboxDb, mailer, config.OPERATOR_CONSOLE_URL, logger, spendDeps),
   config.SPEND_SWEEP_MS,
+);
+
+// Security incidents (GOV-10; FEAT-072 §5.4): every minute, sends queued tenant notices with
+// retries, then raises the 12-hour alert for affected tenants not yet notified.
+const incidentRun = incidentNoticesOnce(outboxDb, mailer, logger);
+const incidentTimer = setInterval(
+  () => void incidentNoticesOnce(outboxDb, mailer, logger),
+  config.INCIDENT_SWEEP_MS,
 );
 
 // Retention purge (GOV-06; FEAT-059 §5.4): from 03:00 Singapore time, each tenant's conversations,
@@ -419,6 +445,7 @@ async function shutdown() {
   clearInterval(tenantDeletionTimer);
   clearInterval(planTimer);
   clearInterval(spendTimer);
+  clearInterval(incidentTimer);
   clearInterval(retentionTimer);
   clearInterval(escalationTimer);
   clearInterval(approvalTimer);
@@ -440,6 +467,7 @@ async function shutdown() {
     tenantDeletionRun,
     planRun,
     spendRun,
+    incidentRun,
     retentionRun,
     escalationRun,
     approvalRun,

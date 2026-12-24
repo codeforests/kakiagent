@@ -68,12 +68,14 @@ import {
   tenantDetail,
   TenantNotFoundError,
   unsuspendTenant,
+  IncidentError,
 } from '@kaki/tenancy/admin';
 import { NoPendingDowngradeError } from '@kaki/tenancy';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
 import { LINK_WINDOW_MS, LINKS_PER_EMAIL, sha256 } from './auth.js';
 import { OPS_ERRORS, OpsHttpError } from './ops-errors.js';
+import { registerIncidentOpsRoutes } from './operator-incidents.js';
 import { registerSupportOpsRoutes, supportStateOf } from './support-ops.js';
 import type { App, Deps } from './server.js';
 
@@ -123,6 +125,7 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
             return send(err.code);
           return send('wrong_state');
         }
+        if (err instanceof IncidentError) return send(err.code);
         if (err instanceof TenantNotFoundError) return send('not_found');
         if (err instanceof NoPendingDowngradeError) return send('not_found');
         if (err instanceof SamePlanError) return send('same_plan');
@@ -386,6 +389,9 @@ export async function registerOperatorRoutes(app: App, deps: Deps) {
           }),
         );
       });
+
+      // FEAT-072: the security incident register and tenant notices.
+      registerIncidentOpsRoutes(ops, deps, { opFrom: (req) => opFrom(req), requireStepUp, ipOf });
 
       // FEAT-063: support sessions and the read-only support reads.
       registerSupportOpsRoutes(ops, deps, { opFrom: (req) => opFrom(req), requireStepUp, ipOf });

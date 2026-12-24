@@ -186,6 +186,10 @@ run "mail" {
     error_message = "An alarm fires on a bounce rate above 5% (NFR-18)."
   }
   assert {
+    condition     = endswith(module.mail.bounce_alarm.description, "Runbook: https://github.com/codeforests/kakiagent/blob/main/docs/operations/incident-runbook.md")
+    error_message = "Alarm descriptions link the incident runbook (GOV-10; FEAT-072 §5.5, AC-10)."
+  }
+  assert {
     condition     = module.mail.from_address == "no-reply@example.sg"
     error_message = "Email is sent from no-reply@<mail_domain>."
   }

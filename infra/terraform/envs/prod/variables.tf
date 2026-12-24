@@ -50,3 +50,9 @@ variable "dmarc_report_address" {
   description = "Mailbox for DMARC aggregate reports, for example dmarc@<domain>."
   type        = string
 }
+
+variable "incident_runbook_url" {
+  description = "The incident runbook linked from every alarm description (GOV-10; FEAT-072 §5.5)."
+  type        = string
+  default     = "https://github.com/codeforests/kakiagent/blob/main/docs/operations/incident-runbook.md"
+}

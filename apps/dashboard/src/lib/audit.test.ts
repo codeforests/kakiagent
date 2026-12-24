@@ -220,3 +220,17 @@ describe('plan audit texts (FEAT-067 ui-design SCR-APP-050)', () => {
     expect(eventText('plan.source_resumed')).toBe('Resumed a paused source');
   });
 });
+
+describe('incident audit text (FEAT-072 ui-design)', () => {
+  it('names the notice and its ref, falling back to the plain text', () => {
+    expect(eventText('incident.notified', { ref: 'inc-2026-003', kind: 'initial' })).toBe(
+      'Security incident notice sent to the Owner and Admins (INC-2026-003)',
+    );
+    expect(eventText('incident.notified', { kind: 'update' })).toBe(
+      'Security incident notice sent to the Owner and Admins',
+    );
+    expect(eventText('incident.notified')).toBe(
+      'Security incident notice sent to the Owner and Admins',
+    );
+  });
+});

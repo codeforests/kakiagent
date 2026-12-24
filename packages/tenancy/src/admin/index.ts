@@ -29,3 +29,18 @@ export { listTenants, tenantDetail } from './read.js';
 export { changePlan, suspendTenant, unsuspendTenant, type OperatorActor } from './write.js';
 export { cancelPending, planPreview } from './downgrade.js';
 export { acknowledgeAlert, AlertNotFoundError, listAlerts } from './alerts.js';
+export {
+  addIncidentTenants,
+  assessIncidentTenant,
+  getIncident,
+  INCIDENT_ERROR_CODES,
+  IncidentError,
+  listIncidents,
+  noteIncident,
+  previewIncidentNotice,
+  queueIncidentNotice,
+  recordIncident,
+  setIncidentStatus,
+  updateIncident,
+  type IncidentErrorCode,
+} from './incidents.js';

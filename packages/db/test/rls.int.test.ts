@@ -1077,10 +1077,12 @@ describe('identity zone', () => {
       // FEAT-062: export_team() reads this tenant's members' names and emails through the
       // NOLOGIN owner of that function; no other login role reads users directly.
       // FEAT-070: ops_tenant() shows the Owners' names and emails to operators (D6).
+      // FEAT-072: incident_notice_recipients() reads the Owner and Admin emails for a notice at
+      // send time (outbox zone); only the count is stored.
       {
         table: 'users',
         forced: true,
-        roles: ['app_identity', 'kaki_export_team', 'kaki_ops_read'],
+        roles: ['app_identity', 'kaki_export_team', 'kaki_incidents', 'kaki_ops_read'],
       },
     ]);
   });
@@ -8323,5 +8325,108 @@ describe('operator alerts (FEAT-071 §4, AC-8)', () => {
     await commit('app_agent_visitor', TENANT_A, (c) => raise(c, 'message_limit', TENANT_A, k, 99));
     expect((await detail())[0].detail).toEqual({ refused: 12 });
     await owner.query(`delete from operator_alerts`);
+  });
+});
+
+describe('security incidents (FEAT-072 §4, AC-9)', () => {
+  const TABLES = ['incidents', 'incident_tenants', 'incident_notices', 'incident_events'];
+  let seq = 100;
+
+  async function seedIncident() {
+    const op = await owner.query(
+      `insert into operators (email, display_name) values ($1, 'Incident Op') returning id`,
+      [`inc-${randomUUID()}@kakiagent.test`],
+    );
+    const opId = op.rows[0].id as string;
+    const inc = await owner.query(
+      `insert into incidents (ref, title, source, detected_at, summary, created_by)
+       values ($1, 'Test', 'staff', now(), 'Something', $2) returning id`,
+      [`INC-2099-${seq++}`, opId],
+    );
+    const incId = inc.rows[0].id as string;
+    await owner.query(
+      `insert into incident_tenants (incident_id, target_tenant_id, added_by) values ($1, $2, $3)`,
+      [incId, TENANT_A, opId],
+    );
+    const n = await owner.query(
+      `insert into incident_notices (incident_id, target_tenant_id, kind, subject, body, queued_by)
+       values ($1, $2, 'initial', 's', 'b', $3) returning id`,
+      [incId, TENANT_A, opId],
+    );
+    await owner.query(
+      `insert into incident_events (incident_id, kind, operator_id) values ($1, 'recorded', $2)`,
+      [incId, opId],
+    );
+    return { opId, incId, noticeId: n.rows[0].id as string };
+  }
+
+  it('tenant zones cannot read the register; app_operator cannot rewrite the record', async () => {
+    const { incId } = await seedIncident();
+    for (const role of [
+      'app_dashboard',
+      'app_agent_visitor',
+      'app_outbox',
+      'app_identity',
+      'app_ingest',
+      'app_export',
+    ] as const)
+      for (const t of TABLES)
+        await expect(
+          asRole(role, TENANT_A, (c) => c.query(`select * from ${t}`)),
+          `${role}: ${t}`,
+        ).rejects.toThrow(/permission denied/);
+    for (const t of TABLES)
+      await asRole('app_operator', null, (c) => c.query(`select count(*) from ${t}`));
+    for (const stmt of [
+      `update incident_events set note = 'x'`,
+      `delete from incident_events`,
+      `update incident_notices set body = 'x'`,
+      `delete from incident_notices`,
+      `delete from incidents`,
+      `delete from incident_tenants`,
+      `update incidents set ref = 'INC-2099-999' where id = '${incId}'`,
+      `update incidents set created_by = null`,
+      `select * from incident_ref_counters`,
+    ])
+      await expect(
+        asRole('app_operator', null, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+    // Assessment columns are writable.
+    await asRole('app_operator', null, (c) =>
+      c.query(`update incidents set cause = 'c', version = version + 1 where id = $1`, [incId]),
+    );
+  });
+
+  it('the timeline refuses UPDATE and DELETE for the table owner too', async () => {
+    const { incId } = await seedIncident();
+    await expect(
+      owner.query(`update incident_events set note = 'x' where incident_id = $1`, [incId]),
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      owner.query(`delete from incident_events where incident_id = $1`, [incId]),
+    ).rejects.toThrow(/append-only/);
+  });
+
+  it('incident_next_ref counts per SGT year; app_outbox reaches notices only through functions', async () => {
+    const ref = async (at: string) =>
+      asRole('app_operator', null, async (c) => {
+        const a = await c.query(`select incident_next_ref($1::timestamptz) as r`, [at]);
+        const b = await c.query(`select incident_next_ref($1::timestamptz) as r`, [at]);
+        return [a.rows[0].r, b.rows[0].r] as string[];
+      });
+    // 2031-12-31 16:30 UTC is 2032-01-01 00:30 in Singapore.
+    expect(await ref('2031-12-31T16:30:00Z')).toEqual(['INC-2032-001', 'INC-2032-002']);
+    await expect(
+      asRole('app_dashboard', TENANT_A, (c) => c.query(`select incident_next_ref(now())`)),
+    ).rejects.toThrow(/permission denied/);
+    const { noticeId } = await seedIncident();
+    const due = await asRole('app_outbox', null, (c) =>
+      c.query(`select id from incident_notices_due(now() + interval '1 minute', 100)`),
+    );
+    expect(due.rows.map((r) => r.id)).toContain(noticeId);
+    await expect(
+      asRole('app_operator', null, (c) => c.query(`select * from incident_notices_due(now(), 1)`)),
+    ).rejects.toThrow(/permission denied/);
   });
 });

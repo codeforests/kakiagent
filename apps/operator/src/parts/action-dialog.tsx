@@ -1,5 +1,5 @@
 import { Button, FormDialog } from '@kaki/ui';
-import type { FormEvent, ReactNode } from 'react';
+import { useRef, type FormEvent, type ReactNode } from 'react';
 import { StepUpCodeField } from './step-up-field.tsx';
 import type { StepUpField } from './use-step-up.ts';
 
@@ -22,6 +22,7 @@ export function ActionDialog({
   error,
   onSubmit,
   onCloseAutoFocus,
+  focusCancel = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -37,7 +38,10 @@ export function ActionDialog({
   error?: ReactNode;
   onSubmit: () => void;
   onCloseAutoFocus?: (e: Event) => void;
+  /** First focus on Cancel: an action that can't be undone, read before it's sent (FEAT-072 D4). */
+  focusCancel?: boolean;
 }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     onSubmit();
@@ -49,13 +53,27 @@ export function ActionDialog({
       title={title}
       busy={busy}
       onCloseAutoFocus={onCloseAutoFocus}
+      onOpenAutoFocus={
+        focusCancel
+          ? (e) => {
+              e.preventDefault();
+              cancelRef.current?.focus();
+            }
+          : undefined
+      }
     >
       <form className="dialog-stack" onSubmit={submit} noValidate>
         {children}
         <StepUpCodeField field={field} id={stepUpId} disabled={busy} />
         {error}
         <div className="kaki-dialog__actions">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+          <Button
+            ref={cancelRef}
+            type="button"
+            variant="secondary"
+            onClick={onClose}
+            disabled={busy}
+          >
             Cancel
           </Button>
           <Button

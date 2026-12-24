@@ -21,9 +21,10 @@ output "dmarc_record" {
 output "bounce_alarm" {
   description = "The bounce-rate alarm's metric and threshold."
   value = {
-    metric    = aws_cloudwatch_metric_alarm.bounce_rate.metric_name
-    threshold = aws_cloudwatch_metric_alarm.bounce_rate.threshold
-    operator  = aws_cloudwatch_metric_alarm.bounce_rate.comparison_operator
+    metric      = aws_cloudwatch_metric_alarm.bounce_rate.metric_name
+    threshold   = aws_cloudwatch_metric_alarm.bounce_rate.threshold
+    operator    = aws_cloudwatch_metric_alarm.bounce_rate.comparison_operator
+    description = aws_cloudwatch_metric_alarm.bounce_rate.alarm_description
   }
 }
 

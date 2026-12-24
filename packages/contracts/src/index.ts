@@ -4886,6 +4886,14 @@ export const OPS_AUDIT_ACTIONS = [
   'support.viewed',
   // FEAT-071 §3: an operator acknowledged an alert.
   'alert.acknowledged',
+  // FEAT-072 §3: the security incident register (ids and codes only, never text).
+  'incident.recorded',
+  'incident.updated',
+  'incident.status_changed',
+  'incident.tenant_added',
+  'incident.tenant_assessed',
+  'incident.notice_queued',
+  'incident.noted',
 ] as const;
 export type OpsAuditAction = (typeof OPS_AUDIT_ACTIONS)[number];
 export const OPS_PAGE_SIZE = 50;
@@ -4913,6 +4921,17 @@ export const OPS_ERRORS = [
   'area_not_granted',
   // FEAT-010 §3: plan and suspension changes refused while the tenant is being deleted (D12).
   'tenant_deleting',
+  // FEAT-072 §3: the security incident register.
+  'stale',
+  'incident_closed',
+  'tenants_pending',
+  'tenants_affected',
+  'notice_sent',
+  'notice_pending',
+  'no_initial',
+  'not_affected',
+  'tenant_not_found',
+  'no_support_email',
 ] as const;
 export type OpsErrorCode = (typeof OPS_ERRORS)[number];
 
@@ -5765,6 +5784,9 @@ export const OPS_ALERT_KINDS = [
   'conversation_limit',
   'message_limit',
   'automation_suspect',
+  // FEAT-072 §3: a tenant notice unsent 12 h after confirmation; a notice that failed for 24 h.
+  'incident_notice_due',
+  'incident_notice_failed',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number];
 
@@ -5790,6 +5812,19 @@ export const OpsAlertDetail = z.discriminatedUnion('kind', [
     visitors: z.int().min(1),
   }),
   z.object({ kind: z.literal('automation_suspect'), hour: SgHour, conversations: z.int().min(1) }),
+  z.object({
+    kind: z.literal('incident_notice_due'),
+    incidentId: z.uuid(),
+    ref: z.string(),
+    confirmedAt: OpsTime,
+    dueAt: OpsTime,
+  }),
+  z.object({
+    kind: z.literal('incident_notice_failed'),
+    incidentId: z.uuid(),
+    ref: z.string(),
+    attempts: z.int().min(1),
+  }),
 ]);
 export type OpsAlertDetail = z.infer<typeof OpsAlertDetail>;
 
@@ -5819,3 +5854,222 @@ export const OpsAlertList = z.object({
   openCount: z.int().min(0),
 });
 export type OpsAlertList = z.infer<typeof OpsAlertList>;
+
+// ---- Security incidents (GOV-10, UC-38; FEAT-072 §3) -------------------------------------------
+// The operator console's incident register and tenant notices. Text is stored after `piiMask`.
+
+/** The same lists as the db checks. */
+export const INCIDENT_STATUSES = ['suspected', 'assessing', 'confirmed', 'closed'] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+export const INCIDENT_OUTCOMES = ['breach', 'not_breach'] as const;
+export type IncidentOutcome = (typeof INCIDENT_OUTCOMES)[number];
+export const INCIDENT_SOURCES = [
+  'operator_alert',
+  'tenant_report',
+  'sub_processor',
+  'staff',
+  'other',
+] as const;
+export type IncidentSource = (typeof INCIDENT_SOURCES)[number];
+export const INCIDENT_DATA_CATEGORIES = [
+  'contact_details',
+  'conversation_content',
+  'uploaded_files',
+  'lead_details',
+  'staff_accounts',
+  'other',
+] as const;
+export type IncidentDataCategory = (typeof INCIDENT_DATA_CATEGORIES)[number];
+export const INCIDENT_TENANT_STATES = ['possible', 'affected', 'not_affected'] as const;
+export type IncidentTenantState = (typeof INCIDENT_TENANT_STATES)[number];
+export const INCIDENT_NOTICE_KINDS = ['initial', 'update'] as const;
+export type IncidentNoticeKind = (typeof INCIDENT_NOTICE_KINDS)[number];
+export const INCIDENT_EVENT_KINDS = [
+  'recorded',
+  'updated',
+  'status_changed',
+  'tenant_added',
+  'tenant_affected',
+  'tenant_not_affected',
+  'notice_queued',
+  'notice_sent',
+  'notice_failed',
+  'note',
+  'closed',
+] as const;
+export type IncidentEventKind = (typeof INCIDENT_EVENT_KINDS)[number];
+/** Facts a notice can lack; each renders as "Still being assessed" (§5.3). */
+export const INCIDENT_NOTICE_MISSING = [
+  'occurred',
+  'cause',
+  'harm',
+  'containment',
+  'individuals',
+] as const;
+export type IncidentNoticeMissing = (typeof INCIDENT_NOTICE_MISSING)[number];
+/** Hours from a tenant's confirmation to its notice deadline (GOV-10, D3). */
+export const INCIDENT_NOTICE_HOURS = 24;
+export const INCIDENT_INDIVIDUALS_MAX = 10_000_000;
+
+export const IncidentText = z.string().trim().min(1).max(4000);
+export const IncidentTitle = z.string().trim().min(1).max(120);
+const IncidentRef = z.string().regex(/^INC-\d{4}-\d{3,}$/);
+
+export const OpsIncidentSummary = z.object({
+  id: z.uuid(),
+  ref: IncidentRef,
+  title: z.string(),
+  status: z.enum(INCIDENT_STATUSES),
+  outcome: z.enum(INCIDENT_OUTCOMES).nullable(),
+  detectedAt: OpsTime,
+  tenants: z.object({
+    total: z.int().min(0),
+    affected: z.int().min(0),
+    notified: z.int().min(0),
+    overdue: z.int().min(0),
+  }),
+  /** The earliest due time of an affected tenant with no sent notice. */
+  nextDueAt: OpsTime.nullable(),
+});
+export type OpsIncidentSummary = z.infer<typeof OpsIncidentSummary>;
+
+export const OpsIncidentNotice = z.object({
+  id: z.uuid(),
+  kind: z.enum(INCIDENT_NOTICE_KINDS),
+  queuedAt: OpsTime,
+  queuedBy: OpsRef,
+  sentAt: OpsTime.nullable(),
+  recipients: z.int().min(0).nullable(),
+  attempts: z.int().min(0),
+  failedAt: OpsTime.nullable(),
+});
+export type OpsIncidentNotice = z.infer<typeof OpsIncidentNotice>;
+
+export const OpsIncidentTenant = z.object({
+  tenant: OpsRef,
+  state: z.enum(INCIDENT_TENANT_STATES),
+  addedAt: OpsTime,
+  confirmedAt: OpsTime.nullable(),
+  /** confirmedAt + 24 h. */
+  dueAt: OpsTime.nullable(),
+  individuals: z.int().min(0).nullable(),
+  /** Affected, past dueAt, and no sent notice. */
+  overdue: z.boolean(),
+  notices: z.array(OpsIncidentNotice),
+});
+export type OpsIncidentTenant = z.infer<typeof OpsIncidentTenant>;
+
+export const OpsIncidentEvent = z.object({
+  id: z.uuid(),
+  at: OpsTime,
+  kind: z.enum(INCIDENT_EVENT_KINDS),
+  operator: OpsRef.nullable(),
+  tenant: OpsRef.nullable(),
+  note: z.string().nullable(),
+});
+export type OpsIncidentEvent = z.infer<typeof OpsIncidentEvent>;
+
+export const OpsIncident = OpsIncidentSummary.extend({
+  source: z.enum(INCIDENT_SOURCES),
+  occurredFrom: OpsTime.nullable(),
+  occurredTo: OpsTime.nullable(),
+  summary: z.string(),
+  cause: z.string().nullable(),
+  dataCategories: z.array(z.enum(INCIDENT_DATA_CATEGORIES)),
+  harm: z.string().nullable(),
+  containment: z.string().nullable(),
+  tenantSteps: z.string().nullable(),
+  closedNote: z.string().nullable(),
+  version: z.int().min(1),
+  /** Summary counts stay under `tenantCounts`; `tenants` is the full list here. */
+  tenantCounts: OpsIncidentSummary.shape.tenants,
+  tenants: z.array(OpsIncidentTenant),
+  events: z.array(OpsIncidentEvent),
+});
+export type OpsIncident = z.infer<typeof OpsIncident>;
+
+export const OpsIncidentNoticePreview = z.object({
+  subject: z.string(),
+  text: z.string(),
+  recipients: z.int().min(0),
+  missing: z.array(z.enum(INCIDENT_NOTICE_MISSING)),
+});
+export type OpsIncidentNoticePreview = z.infer<typeof OpsIncidentNoticePreview>;
+
+const NullableText = IncidentText.nullable();
+export const OpsIncidentCreate = z.strictObject({
+  title: IncidentTitle,
+  source: z.enum(INCIDENT_SOURCES),
+  detectedAt: OpsTime,
+  summary: IncidentText,
+});
+export type OpsIncidentCreate = z.infer<typeof OpsIncidentCreate>;
+export const OpsIncidentUpdate = z
+  .strictObject({
+    version: z.int().min(1),
+    title: IncidentTitle.optional(),
+    source: z.enum(INCIDENT_SOURCES).optional(),
+    detectedAt: OpsTime.optional(),
+    occurredFrom: OpsTime.nullable().optional(),
+    occurredTo: OpsTime.nullable().optional(),
+    summary: IncidentText.optional(),
+    cause: NullableText.optional(),
+    dataCategories: z
+      .array(z.enum(INCIDENT_DATA_CATEGORIES))
+      .max(INCIDENT_DATA_CATEGORIES.length)
+      .optional(),
+    harm: NullableText.optional(),
+    containment: NullableText.optional(),
+    tenantSteps: NullableText.optional(),
+  })
+  .refine(
+    (b) =>
+      !b.occurredFrom || !b.occurredTo || Date.parse(b.occurredFrom) <= Date.parse(b.occurredTo),
+    { path: ['occurredTo'], message: 'occurredTo is before occurredFrom' },
+  );
+export type OpsIncidentUpdate = z.infer<typeof OpsIncidentUpdate>;
+export const OpsIncidentStatusBody = z
+  .strictObject({
+    version: z.int().min(1),
+    status: z.enum(['assessing', 'confirmed', 'closed']),
+    outcome: z.enum(INCIDENT_OUTCOMES).optional(),
+    note: IncidentText.optional(),
+  })
+  .refine((b) => b.status !== 'closed' || (b.outcome !== undefined && b.note !== undefined), {
+    path: ['outcome'],
+    message: 'closing needs an outcome and a note',
+  });
+export type OpsIncidentStatusBody = z.infer<typeof OpsIncidentStatusBody>;
+export const OpsIncidentTenantsBody = z.strictObject({
+  tenantIds: z.array(z.uuid()).min(1).max(200),
+});
+export type OpsIncidentTenantsBody = z.infer<typeof OpsIncidentTenantsBody>;
+export const OpsIncidentTenantBody = z.strictObject({
+  state: z.enum(['affected', 'not_affected']),
+  individuals: z.int().min(0).max(INCIDENT_INDIVIDUALS_MAX).nullable().optional(),
+  note: IncidentText.optional(),
+});
+export type OpsIncidentTenantBody = z.infer<typeof OpsIncidentTenantBody>;
+export const OpsIncidentNoticeBody = z.strictObject({ kind: z.enum(INCIDENT_NOTICE_KINDS) });
+export type OpsIncidentNoticeBody = z.infer<typeof OpsIncidentNoticeBody>;
+export const OpsIncidentNoticePreviewQuery = z.strictObject({
+  kind: z.enum(INCIDENT_NOTICE_KINDS).default('initial'),
+});
+export const OpsIncidentNoteBody = z.strictObject({ note: IncidentText });
+export type OpsIncidentNoteBody = z.infer<typeof OpsIncidentNoteBody>;
+export const OPS_INCIDENT_FILTERS = ['open', 'closed', 'all'] as const;
+export type OpsIncidentFilter = (typeof OPS_INCIDENT_FILTERS)[number];
+export const OpsIncidentQuery = z.strictObject({
+  status: z.enum(OPS_INCIDENT_FILTERS).default('open'),
+  cursor: z.string().min(1).max(200).optional(),
+});
+export type OpsIncidentQuery = z.infer<typeof OpsIncidentQuery>;
+export const OpsIncidentList = z.object({
+  incidents: z.array(OpsIncidentSummary),
+  nextCursor: z.string().nullable(),
+  /** Incidents not closed, for the nav count. */
+  openCount: z.int().min(0),
+});
+export type OpsIncidentList = z.infer<typeof OpsIncidentList>;
+export const OpsIncidentParams = z.strictObject({ id: z.uuid() });
+export const OpsIncidentTenantParams = z.strictObject({ id: z.uuid(), tenantId: z.uuid() });
