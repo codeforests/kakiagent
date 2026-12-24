@@ -189,9 +189,9 @@ export const BAKERY_HOURS = {
 };
 
 /**
- * The terms version the seeded owners accepted. `@kaki/identity`'s test keeps it equal
- * to `CURRENT_TERMS`, so the seed always looks like a tenant that accepted the current
- * terms (AUTH-08).
+ * The terms version the seeded owners accepted: the version 0071 seeds in `legal_documents`
+ * (FEAT-073), so the seed looks like a tenant that accepted the current terms (AUTH-08).
+ * `@kaki/identity`'s integration test checks the two agree.
  */
 export const SEED_TERMS_VERSION = '2026-10-20';
 

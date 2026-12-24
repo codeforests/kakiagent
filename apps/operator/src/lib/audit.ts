@@ -33,6 +33,9 @@ export const ACTION_TEXT: Record<OpsAuditAction, string> = {
   'incident.tenant_assessed': 'Assessed a business for an incident',
   'incident.notice_queued': 'Queued a security notice',
   'incident.noted': 'Added an incident note',
+  // FEAT-073: legal document versions (the UI session may refine these texts).
+  'legal.published': 'Published a legal document version',
+  'legal.withdrawn': 'Withdrew a scheduled legal document version',
 };
 
 /** The Action filter's option groups. */
@@ -53,6 +56,10 @@ export const ACTION_GROUPS: [string, OpsAuditAction[]][] = [
   [
     'Incidents',
     (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('incident.')),
+  ],
+  [
+    'Legal documents',
+    (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('legal.')),
   ],
 ];
 
