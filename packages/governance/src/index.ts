@@ -217,4 +217,8 @@ export {
   sgtTime,
   STILL_ASSESSING,
   type IncidentNoticeInput,
+  INCIDENT_SEND_BATCH,
+  sendIncidentNotices,
+  sweepIncidentDue,
+  type IncidentSendResult,
 } from './incidents/index.js';

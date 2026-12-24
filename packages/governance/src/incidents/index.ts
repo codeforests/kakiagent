@@ -7,3 +7,9 @@ export {
   STILL_ASSESSING,
   type IncidentNoticeInput,
 } from './notice.js';
+export {
+  INCIDENT_SEND_BATCH,
+  sendIncidentNotices,
+  sweepIncidentDue,
+  type IncidentSendResult,
+} from './send.js';

@@ -55,4 +55,20 @@ describe('buildMessage', () => {
       messageId: '<m@in.kaki.test>',
     });
   });
+
+  it('sends plain text only when html is empty (FEAT-072 §5.2)', () => {
+    expect(
+      buildMessage('KakiAgent <no-reply@kakiagent.test>', {
+        to: 'a@b.sg',
+        subject: 'S',
+        text: 'T',
+        html: '',
+      }),
+    ).toEqual({
+      from: 'KakiAgent <no-reply@kakiagent.test>',
+      to: 'a@b.sg',
+      subject: 'S',
+      text: 'T',
+    });
+  });
 });

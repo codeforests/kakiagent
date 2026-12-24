@@ -5,6 +5,7 @@ export interface Email {
   to: string;
   subject: string;
   text: string;
+  /** `''` sends plain text only, with no HTML part (FEAT-072 §5.2: tenant incident notices). */
   html: string;
   /** Overrides the mailer's default sender (FEAT-036: a tenant's reply-from address). */
   from?: string | undefined;
@@ -63,7 +64,7 @@ export function buildMessage(from: string, email: Email) {
     to: email.to,
     subject: email.subject,
     text: email.text,
-    html: email.html,
+    ...(email.html !== '' ? { html: email.html } : {}),
     ...(email.headers ? { headers: email.headers } : {}),
     ...(email.messageId ? { messageId: email.messageId } : {}),
   };

@@ -132,6 +132,7 @@ GRANT SELECT (id, ref) ON incidents TO kaki_incidents;--> statement-breakpoint
 GRANT SELECT, UPDATE ON incident_notices TO kaki_incidents;--> statement-breakpoint
 GRANT INSERT ON incident_events TO kaki_incidents;--> statement-breakpoint
 GRANT INSERT ON operator_alerts TO kaki_incidents;--> statement-breakpoint
+GRANT SELECT (dedupe_key) ON operator_alerts TO kaki_incidents;--> statement-breakpoint
 GRANT SELECT (tenant_id, user_id, role, status) ON memberships TO kaki_incidents;--> statement-breakpoint
 CREATE POLICY incident_recipients ON memberships FOR SELECT TO kaki_incidents USING (true);--> statement-breakpoint
 GRANT SELECT (id, email, status) ON users TO kaki_incidents;--> statement-breakpoint
@@ -160,8 +161,8 @@ GRANT EXECUTE ON FUNCTION incident_next_ref(timestamptz) TO app_operator;--> sta
 -- Notices to send (§5.4): claims up to p_limit due notices and pushes next_attempt_at 10 minutes
 -- ahead, so a run that dies mid-send is retried.
 CREATE FUNCTION incident_notices_due(p_now timestamptz, p_limit integer)
-  RETURNS TABLE (id uuid, incident_id uuid, ref text, target_tenant_id uuid, subject text,
-                 body text, attempts integer)
+  RETURNS TABLE (id uuid, incident_id uuid, ref text, target_tenant_id uuid, kind text,
+                 subject text, body text, attempts integer)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = public, pg_temp
   AS $$
@@ -173,9 +174,9 @@ CREATE FUNCTION incident_notices_due(p_now timestamptz, p_limit integer)
        WHERE n.id IN (SELECT c.id FROM incident_notices c
                        WHERE c.sent_at IS NULL AND c.failed_at IS NULL AND c.next_attempt_at <= p_now
                        ORDER BY c.next_attempt_at, c.id LIMIT p_limit FOR UPDATE SKIP LOCKED)
-      RETURNING n.id, n.incident_id, n.target_tenant_id, n.subject, n.body, n.attempts, n.queued_at
+      RETURNING n.id, n.incident_id, n.target_tenant_id, n.kind, n.subject, n.body, n.attempts, n.queued_at
     )
-    SELECT c.id, c.incident_id, i.ref, c.target_tenant_id, c.subject, c.body, c.attempts
+    SELECT c.id, c.incident_id, i.ref, c.target_tenant_id, c.kind, c.subject, c.body, c.attempts
       FROM claimed c JOIN incidents i ON i.id = c.incident_id
      ORDER BY c.queued_at, c.id;
   END
