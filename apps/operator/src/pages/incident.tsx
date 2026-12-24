@@ -58,6 +58,30 @@ type Dialog =
   | { kind: 'notice'; tenant: OpsIncidentTenant; notice: IncidentNoticeKind };
 
 /** SCR-OPS-007 Incident detail (FEAT-072 ui-design): assessment, businesses, notices, timeline. */
+
+/**
+ * Focus an element once React has committed the render that mounts it. A
+ * requestAnimationFrame straight after a state change can run before that commit (seen in
+ * Firefox), finding the ref still null; an effect runs after every commit, and keeps the
+ * request until the target exists.
+ */
+function useFocusAfterCommit() {
+  const pending = useRef<(() => HTMLElement | null) | null>(null);
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const target = pending.current?.();
+    if (target) {
+      pending.current = null;
+      target.focus();
+    }
+  });
+  return (target: () => HTMLElement | null) => {
+    pending.current = target;
+    // Make sure a commit follows even if nothing else changed state.
+    bump((n) => n + 1);
+  };
+}
+
 export function IncidentPage() {
   const { id = '' } = useParams();
   const location = useLocation();
@@ -75,6 +99,7 @@ export function IncidentPage() {
   const [stale, setStale] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const businessesRef = useRef<HTMLHeadingElement>(null);
+  const focusAfterCommit = useFocusAfterCommit();
 
   // A new incident lands here with focus on its title (Record incident).
   const focusTitle = (location.state as { focusTitle?: boolean } | null)?.focusTitle;
@@ -237,7 +262,7 @@ export function IncidentPage() {
               onDone={(fresh) => {
                 apply(fresh, 'Incident closed');
                 setDialog(null);
-                requestAnimationFrame(() => titleRef.current?.focus());
+                focusAfterCommit(() => titleRef.current);
               }}
               onStale={() => {
                 setDialog(null);
@@ -291,10 +316,11 @@ export function IncidentPage() {
                 apply(fresh, `Notice queued for ${dialog.tenant.tenant.name}`);
                 const tid = dialog.tenant.tenant.id;
                 setDialog(null);
-                requestAnimationFrame(() => {
-                  const button = document.querySelector<HTMLElement>(`[data-notice="${tid}"]`);
-                  (button ?? businessesRef.current)?.focus();
-                });
+                focusAfterCommit(
+                  () =>
+                    document.querySelector<HTMLElement>(`[data-notice="${tid}"]`) ??
+                    businessesRef.current,
+                );
               }}
             />
           )}
@@ -400,6 +426,7 @@ function AssessmentCard({
   const [discard, setDiscard] = useState(false);
   const [version, setVersion] = useState(i.version);
   const editRef = useRef<HTMLButtonElement>(null);
+  const focusAfterCommit = useFocusAfterCommit();
   const dirty = editing && !sameDraft(draft, draftOf(i));
   // A reload brings a new version: the form starts again from it (ui-design: keep the typed
   // text until reloaded).
@@ -416,7 +443,7 @@ function AssessmentCard({
     onSuccess: (fresh) => {
       onSaved(fresh);
       setEditing(false);
-      requestAnimationFrame(() => editRef.current?.focus());
+      focusAfterCommit(() => editRef.current);
     },
     onError: (err) => {
       if (errorCode(err) === 'stale') onStale();
@@ -432,7 +459,7 @@ function AssessmentCard({
   const stopEdit = () => {
     setEditing(false);
     setDiscard(false);
-    requestAnimationFrame(() => editRef.current?.focus());
+    focusAfterCommit(() => editRef.current);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
