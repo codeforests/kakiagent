@@ -1078,11 +1078,18 @@ describe('identity zone', () => {
       // NOLOGIN owner of that function; no other login role reads users directly.
       // FEAT-070: ops_tenant() shows the Owners' names and emails to operators (D6).
       // FEAT-072: incident_notice_recipients() reads the Owner and Admin emails for a notice at
-      // send time (outbox zone); only the count is stored.
+      // send time (outbox zone); only the count is stored. FEAT-073: legal_notice_recipients()
+      // does the same for legal notices.
       {
         table: 'users',
         forced: true,
-        roles: ['app_identity', 'kaki_export_team', 'kaki_incidents', 'kaki_ops_read'],
+        roles: [
+          'app_identity',
+          'kaki_export_team',
+          'kaki_incidents',
+          'kaki_legal',
+          'kaki_ops_read',
+        ],
       },
     ]);
   });
@@ -8428,5 +8435,143 @@ describe('security incidents (FEAT-072 §4, AC-9)', () => {
     await expect(
       asRole('app_operator', null, (c) => c.query(`select * from incident_notices_due(now(), 1)`)),
     ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('legal documents (FEAT-073 §4, AC-2)', () => {
+  async function scheduled(document = 'tos') {
+    const label = `t${randomUUID().slice(0, 8)}`;
+    const seq = await owner.query(
+      `select coalesce(max(seq), 0) + 1 as n from legal_documents where document = $1`,
+      [document],
+    );
+    const r = await owner.query(
+      `insert into legal_documents (document, seq, version, title, summary, material, needs_notice,
+                                    notice_subject, notice_body, withdrawal_body, effective_at)
+       values ($1, $2, $3, 'Terms of Service', 'Change.', true, true, 's', 'b', 'w',
+               now() + interval '40 days') returning id`,
+      [document, seq.rows[0].n, label],
+    );
+    return r.rows[0].id as string;
+  }
+
+  it('seeds the three terms at 2026-10-20 and the sub-processor list', async () => {
+    const { rows } = await owner.query(
+      `select document, version, material, snapshot is not null as snap from legal_documents
+        where seq = 1 order by document`,
+    );
+    expect(rows).toEqual([
+      { document: 'aup', version: '2026-10-20', material: true, snap: false },
+      { document: 'dpa', version: '2026-10-20', material: true, snap: false },
+      { document: 'subprocessors', version: '2026-10-27', material: false, snap: true },
+      { document: 'tos', version: '2026-10-20', material: true, snap: false },
+    ]);
+  });
+
+  it('every zone reads versions; only app_operator writes, and only withdrawal', async () => {
+    for (const role of [
+      'app_dashboard',
+      'app_agent_visitor',
+      'app_outbox',
+      'app_identity',
+    ] as const)
+      await asRole(role, TENANT_A, (c) => c.query(`select count(*) from legal_documents`));
+    for (const role of [
+      'app_dashboard',
+      'app_agent_visitor',
+      'app_outbox',
+      'app_identity',
+    ] as const)
+      for (const stmt of [
+        `select * from legal_notices`,
+        `update legal_documents set withdrawn_at = now()`,
+        `delete from legal_documents`,
+      ])
+        await expect(
+          asRole(role, TENANT_A, (c) => c.query(stmt)),
+          `${role}: ${stmt}`,
+        ).rejects.toThrow(/permission denied/);
+    for (const stmt of [
+      `update legal_documents set summary = 'x'`,
+      `insert into legal_notices (version_id, target_tenant_id, kind, roles)
+       select id, '${TENANT_A}', 'notice', '{owner}' from legal_documents limit 1`,
+    ])
+      await expect(
+        asRole('app_operator', null, (c) => c.query(stmt)),
+        stmt,
+      ).rejects.toThrow(/permission denied/);
+  });
+
+  it('versions are immutable: one withdrawal before they take effect, never a delete', async () => {
+    const id = await scheduled();
+    await expect(owner.query(`delete from legal_documents where id = $1`, [id])).rejects.toThrow(
+      /never deleted/,
+    );
+    const [seeded] = (
+      await owner.query(`select id from legal_documents where document = 'tos' and seq = 1`)
+    ).rows;
+    const op = await owner.query(
+      `insert into operators (email, display_name) values ($1, 'Legal Op') returning id`,
+      [`legal-${randomUUID()}@kakiagent.test`],
+    );
+    const opId = op.rows[0].id as string;
+    // In effect already: no withdrawal.
+    await expect(
+      asRole('app_operator', null, (c) =>
+        c.query(
+          `update legal_documents set withdrawn_at = now(), withdrawn_by = $2 where id = $1`,
+          [seeded.id, opId],
+        ),
+      ),
+    ).rejects.toThrow(/only be withdrawn/);
+    await asRole('app_operator', null, async (c) => {
+      await c.query(
+        `update legal_documents set withdrawn_at = now(), withdrawn_by = $2 where id = $1`,
+        [id, opId],
+      );
+      await expect(
+        c.query(`update legal_documents set withdrawn_at = now() where id = $1`, [id]),
+      ).rejects.toThrow(/only be withdrawn/);
+    });
+    await expect(owner.query(`truncate legal_documents cascade`)).rejects.toThrow(/never deleted/);
+  });
+
+  it('the notice functions are reachable only from their zones', async () => {
+    const id = await scheduled('aup');
+    await asRole('app_operator', null, (c) =>
+      c.query(`select legal_notice_fanout($1, 'notice', now()) as n`, [id]),
+    );
+    // Committed for the outbox zone's claim below.
+    const n = await owner.query(`select legal_notice_fanout($1, 'notice', now()) as n`, [id]);
+    expect(n.rows[0].n).toBeGreaterThanOrEqual(2);
+    await expect(
+      asRole('app_dashboard', TENANT_A, (c) =>
+        c.query(`select legal_notice_fanout($1, 'notice', now())`, [id]),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      asRole('app_operator', null, (c) => c.query(`select * from legal_notices_due(now(), 1)`)),
+    ).rejects.toThrow(/permission denied/);
+    const due = await asRole('app_outbox', null, (c) =>
+      c.query(
+        `select kind, roles from legal_notices_due(now() + interval '1 minute', 1000)
+                where version_id = $1`,
+        [id],
+      ),
+    );
+    expect(due.rows.length).toBe(n.rows[0].n);
+    expect(due.rows[0]).toEqual({ kind: 'notice', roles: ['owner'] });
+    // Re-acceptance: the dashboard inserts its own tenant's acceptance only.
+    await asRole('app_dashboard', TENANT_A, async (c) => {
+      const u = await c.query(`select user_id from memberships limit 1`);
+      if (!u.rows[0]) return;
+      await expect(
+        c.query(
+          `insert into terms_acceptances (tenant_id, user_id, document, version)
+           values ($1, $2, 'tos', 'x')`,
+          [TENANT_B, u.rows[0].user_id],
+        ),
+      ).rejects.toThrow(/row-level security/);
+    });
   });
 });

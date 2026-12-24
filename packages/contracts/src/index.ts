@@ -2324,6 +2324,211 @@ export const ThemeDetectJob = z.object({
 });
 export type ThemeDetectJob = z.infer<typeof ThemeDetectJob>;
 
+// ---- Legal documents (AUTH-08, GOV-07, GOV-11; FEAT-073 §3) -----------------------------------
+// Versioned Terms of Service, Acceptable Use Policy, DPA and sub-processor list, published from
+// the operator console; Owner re-acceptance and the 30-day sub-processor notice.
+
+/** The same lists as the 0071 checks. `TermsDocument` stays tos|aup|dpa. */
+export const LEGAL_DOCUMENTS = ['tos', 'aup', 'dpa', 'subprocessors'] as const;
+export type LegalDocument = (typeof LEGAL_DOCUMENTS)[number];
+export const LEGAL_NOTICE_KINDS = ['notice', 'withdrawn'] as const;
+export type LegalNoticeKind = (typeof LEGAL_NOTICE_KINDS)[number];
+export const LEGAL_VERSION_STATUSES = ['current', 'scheduled', 'superseded', 'withdrawn'] as const;
+export type LegalVersionStatus = (typeof LEGAL_VERSION_STATUSES)[number];
+export const TERMS_STATES = ['ok', 'due', 'required'] as const;
+export type TermsState = (typeof TERMS_STATES)[number];
+/** Days of notice before a material change takes effect (GOV-07, D3). */
+export const LEGAL_NOTICE_DAYS = 30;
+
+const DayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const LegalVersionLabel = z
+  .string()
+  .trim()
+  .regex(/^[0-9A-Za-z][0-9A-Za-z.-]{0,31}$/, 'Use letters, digits, dots and dashes (up to 32)');
+export const LegalSummary = z.string().trim().min(1).max(2000);
+/** Plain text; paragraphs split on blank lines (D7). */
+export const LegalBody = z.string().max(200000);
+
+export const SubProcessorItem = z.object({
+  name: z.string(),
+  service: z.string(),
+  purpose: z.string(),
+  location: z.string(),
+  dataAtRest: z.boolean(),
+});
+export type SubProcessorItem = z.infer<typeof SubProcessorItem>;
+export const TransferItem = z.object({
+  data: z.string(),
+  from: z.string(),
+  to: z.string(),
+  purpose: z.string(),
+  safeguard: z.string(),
+  retention: z.string(),
+});
+export type TransferItem = z.infer<typeof TransferItem>;
+export const SubProcessorSnapshot = z.object({
+  subProcessors: z.array(SubProcessorItem),
+  transfers: z.array(TransferItem),
+});
+export type SubProcessorSnapshot = z.infer<typeof SubProcessorSnapshot>;
+export const SNAPSHOT_FIELDS = ['service', 'purpose', 'location', 'dataAtRest'] as const;
+export const SnapshotDiff = z.object({
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  changed: z.array(z.object({ name: z.string(), fields: z.array(z.enum(SNAPSHOT_FIELDS)) })),
+  transfersChanged: z.boolean(),
+  /** Any added, any location or data-at-rest change, or a transfer added or moved (D3). */
+  needsNotice: z.boolean(),
+});
+export type SnapshotDiff = z.infer<typeof SnapshotDiff>;
+
+export const LegalDocumentParams = z.strictObject({ document: TermsDocument });
+export const LegalDocumentQuery = z.strictObject({ version: LegalVersionLabel.optional() });
+export const LegalDocumentView = z.object({
+  document: TermsDocument,
+  title: z.string(),
+  version: z.string(),
+  effectiveOn: DayString,
+  summary: z.string(),
+  body: z.string().nullable(),
+  upcoming: z.object({ version: z.string(), effectiveOn: DayString }).nullable(),
+});
+export type LegalDocumentView = z.infer<typeof LegalDocumentView>;
+
+export const TermsStatus = z.object({
+  documents: z.array(
+    z.object({
+      document: TermsDocument,
+      title: z.string(),
+      state: z.enum(TERMS_STATES),
+      accepted: z.object({ version: z.string(), acceptedAt: z.iso.datetime() }).nullable(),
+      current: z.object({ version: z.string(), effectiveOn: DayString }),
+      toAccept: z
+        .object({ version: z.string(), effectiveOn: DayString, summary: z.string() })
+        .nullable(),
+    }),
+  ),
+  subProcessorChange: z
+    .object({
+      version: z.string(),
+      effectiveOn: DayString,
+      added: z.array(z.string()),
+      changed: z.array(z.string()),
+    })
+    .nullable(),
+  /** The signed-in member may accept (Owner, `terms.accept`). */
+  canAccept: z.boolean(),
+});
+export type TermsStatus = z.infer<typeof TermsStatus>;
+export const TermsAcceptBody = z.strictObject({
+  versions: z
+    .array(z.strictObject({ document: TermsDocument, version: LegalVersionLabel }))
+    .min(1)
+    .max(3),
+});
+export type TermsAcceptBody = z.infer<typeof TermsAcceptBody>;
+export const TERMS_ERRORS = ['terms_changed'] as const;
+
+// Operator (`/ops/v1/legal`; writes need step-up and are audited, D6).
+export const OpsLegalVersionSummary = z.object({
+  id: z.uuid(),
+  document: z.enum(LEGAL_DOCUMENTS),
+  version: z.string(),
+  summary: z.string(),
+  material: z.boolean(),
+  publishedAt: z.iso.datetime(),
+  publishedBy: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  effectiveAt: z.iso.datetime(),
+  withdrawnAt: z.iso.datetime().nullable(),
+  status: z.enum(LEGAL_VERSION_STATUSES),
+  /** Material terms versions only. */
+  acceptance: z.object({ accepted: z.int().min(0), total: z.int().min(0) }).nullable(),
+  /** Versions that emailed tenants only. */
+  notices: z
+    .object({
+      total: z.int().min(0),
+      sent: z.int().min(0),
+      failed: z.int().min(0),
+      pending: z.int().min(0),
+    })
+    .nullable(),
+});
+export type OpsLegalVersionSummary = z.infer<typeof OpsLegalVersionSummary>;
+export const OpsLegalOverview = z.object({
+  documents: z.array(
+    z.object({
+      document: z.enum(LEGAL_DOCUMENTS),
+      title: z.string(),
+      current: OpsLegalVersionSummary,
+      scheduled: OpsLegalVersionSummary.nullable(),
+      /** Newest first, at most 50. */
+      history: z.array(OpsLegalVersionSummary),
+    }),
+  ),
+  /** The code registry against the newest non-withdrawn published list. */
+  registry: z.object({ snapshot: SubProcessorSnapshot, diff: SnapshotDiff }),
+  /** The earliest effective days (SGT) with and without notice. */
+  earliest: z.object({ notice: DayString, immediate: DayString }),
+});
+export type OpsLegalOverview = z.infer<typeof OpsLegalOverview>;
+export const OpsLegalVersion = OpsLegalVersionSummary.extend({
+  title: z.string(),
+  body: z.string().nullable(),
+  snapshot: SubProcessorSnapshot.nullable(),
+  diff: SnapshotDiff.nullable(),
+  noticeText: z.string().nullable(),
+  businesses: z.array(
+    z.object({
+      tenant: z.object({ id: z.uuid(), name: z.string() }),
+      acceptedAt: z.iso.datetime().nullable(),
+      notice: z
+        .object({
+          sentAt: z.iso.datetime().nullable(),
+          failedAt: z.iso.datetime().nullable(),
+          attempts: z.int().min(0),
+          recipients: z.int().min(0).nullable(),
+        })
+        .nullable(),
+    }),
+  ),
+});
+export type OpsLegalVersion = z.infer<typeof OpsLegalVersion>;
+export const OpsLegalPublish = z
+  .strictObject({
+    document: z.enum(LEGAL_DOCUMENTS),
+    version: LegalVersionLabel,
+    summary: LegalSummary,
+    effectiveOn: DayString,
+    /** Terms only, required there. */
+    material: z.boolean().optional(),
+    /** Terms only. */
+    body: LegalBody.optional(),
+  })
+  .refine((b) => b.document === 'subprocessors' || b.material !== undefined, {
+    path: ['material'],
+    message: 'say whether the change is material',
+  })
+  .refine(
+    (b) => b.document !== 'subprocessors' || (b.material === undefined && b.body === undefined),
+    {
+      path: ['document'],
+      message: 'the sub-processor list takes no text or material flag',
+    },
+  );
+export type OpsLegalPublish = z.infer<typeof OpsLegalPublish>;
+export const OpsLegalVersionParams = z.strictObject({ id: z.uuid() });
+export const OPS_LEGAL_ERRORS = [
+  'version_exists',
+  'version_scheduled',
+  'no_changes',
+  'effective_too_soon',
+  'effective_in_past',
+  'unsupported_characters',
+  'no_support_email',
+  'not_scheduled',
+] as const;
+export type OpsLegalError = (typeof OPS_LEGAL_ERRORS)[number];
+
 // ---- Dashboard API: privacy (GOV-14, GOV-07, GOV-11, LED-02; FEAT-058 §3)
 
 export const LocalTextIn = z.object({
@@ -2365,28 +2570,23 @@ export type PurposeStatementBody = z.infer<typeof PurposeStatementBody>;
 const WordingRef = z.object({ seq: z.number().int().min(1), savedAt: z.iso.datetime() });
 
 export const PrivacyDocuments = z.object({
-  /** The registry date, YYYY-MM-DD. */
-  updatedOn: z.string(),
+  /** The sub-processor list in effect (FEAT-073). */
+  version: z.string(),
+  effectiveOn: DayString,
+  /** The DPA in effect. */
   dpaVersion: z.string(),
-  subProcessors: z.array(
-    z.object({
-      name: z.string(),
-      service: z.string(),
-      purpose: z.string(),
-      location: z.string(),
-      dataAtRest: z.boolean(),
-    }),
-  ),
-  transfers: z.array(
-    z.object({
-      data: z.string(),
-      from: z.string(),
-      to: z.string(),
-      purpose: z.string(),
-      safeguard: z.string(),
-      retention: z.string(),
-    }),
-  ),
+  subProcessors: z.array(SubProcessorItem),
+  transfers: z.array(TransferItem),
+  /** A scheduled sub-processor list, with what changes (FEAT-073 §3). */
+  upcoming: z
+    .object({
+      version: z.string(),
+      effectiveOn: DayString,
+      diff: SnapshotDiff,
+      subProcessors: z.array(SubProcessorItem),
+      transfers: z.array(TransferItem),
+    })
+    .nullable(),
 });
 export type PrivacyDocuments = z.infer<typeof PrivacyDocuments>;
 
@@ -2419,15 +2619,7 @@ export const PrivacySettingsResponse = z.object({
   }),
   readiness: z.object({ privacyNotice: z.boolean(), purposeStatement: z.boolean() }),
   documents: PrivacyDocuments,
-  terms: z.array(
-    z.object({
-      document: z.enum(['tos', 'aup', 'dpa']),
-      title: z.string(),
-      currentVersion: z.string(),
-      acceptedVersion: z.string().nullable(),
-      acceptedAt: z.iso.datetime().nullable(),
-    }),
-  ),
+  terms: TermsStatus,
 });
 export type PrivacySettingsResponse = z.infer<typeof PrivacySettingsResponse>;
 
@@ -4894,6 +5086,9 @@ export const OPS_AUDIT_ACTIONS = [
   'incident.tenant_assessed',
   'incident.notice_queued',
   'incident.noted',
+  // FEAT-073 §3: legal document versions.
+  'legal.published',
+  'legal.withdrawn',
 ] as const;
 export type OpsAuditAction = (typeof OPS_AUDIT_ACTIONS)[number];
 export const OPS_PAGE_SIZE = 50;

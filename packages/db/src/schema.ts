@@ -3361,6 +3361,9 @@ export const OPS_AUDIT_ACTIONS = [
   'incident.tenant_assessed',
   'incident.notice_queued',
   'incident.noted',
+  // FEAT-073 §3: legal document versions.
+  'legal.published',
+  'legal.withdrawn',
 ] as const;
 
 /**
@@ -3739,6 +3742,104 @@ export const incidentEvents = pgTable(
       'incident_events_note_ck',
       sql`${t.note} is null or char_length(${t.note}) between 1 and 4000`,
     ),
+  ],
+);
+
+/** Legal documents (AUTH-08, GOV-07; FEAT-073 §4). The same lists as the db checks. */
+export const LEGAL_DOCUMENTS = ['tos', 'aup', 'dpa', 'subprocessors'] as const;
+export const LEGAL_NOTICE_KINDS = ['notice', 'withdrawn'] as const;
+
+/**
+ * Published legal document versions (FEAT-073 §4, D1): a platform table, not tenant-scoped.
+ * Rows are immutable (a trigger allows only one withdrawal before `effective_at`, never a
+ * delete). The version in effect is the newest non-withdrawn row with `effective_at <= now`.
+ */
+export const legalDocuments = pgTable(
+  'legal_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    document: text('document', { enum: LEGAL_DOCUMENTS }).notNull(),
+    /** Per document, `max + 1` under a per-document advisory lock. */
+    seq: integer('seq').notNull(),
+    version: text('version').notNull(),
+    title: text('title').notNull(),
+    summary: text('summary').notNull(),
+    /** Plain text for terms (D7); null for the sub-processor list. */
+    body: text('body'),
+    /** The sub-processor list and transfers (`SubProcessorSnapshot`); sub-processors only. */
+    snapshot: jsonb('snapshot').$type<Record<string, unknown>>(),
+    material: boolean('material').notNull(),
+    needsNotice: boolean('needs_notice').notNull(),
+    /** The texts emailed, frozen at publish (D5). */
+    noticeSubject: text('notice_subject'),
+    noticeBody: text('notice_body'),
+    withdrawalBody: text('withdrawal_body'),
+    publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+    publishedBy: uuid('published_by').references(() => operators.id),
+    effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull(),
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+    withdrawnBy: uuid('withdrawn_by').references(() => operators.id),
+  },
+  (t) => [
+    uniqueIndex('legal_documents_version_uq').on(t.document, t.version),
+    uniqueIndex('legal_documents_seq_uq').on(t.document, t.seq),
+    index('legal_documents_effective_idx').on(t.document, t.effectiveAt.desc()),
+    check('legal_documents_document_ck', sql`${t.document} in (${inList(LEGAL_DOCUMENTS)})`),
+    check('legal_documents_version_ck', sql`${t.version} ~ '^[0-9A-Za-z][0-9A-Za-z.-]{0,31}$'`),
+    check(
+      'legal_documents_kind_ck',
+      sql`(${t.document} = 'subprocessors') = (${t.snapshot} is not null) and (${t.document} <> 'subprocessors' or (${t.body} is null and ${t.material} = false))`,
+    ),
+    check(
+      'legal_documents_text_ck',
+      sql`char_length(${t.summary}) between 1 and 2000 and (${t.body} is null or char_length(${t.body}) <= 200000)`,
+    ),
+    check(
+      'legal_documents_notice_ck',
+      sql`${t.needsNotice} = false or (${t.noticeSubject} is not null and ${t.noticeBody} is not null and ${t.withdrawalBody} is not null)`,
+    ),
+    check(
+      'legal_documents_withdrawn_ck',
+      sql`(${t.withdrawnAt} is null) = (${t.withdrawnBy} is null)`,
+    ),
+  ],
+);
+
+/**
+ * Tenant emails for a legal version (FEAT-073 §4, D5): one row per tenant and kind, written by
+ * `legal_notice_fanout()`, sent by the scheduler through the `legal_notice*` functions.
+ */
+export const legalNotices = pgTable(
+  'legal_notices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => legalDocuments.id),
+    targetTenantId: uuid('target_tenant_id').notNull(),
+    kind: text('kind', { enum: LEGAL_NOTICE_KINDS }).notNull(),
+    /** `{owner}` for terms, `{owner,admin}` for the sub-processor list. */
+    roles: text('roles').array().notNull(),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    attempts: integer('attempts').notNull().default(0),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    recipients: integer('recipients'),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('legal_notices_one_uq').on(t.versionId, t.targetTenantId, t.kind),
+    index('legal_notices_due_idx')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.sentAt} is null and ${t.failedAt} is null and ${t.cancelledAt} is null`),
+    check('legal_notices_kind_ck', sql`${t.kind} in (${inList(LEGAL_NOTICE_KINDS)})`),
+    check('legal_notices_roles_ck', sql`${t.roles} <@ array['owner', 'admin']::text[]`),
+    check(
+      'legal_notices_sent_ck',
+      sql`(${t.sentAt} is null) = (${t.recipients} is null) and num_nonnulls(${t.sentAt}, ${t.failedAt}, ${t.cancelledAt}) <= 1`,
+    ),
+    check('legal_notices_attempts_ck', sql`${t.attempts} >= 0`),
   ],
 );
 
