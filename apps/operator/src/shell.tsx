@@ -17,6 +17,7 @@ const NAV = [
   ['Tenants', '/tenants', 'M4 3h16v18H4zM9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1'],
   ['Alerts', '/alerts', 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4'],
   ['Incidents', '/incidents', 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z'],
+  ['Legal documents', '/legal', 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7'],
   [
     'Operator audit',
     '/audit',

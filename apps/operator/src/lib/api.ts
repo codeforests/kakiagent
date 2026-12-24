@@ -6,6 +6,8 @@ import {
   OpsIncident,
   OpsIncidentList,
   OpsIncidentNoticePreview,
+  OpsLegalOverview,
+  OpsLegalVersion,
   OpsAuditPage,
   OpsChallengeResult,
   OpsEnrolStart,
@@ -29,6 +31,7 @@ import {
   type InboxView,
   type OpsSecondFactorBody,
   type OpsIncidentCreate,
+  type OpsLegalPublish,
   type OpsIncidentFilter,
   type IncidentNoticeKind,
   type OpsIncidentStatusBody,
@@ -51,6 +54,8 @@ export class OpsApiError extends Error {
   readonly until: string | null;
   /** 403 `support_ended`: why the support session is no longer open (FEAT-063). */
   readonly reason: string | null;
+  /** The body's other fields (FEAT-073: `earliest`, `char`). */
+  readonly extra: Record<string, unknown>;
   constructor(status: number, code: string, message: string, extra: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
@@ -58,6 +63,7 @@ export class OpsApiError extends Error {
     this.attemptsLeft = typeof extra.attemptsLeft === 'number' ? extra.attemptsLeft : null;
     this.until = typeof extra.until === 'string' ? extra.until : null;
     this.reason = typeof extra.reason === 'string' ? extra.reason : null;
+    this.extra = extra;
   }
 }
 
@@ -183,6 +189,14 @@ export const api = {
     request('GET', `/alerts${queryString({ ...params })}`, OpsAlertList),
   acknowledgeAlert: (id: string) =>
     request('POST', `/alerts/${encodeURIComponent(id)}/acknowledge`, OpsAlert, {}),
+  // ---- Legal documents (FEAT-073 §3): writes need step-up ----
+  legal: () => request('GET', '/legal', OpsLegalOverview),
+  legalVersion: (id: string) =>
+    request('GET', `/legal/versions/${encodeURIComponent(id)}`, OpsLegalVersion),
+  publishLegal: (body: OpsLegalPublish) =>
+    request('POST', '/legal/versions', OpsLegalVersion, body),
+  withdrawLegal: (id: string) =>
+    request('POST', `/legal/versions/${encodeURIComponent(id)}/withdraw`, OpsLegalVersion, {}),
   // ---- Security incidents (FEAT-072 §3) ----
   incidents: (params: { status?: OpsIncidentFilter; cursor?: string }) =>
     request('GET', `/incidents${queryString({ ...params })}`, OpsIncidentList),

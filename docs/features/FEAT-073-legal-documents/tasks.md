@@ -16,9 +16,9 @@
 
 ## Build session 2 (UI)
 
-- [ ] T6 — Console Legal documents page: `apps/operator/src/pages/legal.tsx` at `/legal` (document cards, history, Publish version dialog with step-up and earliest date, registry diff, Withdraw dialog with step-up), `lib/legal.ts` (hooks, texts, date rules mirrored from the response), `NAV` entry "Legal documents", operator audit texts (ui-design.md) (AC-9, AC-11)
+- [x] T6 — Console Legal documents page: `apps/operator/src/pages/legal.tsx` at `/legal` (document cards, history, Publish version dialog with step-up and earliest date, registry diff, Withdraw dialog with step-up), `lib/legal.ts` (hooks, texts, date rules mirrored from the response), `NAV` entry "Legal documents", operator audit texts (ui-design.md) (AC-9, AC-11)
       Done when: `pnpm --filter @kaki/operator test` passes (status texts, earliest-date rule, diff texts, audit texts); a stubbed-API Playwright render at 1440 and 375 × 5000 (four cards with one scheduled, publish dialog open with a validation error) has no horizontal page scroll and axe 0 violations.
-- [ ] T7 — Console version page: `pages/legal-version.tsx` at `/legal/versions/:id` (summary, text or list with diff, notice text, acceptance/notices table with filter Not yet/All) (ui-design.md) (AC-9)
+- [x] T7 — Console version page: `pages/legal-version.tsx` at `/legal/versions/:id` (summary, text or list with diff, notice text, acceptance/notices table with filter Not yet/All) (ui-design.md) (AC-9)
       Done when: a stubbed-API Playwright render at 1440 and 375 × 5000 (material terms with 1 of 2 accepted; sub-processors with a failed notice) has axe 0 violations.
 - [ ] T8 — Dashboard: Terms section with Review and accept dialog and Documents upcoming change in `privacy-parts.tsx`, `lib/terms.ts` (`useTerms`), Owner banner in `shell/banners.tsx`, `shell/terms-gate.tsx` in the shell, `pages/legal.tsx` with text and upcoming version, audit texts in `lib/audit.ts` (ui-design.md) (AC-10, AC-11)
       Done when: `pnpm --filter @kaki/dashboard test` passes (banner/gate rules from `TermsStatus` by role, texts); a stubbed-API Playwright render of the gate (Owner, `required`) and of Privacy with `due` at 1440 and 375 × 5000 has axe 0 violations and focus on the gate's `h1`.

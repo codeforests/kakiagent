@@ -33,7 +33,7 @@ export const ACTION_TEXT: Record<OpsAuditAction, string> = {
   'incident.tenant_assessed': 'Assessed a business for an incident',
   'incident.notice_queued': 'Queued a security notice',
   'incident.noted': 'Added an incident note',
-  // FEAT-073: legal document versions (the UI session may refine these texts).
+  // FEAT-073: legal document versions.
   'legal.published': 'Published a legal document version',
   'legal.withdrawn': 'Withdrew a scheduled legal document version',
 };
