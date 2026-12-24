@@ -1,5 +1,5 @@
 # Handoff: FEAT-072 — Security incident register and tenant notifications
-Branch: feat/FEAT-072-security-incidents · PR: (draft, see below) · Updated: 2026-12-24 by build (UI)
+Branch: feat/FEAT-072-security-incidents · PR: https://github.com/codeforests/kakiagent/pull/92 (draft) · Updated: 2026-12-24 by build (UI)
 Stage done: build (T1–T10 of 10)
 Next: verify — kickoff: "Verify FEAT-072 on branch feat/FEAT-072-security-incidents. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
