@@ -395,3 +395,51 @@ describe('notices (AC-4, AC-5)', () => {
     }
   });
 });
+
+// Acceptance verification additions (FEAT-072 verify): clauses the build's tests named but
+// didn't assert.
+describe('verifier additions (AC-3, AC-5, AC-8)', () => {
+  it('404 for an unknown tenant, 409 for a notice to a possible tenant, a valid breach close', async () => {
+    const inc = await record();
+    const unknown = await call('POST', `incidents/${inc.id}/tenants`, {
+      tenantIds: [randomUUID()],
+    });
+    expect(unknown.statusCode).toBe(404);
+    await call('POST', `incidents/${inc.id}/tenants`, { tenantIds: [TENANT_A] });
+    const early = await call('POST', `incidents/${inc.id}/tenants/${TENANT_A}/notices`, {
+      kind: 'initial',
+    });
+    expect(early.statusCode).toBe(409);
+    expect(early.json()).toMatchObject({ error: 'not_affected' });
+    expect(await q(`select 1 from incident_notices where incident_id = $1`, [inc.id])).toEqual([]);
+
+    await call('PATCH', `incidents/${inc.id}/tenants/${TENANT_A}`, {
+      state: 'affected',
+      individuals: 3,
+    });
+    const queued = await call('POST', `incidents/${inc.id}/tenants/${TENANT_A}/notices`, {
+      kind: 'initial',
+    });
+    expect(queued.statusCode).toBe(202);
+    // The scheduler's send is covered by governance's incident-send suite; mark it sent here.
+    await q(`update incident_notices set sent_at = now(), recipients = 1 where incident_id = $1`, [
+      inc.id,
+    ]);
+    const before = Date.now();
+    const closed = await call('POST', `incidents/${inc.id}/status`, {
+      version: queued.json().version,
+      status: 'closed',
+      outcome: 'breach',
+      note: 'Contained; tenant notified',
+    });
+    expect(closed.statusCode).toBe(200);
+    expect(closed.json()).toMatchObject({
+      status: 'closed',
+      outcome: 'breach',
+      closedNote: 'Contained; tenant notified',
+    });
+    const [row] = await q(`select closed_at from incidents where id = $1`, [inc.id]);
+    expect(new Date(row.closed_at).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(closed.json().events[0].kind).toBe('closed');
+  });
+});
