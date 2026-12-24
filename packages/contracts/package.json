@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./lead-check": "./src/lead-check.ts",
     "./quote": "./src/quote.ts",
-    "./audit": "./src/audit.ts"
+    "./audit": "./src/audit.ts",
+    "./signals": "./src/signals.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -99,6 +99,8 @@ module "edge" {
   static_bucket_regional_domain_name = module.storage.static_bucket_regional_domain_name
   certificate_arn                    = var.origin_certificate_arn
   origin_domain_name                 = var.origin_domain_name
+  # FEAT-071 D3: Bot Control returns with the full profile (ADR-023 C4).
+  bot_control = var.profile == "full"
 }
 
 # Application secrets: the per-trust-zone database URLs (ADR-005), token keys, the MFA sealing
@@ -495,6 +497,9 @@ module "service" {
         RETENTION_MAX_BATCHES = "25"
         # FEAT-062: tenant exports expire after 24 hours; stuck builds fail after 2.
         EXPORT_SWEEP_MS = "300000"
+        # FEAT-071: spend-spike sweep and operator alert emails, hourly; the console link.
+        SPEND_SWEEP_MS       = "3600000"
+        OPERATOR_CONSOLE_URL = local.public_url
       }
     }[each.key] : k => v },
   )

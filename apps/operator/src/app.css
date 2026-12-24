@@ -540,6 +540,8 @@ section.card:not(.channel-card, .settings-group),
   color: var(--color-pending-default);
 }
 .table-scroll {
+  /* Positioned so absolutely positioned .sr-only text in cells is clipped here (FEAT-071 F4). */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
 }
@@ -1055,4 +1057,78 @@ section.card:not(.channel-card, .settings-group),
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
+}
+
+/* ---- FEAT-071: Alerts (SCR-OPS-006). The segmented "Show" group is copied from the
+   dashboard (FEAT-066); kind icons sit beside their text, never colour alone. Tokens only. -- */
+.segmented {
+  display: inline-flex;
+  margin: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+.segmented__option {
+  position: relative;
+  display: inline-flex;
+}
+.segmented__option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.segmented__option span {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--type-body-sm-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+.segmented__option input:checked + span {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-default);
+}
+.segmented__option input:focus-visible + span {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .segmented__option input:checked + span {
+    outline: 1px solid CanvasText;
+  }
+}
+.ops__nav-count {
+  margin-left: auto;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-chip);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--type-caption-size);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--space-5);
+}
+.alert-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.alert-kind svg {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+.alert-kind--spend_spike svg {
+  color: var(--color-warning-default);
+}
+.alert-kind--conversation_limit svg,
+.alert-kind--message_limit svg,
+.alert-kind--automation_suspect svg {
+  color: var(--color-danger-default);
 }

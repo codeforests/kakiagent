@@ -72,6 +72,18 @@ variable "rate_limit_per_5_min" {
   default     = 2000
 }
 
+variable "widget_rate_limit_per_5_min" {
+  description = "Requests per IP per 5 minutes to /widget/v1/* before WAF blocks (GOV-13; FEAT-071 §5.6)."
+  type        = number
+  default     = 300
+}
+
+variable "bot_control" {
+  description = "Add the AWS Bot Control managed rules (COMMON level). Off in the launch profile (ADR-023 C4); on with profile = \"full\" (FEAT-071 D3)."
+  type        = bool
+  default     = false
+}
+
 variable "deletion_protection" {
   description = "Protect the ALB from deletion."
   type        = bool

@@ -1374,7 +1374,8 @@
         "prototype": "02-design/anchors/scr-wgt-002-chat-panel.html",
         "extended_by": [
           "features/FEAT-003-pii-masking/ui-design.md#scr-wgt-002--chat-panel",
-          "features/FEAT-029-web-context/ui-design.md#scr-wgt-002--chat-panel-partial-menu-items"
+          "features/FEAT-029-web-context/ui-design.md#scr-wgt-002--chat-panel-partial-menu-items",
+          "features/FEAT-071-abuse-protection/ui-design.md#scr-wgt-002--chat-panel-rate-limited-state-supplement"
         ]
       },
       "states": {
@@ -1403,10 +1404,10 @@
           "waiting-for-approval",
           "quote card",
           "approval rejected",
-          "approval expired"
+          "approval expired",
+          "rate-limited"
         ],
         "gaps": [
-          "rate-limited",
           "attachment",
           "talk-to-person (built behind controls.talkToPerson; visible from FEAT-044)"
         ],
@@ -1485,6 +1486,11 @@
             "state": "moved",
             "strategy": "code-native",
             "source": "features/FEAT-038-channel-handoff/ui-design.md#scr-wgt-002--chat-panel-partial-menu-item-moved"
+          },
+          {
+            "state": "rate-limited",
+            "strategy": "code-native",
+            "source": "features/FEAT-071-abuse-protection/ui-design.md#scr-wgt-002--chat-panel-rate-limited-state-supplement"
           }
         ]
       },
@@ -3301,6 +3307,44 @@
         "escalations": [
           "No mockup: built code-native from ui-design.md with FEAT-065/076 patterns (FEAT-066 D11, M5 run)",
           "design.md §9 data-visualisation palette stays open: single accent hue per small multiple (FEAT-066 D10)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-23"
+    },
+    "SCR-OPS-006": {
+      "name": "Alerts",
+      "surface": "OPS",
+      "feature": "FEAT-071",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-071-abuse-protection/ui-design.md#scr-ops-006--alerts"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "empty",
+          "filtered-empty",
+          "error",
+          "populated",
+          "acknowledging",
+          "acknowledged",
+          "load more"
+        ],
+        "gaps": [
+          "crawl-abuse reports (SRS D9): no intake yet, FEAT-071 D8"
+        ],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /ops/v1/alerts",
+        "POST /ops/v1/alerts/:id/acknowledge"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "No mockup (FEAT-071 D10, M5 autonomous run)"
         ]
       },
       "status": "designed",

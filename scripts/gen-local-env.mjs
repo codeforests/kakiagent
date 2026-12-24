@@ -85,6 +85,8 @@ const files = {
     OPERATOR_DATABASE_URL: pg('app_operator', s.APP_OPERATOR_PASSWORD),
     OPERATOR_LINK_SECRET: s.OPERATOR_LINK_SECRET,
     OPERATOR_CONSOLE_URL: 'http://localhost:5174',
+    // FEAT-071: parallel E2E specs share the bakery tenant; the per-visitor limit stays 20.
+    WIDGET_NEW_CONVERSATIONS_PER_MIN: '600',
     VISITOR_TOKEN_SECRET: s.VISITOR_TOKEN_SECRET,
     SESSION_SECRET: s.SESSION_SECRET,
     MFA_SECRET_KEY: s.MFA_SECRET_KEY,

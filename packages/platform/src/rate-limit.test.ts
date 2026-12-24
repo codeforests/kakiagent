@@ -7,13 +7,16 @@ describe('memoryRateLimiter', () => {
     let t = 1_000;
     const rl = memoryRateLimiter(() => t);
     for (let i = 1; i <= 5; i++)
-      expect(await rl.hit('k', 5, 60_000)).toEqual({ allowed: true, count: i });
-    expect(await rl.hit('k', 5, 60_000)).toEqual({ allowed: false, count: 6 });
+      expect(await rl.hit('k', 5, 60_000)).toEqual({ allowed: true, count: i, resetMs: 60_000 });
+    expect(await rl.hit('k', 5, 60_000)).toEqual({ allowed: false, count: 6, resetMs: 60_000 });
+    expect(await rl.peek('k')).toBe(6);
+    expect(await rl.peek('none')).toBe(0);
     expect((await rl.hit('other', 5, 60_000)).allowed).toBe(true);
     t += 59_999;
-    expect((await rl.hit('k', 5, 60_000)).allowed).toBe(false);
+    expect(await rl.hit('k', 5, 60_000)).toMatchObject({ allowed: false, resetMs: 1 });
     t += 1;
-    expect(await rl.hit('k', 5, 60_000)).toEqual({ allowed: true, count: 1 });
+    expect(await rl.peek('k')).toBe(0);
+    expect(await rl.hit('k', 5, 60_000)).toEqual({ allowed: true, count: 1, resetMs: 60_000 });
   });
 });
 

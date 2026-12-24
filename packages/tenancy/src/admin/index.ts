@@ -28,3 +28,4 @@ export {
 export { listTenants, tenantDetail } from './read.js';
 export { changePlan, suspendTenant, unsuspendTenant, type OperatorActor } from './write.js';
 export { cancelPending, planPreview } from './downgrade.js';
+export { acknowledgeAlert, AlertNotFoundError, listAlerts } from './alerts.js';

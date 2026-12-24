@@ -33,6 +33,7 @@ import {
   createLogger,
   createSmtpMailer,
   createPublisher,
+  createRateLimiter,
   createQueueClient,
   envSchemas,
   loadConfig,
@@ -45,6 +46,7 @@ import { sendHandoffEmail } from '@kaki/channels/handoff';
 import { z } from 'zod';
 import { s3DsrObjectStore } from './dsr-objects.js';
 import { s3MailStore } from './mail-store.js';
+import { turnLimiterFrom } from './turn-limit.js';
 
 const config = loadConfig(
   envSchemas.base
@@ -69,6 +71,8 @@ const config = loadConfig(
       TELEGRAM_API_BASE: envSchemas.url.default('https://api.telegram.org'),
       /** Signs channel handoff links (FEAT-038 D4); the same as the api's. */
       HANDOFF_LINK_SECRET: envSchemas.secret,
+      /** Visitor turns per conversation per minute, every channel (GOV-13; FEAT-071 §5.2). */
+      TURN_MESSAGES_PER_MIN: z.coerce.number().int().min(1).max(10_000).default(20),
       /** The api's public origin: the email handoff's confirm link `<url>/continue/<code>`. */
       PUBLIC_API_URL: envSchemas.url.transform((u) => u.replace(/\/+$/, '')),
       /** Attachment files a data-subject deletion removes (FEAT-061 §5.6). */
@@ -80,6 +84,9 @@ const logger = createLogger('agent-worker', config.LOG_LEVEL);
 
 const visitorDb = createZoneDb('visitor', config.VISITOR_DATABASE_URL);
 const publisher = createPublisher(config.VALKEY_URL);
+// GOV-13 (FEAT-071 §5.2): the per-conversation turn limit, shared by every agent-worker task.
+const turnRateLimiter = createRateLimiter(config.VALKEY_URL);
+const turnLimiter = turnLimiterFrom(turnRateLimiter, config.TURN_MESSAGES_PER_MIN);
 const queue = createQueueClient({ region: config.AWS_REGION, endpoint: config.AWS_ENDPOINT_URL });
 
 // Every model call is written to the usage ledger (ADR-021) and tallied per turn for
@@ -393,7 +400,7 @@ const consuming = queue.consume<unknown>(
     let reply;
     let usage: { costUsd: number; cacheReadTokens: number };
     try {
-      reply = await runVisitorTurn({ zdb: visitorDb, llm, publishSegment }, job);
+      reply = await runVisitorTurn({ zdb: visitorDb, llm, publishSegment, turnLimiter }, job);
     } finally {
       // A thrown turn is retried with the same message ID; its tally starts again.
       usage = turnUsage.get(job.messageId) ?? { costUsd: 0, cacheReadTokens: 0 };
@@ -616,7 +623,7 @@ async function shutdown() {
   ]);
   await mailer.close();
   health.close();
-  await Promise.all([visitorDb.pool.end(), publisher.close()]);
+  await Promise.all([visitorDb.pool.end(), publisher.close(), turnRateLimiter.close()]);
   await stopTelemetry();
   process.exit(0);
 }

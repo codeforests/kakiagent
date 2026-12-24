@@ -1,6 +1,6 @@
 import { draftApproval, rulesInForce, type DraftResult, type PricedProduct } from '@kaki/approvals';
 import { handoffOptions } from '@kaki/channels/handoff';
-import { withTenant, type ZoneDb } from '@kaki/db';
+import { sql, withTenant, type ZoneDb } from '@kaki/db';
 import {
   audit,
   auditCode,
@@ -64,6 +64,11 @@ export interface TurnDeps {
   now?: () => number;
   /** Wall time, for opening hours and the prompt's SGT time (FEAT-023). */
   clock?: () => Date;
+  /**
+   * The per-conversation message limit (GOV-13; FEAT-071 §5.2, D2): false refuses the turn
+   * before triage. A thrown limiter allows (D6). Absent: no limit (replay, tests).
+   */
+  turnLimiter?: { allow(tenantId: string, conversationId: string): Promise<boolean> };
 }
 
 export interface TurnJobInput {
@@ -76,7 +81,8 @@ export interface TurnJobInput {
  * `ended`: a safety task ended the turn with its own text (ADR-025 decision 6). `approval`: a
  * commitment-only turn (FEAT-055 §5.2): the waiting notice, or the follow-up to a quote sent at once.
  */
-export type TurnOutcome = AnswerOutcome | 'paused' | 'ended' | 'not_live' | 'approval';
+export type TurnOutcome =
+  AnswerOutcome | 'paused' | 'ended' | 'not_live' | 'approval' | 'rate_limited';
 
 type Stored = NonNullable<Awaited<ReturnType<typeof appendAgentReply>>>;
 
@@ -421,6 +427,59 @@ export async function runVisitorTurn(
       return prep.lastReply === text ? null : store('not_live', 'system', text, null);
     }
     return null;
+  }
+
+  // GOV-13 (FEAT-071 §5.2, D2): over the per-conversation limit, the visitor gets one polite
+  // notice per burst (not again while it is the last thing said) and no model is called; the
+  // message stays for staff. Audited as a code. A failing limiter lets the turn run (D6).
+  if (deps.turnLimiter) {
+    const allowed = await deps.turnLimiter.allow(tenantId, conversationId).catch(() => true);
+    if (!allowed) {
+      const text = textsFor(language, persona).rateLimited;
+      const stored = await withTenant(zdb, tenantId, async (tx) => {
+        const { rows } = await tx.execute<{ notice_kind: string | null }>(
+          sql`select notice_kind from messages
+               where tenant_id = ${tenantId} and conversation_id = ${conversationId}
+                 and author <> 'visitor'
+               order by seq desc limit 1`,
+        );
+        await audit.append(tx, tenantId, {
+          action: 'guardrail.rate_limited',
+          actorType: 'agent',
+          subjectType: 'message',
+          subjectId: message.id,
+          related: [{ type: 'conversation', id: conversationId }],
+        });
+        if (rows[0]?.notice_kind === 'rate_limited') return null;
+        return appendAgentReply(tx, {
+          tenantId,
+          conversationId,
+          inReplyTo: message.id,
+          text: '',
+          author: 'system',
+          notice: { kind: 'rate_limited', text },
+          language,
+        });
+      });
+      return stored
+        ? {
+            message: stored.message,
+            conversation: stored.conversation,
+            outcome: 'rate_limited',
+            unfolded: prep.unfolded,
+            timings: null,
+            plan: null,
+            dispatched: [],
+            route: null,
+            language,
+            afterHours: false,
+            escalationNotice: null,
+            approval: null,
+            approvalMessage: null,
+            approvalNotice: null,
+          }
+        : null;
+    }
   }
 
   const history = prep.history.map((m) => ({

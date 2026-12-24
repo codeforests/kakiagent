@@ -1,6 +1,8 @@
 import {
   OPS_BASE,
   OperatorMe,
+  OpsAlert,
+  OpsAlertList,
   OpsAuditPage,
   OpsChallengeResult,
   OpsEnrolStart,
@@ -114,6 +116,13 @@ export interface AuditListParams {
   cursor?: number;
 }
 
+export interface AlertListParams {
+  state?: string;
+  kind?: string;
+  tenant?: string;
+  cursor?: string;
+}
+
 export const api = {
   requestLink: async (email: string) => {
     await send('POST', '/auth/link', { email });
@@ -156,6 +165,11 @@ export const api = {
   audit: (params: AuditListParams) =>
     request('GET', `/audit${queryString({ ...params })}`, OpsAuditPage),
   operators: () => request('GET', '/operators', OpsOperatorList),
+  // ---- Alerts (FEAT-071 §3): spend spikes and abuse flags ----
+  alerts: (params: AlertListParams) =>
+    request('GET', `/alerts${queryString({ ...params })}`, OpsAlertList),
+  acknowledgeAlert: (id: string) =>
+    request('POST', `/alerts/${encodeURIComponent(id)}/acknowledge`, OpsAlert, {}),
   // ---- Support access (FEAT-063 §5.3): read-only, under the business's grant ----
   startSupport: (id: string) => request('POST', `${supportBase(id)}/sessions`, SupportSession, {}),
   supportSession: (id: string) => request('GET', `${supportBase(id)}/session`, SupportSession),

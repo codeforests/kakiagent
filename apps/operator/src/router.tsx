@@ -8,6 +8,7 @@ import {
 } from './pages/support.tsx';
 import { TenantPage } from './pages/tenant.tsx';
 import { TenantsPage } from './pages/tenants.tsx';
+import { AlertsPage } from './pages/alerts.tsx';
 import { AuditPage } from './pages/audit.tsx';
 import { SignInPage } from './pages/sign-in.tsx';
 import { TwoStepSetupPage } from './pages/two-step-setup.tsx';
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
           { path: 'conversations/:cid', element: <SupportConversation /> },
         ],
       },
+      { path: '/alerts', element: <AlertsPage /> },
       { path: '/audit', element: <AuditPage /> },
       {
         path: '*',

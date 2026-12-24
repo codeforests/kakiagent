@@ -15,6 +15,7 @@ import type {
   WithdrawBody,
   WithdrawResponse,
 } from '@kaki/contracts';
+import { WIDGET_SIGNALS_HEADER } from '@kaki/contracts/signals';
 
 /** The conversation is closed (409 `chat_ended`, FEAT-033 D5): the panel shows it ended. */
 export class ChatEndedError extends Error {
@@ -28,6 +29,22 @@ export class MovedError extends Error {
   constructor(readonly channel: 'telegram' | 'email') {
     super('moved');
   }
+}
+
+/** Too many messages or new chats (429 `rate_limited`, FEAT-071 §5.3): wait, then send again. */
+export class RateLimitedError extends Error {
+  constructor(readonly retryAfterSeconds: number) {
+    super('rate_limited');
+  }
+}
+
+/** The wait a 429 names: the body's `retryAfterSeconds`, else `Retry-After`, else 30 s. */
+export async function rateLimitedOf(r: Response): Promise<RateLimitedError> {
+  const body = (await r.json().catch(() => null)) as { retryAfterSeconds?: unknown } | null;
+  const fromBody = Number(body?.retryAfterSeconds);
+  const fromHeader = Number(r.headers.get('retry-after'));
+  const secs = fromBody > 0 ? fromBody : fromHeader > 0 ? fromHeader : 30;
+  return new RateLimitedError(Math.min(3600, Math.ceil(secs)));
 }
 
 /** A 409 body: `moved` with its channel, else the chat ended. */
@@ -99,13 +116,15 @@ export function createApi(apiUrl: string, token: string) {
       });
       if (!r.ok) throw new Error(`tracking-choice: ${r.status}`);
     },
-    async createConversation(): Promise<string> {
+    /** `signals`: the `x-kaki-signals` value (FEAT-071 D3), sent on create only. */
+    async createConversation(signals?: string): Promise<string> {
       const r = await fetch(`${apiUrl}/widget/v1/conversations`, {
         method: 'POST',
-        headers,
+        headers: signals ? { ...headers, [WIDGET_SIGNALS_HEADER]: signals } : headers,
         body: '{}',
         credentials: 'omit',
       });
+      if (r.status === 429) throw await rateLimitedOf(r);
       if (!r.ok) throw new Error(`create conversation: ${r.status}`);
       return ((await r.json()) as { conversationId: string }).conversationId;
     },
@@ -123,6 +142,7 @@ export function createApi(apiUrl: string, token: string) {
         credentials: 'omit',
       });
       if (r.status === 409) throw await conflictOf(r);
+      if (r.status === 429) throw await rateLimitedOf(r);
       if (!r.ok) throw new Error(`send: ${r.status}`);
       return ((await r.json()) as { message: Message }).message;
     },
