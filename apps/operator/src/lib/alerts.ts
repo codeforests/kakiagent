@@ -6,6 +6,7 @@ import {
   type OpsAlertState,
 } from '@kaki/contracts';
 import { count, dateTime, spendText } from './format.ts';
+import { dueTime } from './incidents.ts';
 
 /** Query key prefix of the Alerts list and the nav's open count (both refetch on acknowledge). */
 export const ALERTS_KEY = ['ops-alerts'] as const;
@@ -16,6 +17,8 @@ export const KIND_TEXT: Record<OpsAlertKind, string> = {
   conversation_limit: 'New-chat limit hit',
   message_limit: 'Message limit hit',
   automation_suspect: 'Automated traffic',
+  incident_notice_due: 'Incident notice due',
+  incident_notice_failed: 'Incident notice failed',
 };
 
 /** "14:00" from an SGT hour bucket `YYYY-MM-DDTHH`. */
@@ -31,6 +34,10 @@ export function alertDetailText(a: Pick<OpsAlert, 'detail'>): string {
       return d.ratio === null
         ? `${spendText(d.todayUsd)} today, new tenant (under 7 days)`
         : `${spendText(d.todayUsd)} today, ${RATIO.format(d.ratio)}× the daily average of ${spendText(d.averageUsd)} over ${d.baselineDays} days`;
+    case 'incident_notice_due':
+      return `${d.ref}: notice to this business is due by ${dueTime(d.dueAt)}`;
+    case 'incident_notice_failed':
+      return `${d.ref}: notice couldn't be delivered after ${count(d.attempts)} attempts`;
     case 'conversation_limit':
       return `${count(d.refused)} new ${d.refused === 1 ? 'chat' : 'chats'} refused in the hour from ${hourText(d.hour)}`;
     case 'message_limit':
@@ -39,6 +46,12 @@ export function alertDetailText(a: Pick<OpsAlert, 'detail'>): string {
       return `${count(d.conversations)} ${d.conversations === 1 ? 'chat' : 'chats'} without normal browser activity in the hour from ${hourText(d.hour)}. Not blocked.`;
   }
 }
+
+/** The incident an incident alert links to (FEAT-072 ui-design), else null. */
+export const alertIncidentId = (a: Pick<OpsAlert, 'detail'>) =>
+  a.detail.kind === 'incident_notice_due' || a.detail.kind === 'incident_notice_failed'
+    ? a.detail.incidentId
+    : null;
 
 /** "Open", or "Acknowledged by Mei, 23 Dec 2026, 2:05 pm". */
 export const alertStatusText = (a: Pick<OpsAlert, 'acknowledged'>) =>

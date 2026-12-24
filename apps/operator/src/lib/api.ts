@@ -3,6 +3,9 @@ import {
   OperatorMe,
   OpsAlert,
   OpsAlertList,
+  OpsIncident,
+  OpsIncidentList,
+  OpsIncidentNoticePreview,
   OpsAuditPage,
   OpsChallengeResult,
   OpsEnrolStart,
@@ -25,6 +28,12 @@ import {
   type FactType,
   type InboxView,
   type OpsSecondFactorBody,
+  type OpsIncidentCreate,
+  type OpsIncidentFilter,
+  type IncidentNoticeKind,
+  type OpsIncidentStatusBody,
+  type OpsIncidentTenantBody,
+  type OpsIncidentUpdate,
   type PlanTier,
   type SuspendReason,
 } from '@kaki/contracts';
@@ -63,7 +72,11 @@ export function toApiError(status: number, body: unknown, path: string) {
   return new OpsApiError(status, code, message, b);
 }
 
-async function send(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+async function send(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+) {
   const url = `${OPS_BASE}${path}`;
   const res = await fetch(url, {
     method,
@@ -79,7 +92,7 @@ async function send(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, bod
 }
 
 async function request<S extends z.ZodType>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   schema: S,
   body?: unknown,
@@ -170,6 +183,40 @@ export const api = {
     request('GET', `/alerts${queryString({ ...params })}`, OpsAlertList),
   acknowledgeAlert: (id: string) =>
     request('POST', `/alerts/${encodeURIComponent(id)}/acknowledge`, OpsAlert, {}),
+  // ---- Security incidents (FEAT-072 §3) ----
+  incidents: (params: { status?: OpsIncidentFilter; cursor?: string }) =>
+    request('GET', `/incidents${queryString({ ...params })}`, OpsIncidentList),
+  incident: (id: string) => request('GET', incidentBase(id), OpsIncident),
+  recordIncident: (body: OpsIncidentCreate) => request('POST', '/incidents', OpsIncident, body),
+  updateIncident: (id: string, body: OpsIncidentUpdate) =>
+    request('PATCH', incidentBase(id), OpsIncident, body),
+  setIncidentStatus: (id: string, body: OpsIncidentStatusBody) =>
+    request('POST', `${incidentBase(id)}/status`, OpsIncident, body),
+  addIncidentTenants: (id: string, tenantIds: string[]) =>
+    request('POST', `${incidentBase(id)}/tenants`, OpsIncident, { tenantIds }),
+  assessIncidentTenant: (id: string, tenantId: string, body: OpsIncidentTenantBody) =>
+    request(
+      'PATCH',
+      `${incidentBase(id)}/tenants/${encodeURIComponent(tenantId)}`,
+      OpsIncident,
+      body,
+    ),
+  noticePreview: (id: string, tenantId: string, kind: IncidentNoticeKind) =>
+    request(
+      'GET',
+      `${incidentBase(id)}/tenants/${encodeURIComponent(tenantId)}/notice-preview${queryString({ kind })}`,
+      OpsIncidentNoticePreview,
+    ),
+  /** Step-up (D4); 202 with the incident. */
+  queueNotice: (id: string, tenantId: string, kind: IncidentNoticeKind) =>
+    request(
+      'POST',
+      `${incidentBase(id)}/tenants/${encodeURIComponent(tenantId)}/notices`,
+      OpsIncident,
+      { kind },
+    ),
+  noteIncident: (id: string, note: string) =>
+    request('POST', `${incidentBase(id)}/notes`, OpsIncident, { note }),
   // ---- Support access (FEAT-063 §5.3): read-only, under the business's grant ----
   startSupport: (id: string) => request('POST', `${supportBase(id)}/sessions`, SupportSession, {}),
   supportSession: (id: string) => request('GET', `${supportBase(id)}/session`, SupportSession),
@@ -204,6 +251,7 @@ export const api = {
   supportSources: (id: string) => request('GET', `${supportBase(id)}/sources`, SourceList),
 };
 
+const incidentBase = (id: string) => `/incidents/${encodeURIComponent(id)}`;
 const supportBase = (id: string) => `/tenants/${encodeURIComponent(id)}/support`;
 
 export const ME_KEY = ['ops-me'];

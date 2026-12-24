@@ -25,6 +25,14 @@ export const ACTION_TEXT: Record<OpsAuditAction, string> = {
   'support.viewed': 'Viewed under support access',
   // FEAT-071 (SCR-OPS-006).
   'alert.acknowledged': 'Acknowledged alert',
+  // FEAT-072 (SCR-OPS-007).
+  'incident.recorded': 'Recorded incident',
+  'incident.updated': 'Updated incident assessment',
+  'incident.status_changed': 'Changed incident status',
+  'incident.tenant_added': 'Added a business to an incident',
+  'incident.tenant_assessed': 'Assessed a business for an incident',
+  'incident.notice_queued': 'Queued a security notice',
+  'incident.noted': 'Added an incident note',
 };
 
 /** The Action filter's option groups. */
@@ -42,6 +50,10 @@ export const ACTION_GROUPS: [string, OpsAuditAction[]][] = [
     (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('support.')),
   ],
   ['Alerts', (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('alert.'))],
+  [
+    'Incidents',
+    (Object.keys(ACTION_TEXT) as OpsAuditAction[]).filter((a) => a.startsWith('incident.')),
+  ],
 ];
 
 /** "Growth → Pro"; the reason; the note in quotes; "Recovery code" for that method. */

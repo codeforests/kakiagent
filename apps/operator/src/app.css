@@ -1132,3 +1132,127 @@ section.card:not(.channel-card, .settings-group),
 .alert-kind--automation_suspect svg {
   color: var(--color-danger-default);
 }
+
+/* ---- FEAT-072 SCR-OPS-007 Incidents ---- */
+.status-chip {
+  gap: var(--space-2);
+  margin-left: 0;
+}
+.status-chip svg,
+.incident-flag svg {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+.incident-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.incident-flag--warning svg {
+  color: var(--color-warning-default);
+}
+.incident-flag--danger svg {
+  color: var(--color-danger-default);
+}
+.breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-caption-size);
+}
+.breadcrumb li + li::before {
+  content: '›';
+  margin-right: var(--space-2);
+  color: var(--color-text-secondary);
+}
+.incident-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+.incident-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.incident-card > .table-scroll,
+.incident-card > .kaki-meta-grid {
+  margin: 0;
+}
+.incident-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.incident-card__head .section-title {
+  margin: 0;
+}
+.incident-card__head .section-title:focus,
+.page-title:focus {
+  outline: none;
+}
+.incident-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.incident-pick {
+  max-height: calc(var(--space-11) * 4);
+  overflow-y: auto;
+}
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.prewrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notice-text {
+  max-height: calc(var(--space-11) * 5);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  font-family: var(--font-family-mono);
+  font-size: var(--type-caption-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notice-text:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.incident-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.incident-timeline li {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--color-border-default);
+}
+.incident-timeline p {
+  margin: 0;
+}
+.incident-timeline li > p:first-child {
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+}
+.incident-timeline__text {
+  font-weight: var(--font-weight-medium);
+}

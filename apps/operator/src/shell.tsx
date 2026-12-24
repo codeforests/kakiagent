@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, NavLink, Outlet, useNavigate } from 'react-router';
 import { api, ME_KEY } from './lib/api.ts';
 import { ALERTS_KEY } from './lib/alerts.ts';
+import { INCIDENTS_KEY } from './lib/incidents.ts';
 import { runWithStepUp } from './lib/step-up.ts';
 import { RecoveryCodesView } from './parts/recovery-codes.tsx';
 import { StepUpCodeField } from './parts/step-up-field.tsx';
@@ -15,6 +16,7 @@ import { useStepUpField } from './parts/use-step-up.ts';
 const NAV = [
   ['Tenants', '/tenants', 'M4 3h16v18H4zM9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1'],
   ['Alerts', '/alerts', 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4'],
+  ['Incidents', '/incidents', 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z'],
   [
     'Operator audit',
     '/audit',
@@ -37,6 +39,16 @@ export function OperatorShell() {
     refetchInterval: 60_000,
     enabled: me.data?.state === 'ok',
   });
+  // SCR-OPS-007: the open incident count beside "Incidents", refetched every minute.
+  const openIncidents = useQuery({
+    queryKey: [...INCIDENTS_KEY, 'list', 'count'],
+    queryFn: () => api.incidents({ status: 'open' }),
+    select: (d) => d.openCount,
+    refetchInterval: 60_000,
+    enabled: me.data?.state === 'ok',
+  });
+  const navCount = (to: string) =>
+    to === '/alerts' ? openAlerts.data : to === '/incidents' ? openIncidents.data : undefined;
   if (me.data?.state === 'challenge') return <Navigate to="/two-step" replace />;
   if (me.data?.state === 'enrol') return <Navigate to="/two-step/setup" replace />;
   return (
@@ -60,9 +72,9 @@ export function OperatorShell() {
                   <path d={path} />
                 </svg>
                 {label}
-                {to === '/alerts' && !!openAlerts.data && (
+                {!!navCount(to) && (
                   <span className="ops__nav-count">
-                    {openAlerts.data}
+                    {navCount(to)}
                     <span className="sr-only"> open</span>
                   </span>
                 )}

@@ -12,6 +12,8 @@ export interface FormDialogProps {
   className?: string;
   /** Where focus goes on close; `preventDefault()` keeps Radix from returning it to the trigger. */
   onCloseAutoFocus?: (e: Event) => void;
+  /** Where focus goes on open; `preventDefault()` keeps Radix from focusing the first control. */
+  onOpenAutoFocus?: (e: Event) => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export function FormDialog({
   busy = false,
   className,
   onCloseAutoFocus,
+  onOpenAutoFocus,
 }: FormDialogProps) {
   const block = (e: Event) => {
     if (busy) e.preventDefault();
@@ -39,6 +42,7 @@ export function FormDialog({
           className={`kaki-dialog kaki-dialog--form${className ? ` ${className}` : ''}`}
           aria-describedby={undefined}
           onCloseAutoFocus={onCloseAutoFocus}
+          onOpenAutoFocus={onOpenAutoFocus}
           onEscapeKeyDown={block}
           onPointerDownOutside={block}
           onInteractOutside={block}

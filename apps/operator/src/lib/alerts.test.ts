@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   KIND_TEXT,
   alertDetailText,
+  alertIncidentId,
   alertFiltersFromSearch,
   alertFiltersToSearch,
   alertStatusText,
@@ -44,6 +45,32 @@ describe('alert texts (SCR-OPS-006)', () => {
     expect(detail({ kind: 'automation_suspect', hour: '2026-12-23T23', conversations: 20 })).toBe(
       '20 chats without normal browser activity in the hour from 23:00. Not blocked.',
     );
+  });
+
+  it('describes incident notice alerts and links them to their incident (FEAT-072)', () => {
+    const id = '8c1f3f3e-2c55-4b5e-9a45-2f3e8b9d1a01';
+    const due = {
+      kind: 'incident_notice_due',
+      incidentId: id,
+      ref: 'INC-2026-003',
+      confirmedAt: '2026-12-24T06:05:00.000Z',
+      dueAt: '2026-12-25T06:05:00.000Z',
+    } as const;
+    expect(detail(due)).toBe('INC-2026-003: notice to this business is due by 25 Dec, 14:05');
+    const failed = {
+      kind: 'incident_notice_failed',
+      incidentId: id,
+      ref: 'INC-2026-003',
+      attempts: 12,
+    } as const;
+    expect(detail(failed)).toBe("INC-2026-003: notice couldn't be delivered after 12 attempts");
+    expect(alertIncidentId({ detail: due })).toBe(id);
+    expect(alertIncidentId({ detail: failed })).toBe(id);
+    expect(
+      alertIncidentId({
+        detail: { kind: 'automation_suspect', hour: '2026-12-23T14', conversations: 3 },
+      }),
+    ).toBeNull();
   });
 
   it('says who acknowledged and when', () => {
