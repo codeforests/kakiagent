@@ -3349,6 +3349,56 @@
       },
       "status": "designed",
       "designed_at": "2026-12-23"
+    },
+    "SCR-OPS-007": {
+      "name": "Incidents",
+      "surface": "OPS",
+      "feature": "FEAT-072",
+      "strategy": "code-native",
+      "source": {
+        "spec": "features/FEAT-072-security-incidents/ui-design.md#scr-ops-007--incidents"
+      },
+      "states": {
+        "covered": [
+          "loading",
+          "empty",
+          "error",
+          "populated",
+          "overdue",
+          "notifying",
+          "notice-queued",
+          "notice-sent",
+          "notice-failed",
+          "stale-conflict",
+          "closed",
+          "not-found"
+        ],
+        "gaps": [
+          "no tenant-side notices screen (FEAT-072 D2)"
+        ],
+        "supplements": []
+      },
+      "contract_bindings": [
+        "GET /ops/v1/incidents",
+        "POST /ops/v1/incidents",
+        "GET /ops/v1/incidents/:id",
+        "PATCH /ops/v1/incidents/:id",
+        "POST /ops/v1/incidents/:id/status",
+        "POST /ops/v1/incidents/:id/tenants",
+        "PATCH /ops/v1/incidents/:id/tenants/:tenantId",
+        "GET /ops/v1/incidents/:id/tenants/:tenantId/notice-preview",
+        "POST /ops/v1/incidents/:id/tenants/:tenantId/notices",
+        "POST /ops/v1/incidents/:id/notes"
+      ],
+      "conformance": {
+        "result": "pass",
+        "corrections": [],
+        "escalations": [
+          "No mockup (FEAT-072 D10, M5 autonomous run)"
+        ]
+      },
+      "status": "designed",
+      "designed_at": "2026-12-24"
     }
   }
 }
