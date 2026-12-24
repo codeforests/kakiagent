@@ -47,6 +47,12 @@ Each criterion in `technical-design.md` §6 was read against the test that claim
 
 - `e2e/tests/support.ts` `emailWithSubject` takes an optional `tries` (default 60 × 500 ms, unchanged for other callers); `incidents.e2e.ts` passes 180 (90 s), since the scheduler sends on a 60 s sweep (CI run 172: Chromium and WebKit failed waiting ~30 s; Firefox passed).
 
+- **Holiday-safe dates (re-verify, 2026-12-24, coordinator's call):** three older tests failed on 25 Dec (an SG public holiday) in run 174, test code only changed:
+  - agent `language-hours.int` "a closure today": a closure on a holiday reads as the holiday (`hours.ts`, by design), so the turn now runs with the existing `clock` dep on today, or the next ordinary day when today is a holiday; same assertions.
+  - api `escalation.int` "in hours" ×2: the always-open bakery is also open on public holidays (`open_on_public_holidays = true`), so the hours alone decide; same assertions.
+  - E2E `business-profile.e2e.ts:88`: the closure goes on today, or the next ordinary day on a holiday (a closure on a holiday is listed under that holiday), with the bakery closed on public holidays, so the widget is still closed today; same assertions. On ordinary days the test is unchanged.
+  - Proven here on 25 Dec SGT: api `escalation.int` 2 failed / 8 passed before, 10/10 after; agent `language-hours.int` 11/12 before, 12/12 after.
+
 ## Independent execution
 
 Run here 2026-12-24 (no Docker; Postgres + pgvector through `scripts/test-env.sh`):
