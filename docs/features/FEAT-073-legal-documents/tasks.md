@@ -1,7 +1,7 @@
 # Tasks: FEAT-073 — Legal documents, versions, re-acceptance and sub-processor notices
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: developer-done · Last updated: 2026-12-24
+> Status: accepted · Last updated: 2026-12-24
 
 - [x] T1 — Schema and contracts: `0071_legal_documents.sql` (`legal_documents` with seed rows and the immutability trigger, `legal_notices`, grants incl. `terms_acceptances` INSERT for `app_dashboard`, NOLOGIN `kaki_legal` functions `legal_notice_fanout`, `ops_legal_acceptance`, `legal_notices_due`, `legal_notice_recipients`, `legal_notice_result`; `operator_audit` actions widened; design §4) + Drizzle tables; contracts section "Legal documents" (enums, snapshot and diff shapes, `LegalDocumentView`, `TermsStatus`, `TermsAcceptBody`, `PrivacySettingsResponse` changes, `OpsLegal*`, audit actions; design §3) (AC-1, AC-2 db part)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with new cases: seed rows present (3 terms at `2026-10-20`, the sub-processor snapshot parses with `SubProcessorSnapshot`); no role can DELETE `legal_documents` or UPDATE anything but a first withdrawal before `effective_at`; tenant zones can't SELECT `legal_notices`; `app_dashboard` can insert `terms_acceptances` only for its tenant; `pnpm --filter @kaki/contracts typecheck` passes.
