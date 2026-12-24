@@ -61,9 +61,11 @@ None blocking. Build deviations (Publish dialog says "every business", terms bad
 AUTH-08, GOV-07 and GOV-11 Test refs appended (partial: full legal text after legal review; live email at MD; GOV-11 transfers part). Design and Plan refs were already present.
 
 ```
-CHECK_RTM_LINE
+$ node scripts/check-rtm.mjs FEAT-073 --stage verify
+RTM check passed (FEAT-073).
 ```
 
 ## CI
 
-CI_LINE
+- **Run 177** at `aec6950` (verify head), 2026-12-24/25: all jobs green on attempt 2. All three E2E browsers (incl. `legal-documents.e2e.ts`, AC-9/AC-10, and the corrected `privacy.e2e.ts`) and every other job green on attempt 1; attempt 1's only failure was `apps/api` `search-volume.int` 2-char Chinese timing (2,039 ms vs 2,000), known CI noise; the re-run of that job passed.
+- **Run 176** at `b65644b` (build head): only `privacy.e2e.ts:178` failed in all three browsers (old section name; see Corrected tests); `legal-documents.e2e.ts` passed in all three.
