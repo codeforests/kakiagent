@@ -8,9 +8,8 @@ Next: merge (M5 autonomous run: squash once CI is green), then design FEAT-073 â
 - FEAT-073 design adds the FEAT-072 merge row to `docs/build/m5-decision-log.md`.
 
 ## Left to CI or later
-- CI run 174 at `7171f31`: everything this PR touches is green. Three date-dependent tests (business-profile E2E, language-hours.int, escalation.int) fail on any SG public holiday; their failed jobs are re-run after 26 Dec 00:00 SGT. Live SES delivery and alarm wiring at MD.
+- CI run 175 at `bd621d0`: all green (the three holiday-sensitive tests are now date-safe). Live SES delivery and alarm wiring at MD.
 
 ## Pending for Ken
 - Non-blocking review: decision-log rows 123â€“127 (D2 email only, D3/D8 12-hour alert, D6 no retention purge).
 - Tabletop test of the incident runbook before pilot go-live (GOV-10 stays partial until recorded).
-- Holiday-safe dates in the three tests above (pending actions; now blocks every CI run on a public holiday).
