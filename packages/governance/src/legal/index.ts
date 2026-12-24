@@ -45,3 +45,4 @@ export {
   withdrawLegalVersion,
   type PublishContext,
 } from './publish.js';
+export { LEGAL_SEND_BATCH, sendLegalNotices, type LegalSendResult } from './send.js';
