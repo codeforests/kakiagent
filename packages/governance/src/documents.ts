@@ -1,10 +1,13 @@
 import { PDFDocument, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
-import {
-  DOCUMENTS_UPDATED_ON,
-  NO_DATA_AT_REST_ABROAD,
-  SUB_PROCESSORS,
-  TRANSFERS,
-} from './registry.js';
+import type { SubProcessorSnapshot } from '@kaki/contracts';
+import { NO_DATA_AT_REST_ABROAD } from './registry.js';
+
+/** What a PDF is drawn from (FEAT-073 D8): the sub-processor list in effect and its day. */
+export interface PdfSource {
+  snapshot: SubProcessorSnapshot;
+  /** YYYY-MM-DD: the day the list took effect; also the PDF's fixed metadata date. */
+  updatedOn: string;
+}
 
 /**
  * The data-flow and DPA PDFs (GOV-07, GOV-11; FEAT-058 §5.1, D2), drawn with pdf-lib from the
@@ -94,9 +97,13 @@ class Writer {
   }
 }
 
-async function build(title: string, fill: (w: Writer) => void): Promise<Uint8Array> {
+async function build(
+  title: string,
+  updatedOn: string,
+  fill: (w: Writer) => void,
+): Promise<Uint8Array> {
   const doc = await PDFDocument.create({ updateMetadata: false });
-  const at = new Date(`${DOCUMENTS_UPDATED_ON}T00:00:00Z`);
+  const at = new Date(`${updatedOn}T00:00:00Z`);
   doc.setTitle(title);
   doc.setAuthor('KakiAgent');
   doc.setCreationDate(at);
@@ -107,16 +114,16 @@ async function build(title: string, fill: (w: Writer) => void): Promise<Uint8Arr
   };
   const w = new Writer(doc, fonts);
   w.text(title, { size: 18, bold: true, gap: 4 });
-  w.text(`Updated ${DOCUMENTS_UPDATED_ON}`, { size: 9, gap: 14 });
+  w.text(`Updated ${updatedOn}`, { size: 9, gap: 14 });
   fill(w);
   return doc.save();
 }
 
-const subProcessorTable = (w: Writer) =>
+const subProcessorTable = (w: Writer, { subProcessors }: SubProcessorSnapshot) =>
   w.table(
     ['Sub-processor', 'Service', 'Purpose', 'Location', 'Data at rest'],
     [0.22, 0.16, 0.3, 0.22, 0.1],
-    SUB_PROCESSORS.map((s) => [
+    subProcessors.map((s) => [
       s.name,
       s.service,
       s.purpose,
@@ -125,35 +132,47 @@ const subProcessorTable = (w: Writer) =>
     ]),
   );
 
-const transferTable = (w: Writer) =>
+const transferTable = (w: Writer, { transfers }: SubProcessorSnapshot) =>
   w.table(
     ['Data', 'From', 'To', 'Purpose', 'Safeguard', 'Retention'],
     [0.18, 0.15, 0.17, 0.14, 0.24, 0.12],
-    TRANSFERS.map((t) => [t.data, t.from, t.to, t.purpose, t.safeguard, t.retention]),
+    transfers.map((t) => [t.data, t.from, t.to, t.purpose, t.safeguard, t.retention]),
   );
 
-export function dataFlowPdf(): Promise<Uint8Array> {
-  return build('KakiAgent data flows', (w) => {
+export function dataFlowPdf(src: PdfSource): Promise<Uint8Array> {
+  return build('KakiAgent data flows', src.updatedOn, (w) => {
     w.text(
       "KakiAgent processes your visitors' data for you as a data intermediary. This document lists where that data goes.",
       { gap: 12 },
     );
     w.text('Cross-border transfers', { size: 13, bold: true });
-    transferTable(w);
+    transferTable(w, src.snapshot);
     w.text('Sub-processors', { size: 13, bold: true });
-    subProcessorTable(w);
+    subProcessorTable(w, src.snapshot);
     w.text(NO_DATA_AT_REST_ABROAD, { bold: true });
   });
 }
 
-export function dpaPdf(input: { dpaVersion: string }): Promise<Uint8Array> {
-  return build('KakiAgent Data Processing Agreement', (w) => {
+/**
+ * The DPA in effect (FEAT-073 D7): its version, its plain-text body when published (WinAnsi
+ * only, checked at publish), else the legal-review note; schedules from the list in effect.
+ */
+export function dpaPdf(
+  input: PdfSource & { dpaVersion: string; dpaBody?: string | null },
+): Promise<Uint8Array> {
+  return build('KakiAgent Data Processing Agreement', input.updatedOn, (w) => {
     w.text(`Version ${input.dpaVersion}`, { bold: true });
-    w.text('The full agreement text will be added after legal review.', { gap: 14 });
+    const paragraphs = (input.dpaBody ?? '')
+      .split(/\n\s*\n/)
+      .map((p) => p.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (paragraphs.length === 0)
+      w.text('The full agreement text will be added after legal review.', { gap: 14 });
+    else paragraphs.forEach((p, i) => w.text(p, { gap: i === paragraphs.length - 1 ? 14 : 6 }));
     w.text('Schedule 1: Sub-processors', { size: 13, bold: true });
-    subProcessorTable(w);
+    subProcessorTable(w, input.snapshot);
     w.text('Schedule 2: Transfers and processing locations', { size: 13, bold: true });
-    transferTable(w);
+    transferTable(w, input.snapshot);
     w.text(NO_DATA_AT_REST_ABROAD, { gap: 14 });
     w.text('Schedule 3: Zero-retention terms', { size: 13, bold: true });
     for (const line of [

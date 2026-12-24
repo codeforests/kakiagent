@@ -1,4 +1,5 @@
 import type { NoticeTemplateFields } from './privacy.js';
+import type { SubProcessorSnapshot } from '@kaki/contracts';
 import { SUB_PROCESSORS, TRANSFERS } from './registry.js';
 
 /**
@@ -39,6 +40,8 @@ export interface NoticeInput {
   savedAt: Date;
   /** The retention periods in force, in months (GOV-06; FEAT-059 D10). */
   retention?: { conversationMonths: number; leadMonths: number };
+  /** The sub-processor list in effect (FEAT-073 D8); the code registry when left out. */
+  snapshot?: SubProcessorSnapshot;
 }
 
 /** "6 months", "18 months", "1 year", "2 years" (FEAT-059 D10). */
@@ -89,14 +92,16 @@ export function noticeSections(input: NoticeInput): NoticeDocument {
       heading: 'Who processes it for us',
       paragraphs: [
         'Our chat assistant is run for us by KakiAgent, which processes your data only on our instructions. KakiAgent uses these services:',
-        ...SUB_PROCESSORS.map((s) => `${s.name}: ${s.service.toLowerCase()} (${s.location}).`),
+        ...(input.snapshot?.subProcessors ?? SUB_PROCESSORS).map(
+          (s) => `${s.name}: ${s.service.toLowerCase()} (${s.location}).`,
+        ),
       ],
     },
     {
       heading: 'Where it is processed',
       paragraphs: [
         'Your data is stored in Singapore. Some processing happens outside Singapore:',
-        ...TRANSFERS.map(
+        ...(input.snapshot?.transfers ?? TRANSFERS).map(
           (t) =>
             `${t.data}: sent to ${t.to} for ${t.purpose.toLowerCase()}. Safeguards: ${t.safeguard}. Kept: ${t.retention.toLowerCase()}.`,
         ),

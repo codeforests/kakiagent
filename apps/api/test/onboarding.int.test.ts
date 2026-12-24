@@ -3,9 +3,8 @@
  * four routes, the gate on the Channels page's Go live, roles and tenant isolation.
  */
 import { OnboardingStep, ReadinessKey } from '@kaki/contracts';
-import { BAKERY_HOURS } from '@kaki/db/setup';
+import { BAKERY_HOURS, SEED_TERMS_VERSION } from '@kaki/db/setup';
 import { startTestDatabase, TENANT_A, type TestDatabase } from '@kaki/db/testing';
-import { CURRENT_TERMS } from '@kaki/identity';
 import { ONBOARDING_STEPS, READINESS_KEYS } from '@kaki/tenancy';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
@@ -115,9 +114,11 @@ const fix: Record<ReadinessKey, (t: Fresh) => Promise<unknown>> = {
       [
         tenantId,
         userId,
-        JSON.stringify(
-          Object.fromEntries(Object.entries(CURRENT_TERMS).map(([k, v]) => [k, v.version])),
-        ),
+        JSON.stringify({
+          tos: SEED_TERMS_VERSION,
+          aup: SEED_TERMS_VERSION,
+          dpa: SEED_TERMS_VERSION,
+        }),
       ],
     ),
   rules: ({ tenantId, userId }) =>

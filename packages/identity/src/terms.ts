@@ -1,33 +1,41 @@
-import { schema, sql, type Tx } from '@kaki/db';
+import { currentTermsVersions, termsInForce } from '@kaki/governance';
+import { schema, type Tx } from '@kaki/db';
 
 export type TermsDocument = (typeof schema.TERMS_DOCUMENTS)[number];
 
-/**
- * The documents a new Owner accepts (AUTH-08) and their current versions. Constants
- * until the operator publishes versions (SCR-OPS-009, FEAT-073; FEAT-005 D9).
- */
-export const CURRENT_TERMS: Record<TermsDocument, { title: string; version: string }> = {
-  tos: { title: 'Terms of Service', version: '2026-10-20' },
-  aup: { title: 'Acceptable Use Policy', version: '2026-10-20' },
-  dpa: { title: 'Data Processing Agreement', version: '2026-10-20' },
-};
-
 export const TERMS_DOCUMENTS = schema.TERMS_DOCUMENTS;
 
-/** True when every document's accepted version is the current one. */
-export function termsAreCurrent(accepted: Record<TermsDocument, string>): boolean {
-  return TERMS_DOCUMENTS.every((d) => accepted[d] === CURRENT_TERMS[d].version);
+/**
+ * The documents a new Owner accepts (AUTH-08) at the versions in effect at `now`, read from
+ * the published versions (FEAT-073 §5.2; FEAT-005 D9's constants are gone). Any zone.
+ */
+export async function currentTerms(
+  tx: Tx,
+  now: Date,
+): Promise<Record<TermsDocument, { title: string; version: string }>> {
+  const v = await currentTermsVersions(tx, now);
+  return {
+    tos: { title: v.tos.title, version: v.tos.version },
+    aup: { title: v.aup.title, version: v.aup.version },
+    dpa: { title: v.dpa.title, version: v.dpa.version },
+  };
+}
+
+/** True when every document's accepted version is the one in effect at `now`. */
+export async function termsAreCurrent(
+  tx: Tx,
+  accepted: Record<TermsDocument, string>,
+  now: Date,
+): Promise<boolean> {
+  const current = await currentTerms(tx, now);
+  return TERMS_DOCUMENTS.every((d) => accepted[d] === current[d].version);
 }
 
 /**
- * True when the tenant's newest acceptance of every document is the current version (ONB-09
- * `terms`; FEAT-035 §5.1). Dashboard zone; a document never accepted is false.
+ * True when no document needs re-acceptance at `now` (ONB-09 `terms`, AUTH-08; FEAT-035
+ * §5.1, FEAT-073 AC-6): every material version in effect is covered by an acceptance of it or
+ * a later version. Dashboard zone.
  */
-export async function termsAccepted(tx: Tx, tenantId: string): Promise<boolean> {
-  const res = await tx.execute<{ document: TermsDocument; version: string }>(
-    sql`select distinct on (document) document, version from terms_acceptances
-        where tenant_id = ${tenantId} order by document, accepted_at desc`,
-  );
-  const accepted = Object.fromEntries(res.rows.map((r) => [r.document, r.version]));
-  return termsAreCurrent(accepted as Record<TermsDocument, string>);
+export function termsAccepted(tx: Tx, tenantId: string, now: Date): Promise<boolean> {
+  return termsInForce(tx, tenantId, now);
 }

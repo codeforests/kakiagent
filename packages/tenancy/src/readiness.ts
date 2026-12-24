@@ -70,6 +70,8 @@ export async function goLiveReadiness(
   tenantId: string,
   userId: string,
   today: string,
+  /** The terms item checks the versions in effect at `now` (FEAT-073 AC-6). */
+  now: Date = new Date(),
 ): Promise<Readiness> {
   const profile = await getBusinessProfile(tx, tenantId, today);
   const kb = await reviewSummary(dashboardKb(tx, tenantId, userId));
@@ -81,7 +83,7 @@ export async function goLiveReadiness(
     disclosure: assistant.version > 0,
     purpose: privacy.purposeStatement,
     notice: privacy.privacyNotice,
-    terms: await termsAccepted(tx, tenantId),
+    terms: await termsAccepted(tx, tenantId, now),
     rules: await rulesSaved(tx, tenantId),
   };
   const [row] = await tx
@@ -103,6 +105,7 @@ interface GoLiveInput {
   channels: { id: string; version: number }[];
   acknowledgeWarnings: boolean;
   today: string;
+  now?: Date;
 }
 
 /**
@@ -121,7 +124,7 @@ export async function goLive(tx: Tx, input: GoLiveInput) {
     .for('update');
   const firstTime = !row?.firstLiveAt;
   if (firstTime) {
-    const r = await goLiveReadiness(tx, tenantId, userId, input.today);
+    const r = await goLiveReadiness(tx, tenantId, userId, input.today, input.now);
     const missing = r.items.filter((i) => !i.ok).map((i) => i.key);
     if (missing.length > 0) throw new NotReadyError(missing);
     const warned = r.warnings.conflicts + r.warnings.needsReview > 0;

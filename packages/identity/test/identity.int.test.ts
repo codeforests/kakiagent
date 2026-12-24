@@ -7,11 +7,12 @@ import { verifyChain } from '@kaki/governance';
 import type { Email, Mailer } from '@kaki/platform';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { SEED_TERMS_VERSION } from '@kaki/db/setup';
 import {
   authenticate,
   consumeMagicLink,
   createWorkspace,
-  CURRENT_TERMS,
+  currentTerms,
   hashToken,
   LinkError,
   magicLinkToken,
@@ -25,11 +26,8 @@ import {
 } from '../src/index.js';
 
 const cfg: MagicLinkConfig = { secret: 'm'.repeat(32), appUrl: 'http://localhost:5173' };
-const current = {
-  tos: CURRENT_TERMS.tos.version,
-  aup: CURRENT_TERMS.aup.version,
-  dpa: CURRENT_TERMS.dpa.version,
-};
+// The 0071 seed versions (FEAT-073 AC-1); the dev seed accepts the same.
+const current = { tos: SEED_TERMS_VERSION, aup: SEED_TERMS_VERSION, dpa: SEED_TERMS_VERSION };
 
 let tdb: TestDatabase;
 let owner: pg.Client;
@@ -384,5 +382,39 @@ describe('workspaces (ONB-01, AUTH-08)', () => {
     expect(await count()).toBe(n);
     expect(await authenticate(id(), s.token)).toMatchObject({ ok: true, auth: { tenantId: null } });
     expect((await signIn('hesitant@newbiz.sg')).next).toBe('create-workspace');
+  });
+
+  it('reads the versions in effect at `now`: a new version replaces the old at its date (FEAT-073 AC-1)', async () => {
+    const dash = tdb.zone('identity');
+    const at = new Date('2099-06-01T00:00:00Z');
+    expect(await dash.db.transaction((tx) => currentTerms(tx, new Date()))).toMatchObject({
+      tos: { title: 'Terms of Service', version: SEED_TERMS_VERSION },
+    });
+    await owner.query(
+      `insert into legal_documents (document, seq, version, title, summary, material, needs_notice,
+                                    notice_subject, notice_body, withdrawal_body, effective_at)
+       values ('tos', 50, '2099-05-01', 'Terms of Service', 'Change.', true, true, 's', 'b', 'w',
+               '2099-05-01T00:00:00+08:00')`,
+    );
+    expect((await dash.db.transaction((tx) => currentTerms(tx, at))).tos.version).toBe(
+      '2099-05-01',
+    );
+    const s = await signIn('later@newbiz.sg');
+    const r = await authenticate(id(), s.token);
+    if (!r.ok) throw new Error('expected a session');
+    await expect(
+      createWorkspace(id(), r.auth, { businessName: 'Later', accepted: current }, at),
+    ).rejects.toBeInstanceOf(TermsOutdatedError);
+    const ws = await createWorkspace(
+      id(),
+      r.auth,
+      { businessName: 'Later', accepted: { ...current, tos: '2099-05-01' } },
+      at,
+    );
+    const acc = await owner.query(
+      `select version from terms_acceptances where tenant_id = $1 and document = 'tos'`,
+      [ws.id],
+    );
+    expect(acc.rows).toEqual([{ version: '2099-05-01' }]);
   });
 });
