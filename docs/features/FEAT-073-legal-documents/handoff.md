@@ -1,5 +1,5 @@
 # Handoff: FEAT-073 — Legal documents, versions, re-acceptance and sub-processor notices
-Branch: feat/FEAT-073-legal-documents · PR: (draft, see thread) · Updated: 2026-12-24 by build (UI)
+Branch: feat/FEAT-073-legal-documents · PR: https://github.com/codeforests/kakiagent/pull/93 (draft) · Updated: 2026-12-24 by build (UI)
 Stage done: build (T1–T10 of 10), status developer-done
 Next: verify — kickoff: "Verify FEAT-073 on branch feat/FEAT-073-legal-documents. Read docs/build/STATE.md, then run .claude/skills/feature-stage/SKILL.md, stage verify."
 
