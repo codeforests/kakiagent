@@ -1,7 +1,7 @@
 # Tasks: FEAT-073 — Legal documents, versions, re-acceptance and sub-processor notices
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: designed · Last updated: 2026-12-24
+> Status: developer-done · Last updated: 2026-12-24
 
 - [x] T1 — Schema and contracts: `0071_legal_documents.sql` (`legal_documents` with seed rows and the immutability trigger, `legal_notices`, grants incl. `terms_acceptances` INSERT for `app_dashboard`, NOLOGIN `kaki_legal` functions `legal_notice_fanout`, `ops_legal_acceptance`, `legal_notices_due`, `legal_notice_recipients`, `legal_notice_result`; `operator_audit` actions widened; design §4) + Drizzle tables; contracts section "Legal documents" (enums, snapshot and diff shapes, `LegalDocumentView`, `TermsStatus`, `TermsAcceptBody`, `PrivacySettingsResponse` changes, `OpsLegal*`, audit actions; design §3) (AC-1, AC-2 db part)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with new cases: seed rows present (3 terms at `2026-10-20`, the sub-processor snapshot parses with `SubProcessorSnapshot`); no role can DELETE `legal_documents` or UPDATE anything but a first withdrawal before `effective_at`; tenant zones can't SELECT `legal_notices`; `app_dashboard` can insert `terms_acceptances` only for its tenant; `pnpm --filter @kaki/contracts typecheck` passes.
@@ -25,6 +25,12 @@
 - [x] T9 — E2E `e2e/tests/legal-documents.e2e.ts`: the operator publishes a scheduled material ToS version (unique label, effective at the earliest date) through step-up; the bakery Owner gets the email (Mailpit), sees the banner, reads `/legal/tos?version=…`, accepts on Privacy and data, and the banner goes; the console version page shows the bakery accepted; the operator withdraws the version; axe at 1440 and 375 × 5000 on the console pages and Privacy (AC-9, AC-10)
       Done when: the spec type-checks; it runs in the verify stage's GitHub CI (no local stack).
       Note: withdraw in `afterEach` on failure too (a leftover scheduled version blocks the next run with `version_scheduled` and leaves the banner on every dashboard spec); labels without digits from the run tag are fine, but the label pattern allows digits (use `e2e-<tag>`); wait for the email by polling Mailpit.
-- [ ] T10 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-073`; `code-map.md` entries (Schema 0071, Domain governance `legal/`, identity `terms.ts`, Workers `legal-notices.ts`, API `legal.ts`/`operator-legal.ts`, Dashboard terms gate/banner, Operator Legal pages); status `developer-done`
+- [x] T10 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-073`; `code-map.md` entries (Schema 0071, Domain governance `legal/`, identity `terms.ts`, Workers `legal-notices.ts`, API `legal.ts`/`operator-legal.ts`, Dashboard terms gate/banner, Operator Legal pages); status `developer-done`
 
 ## Verification evidence
+
+- T1–T5 (backend session): see the T1–T5 commits and `handoff.md` history.
+- T6–T7: `pnpm --filter @kaki/operator typecheck` and `test` pass (10 files, 73 tests; `lib/legal.test.ts` new). Stubbed-API render of the built console: `/legal`, a material ToS version and a sub-processor version at 1440 and 375 px all `scrollWidth` ≤ viewport; Publish errors only after submit; date `min` 2027-01-23 once material; recipients line per document; Withdraw opens with focus on Cancel.
+- T8: `pnpm --filter @kaki/dashboard typecheck` passes; `lib/terms.test.ts` + `audit.test.ts` 27 tests pass. Stubbed render: the gate at 1440/375 (h1 focused, "Tick the box to accept." with focus on the box, gate gone after accepting), banner 5 text, `/legal/tos` "in effect since" + upcoming alert, `scrollWidth` 375 at 375 px.
+- T9: `e2e/tests/legal-documents.e2e.ts` type-checks; not run here (no Docker stack): runs in the verify stage's GitHub CI.
+- T10 (2026-12-24): `pnpm format:check`, `pnpm lint`, `pnpm typecheck` PASS; `pnpm test` PASS (232 files, 2,302 tests); `node scripts/check-rtm.mjs FEAT-073` PASS. `code-map.md` entries added (Schema 0071, Domain governance `legal/` + identity `terms.ts`, Workers `legal-notices.ts`, API, Dashboard, Operator).
