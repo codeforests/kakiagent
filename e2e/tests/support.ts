@@ -113,13 +113,18 @@ export async function magicLinkFor(
   throw new Error(`no email with a ${path} link reached ${email}`);
 }
 
-/** Waits for an email to `email` sent after `since` with this subject; returns its text. */
+/**
+ * Waits for an email to `email` sent after `since` with this subject; returns its text.
+ * `tries` polls 500 ms apart (default 60, about 30 s); a mail sent by a scheduler sweep needs
+ * more than the sweep interval.
+ */
 export async function emailWithSubject(
   email: string,
   since: Date,
   subject: string,
+  tries = 60,
 ): Promise<string> {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < tries; i++) {
     const query = encodeURIComponent(`to:"${email}" subject:"${subject}"`);
     const list = (await (await fetch(`${MAILPIT}/search?query=${query}`)).json()) as {
       messages: { ID: string; Created: string }[];

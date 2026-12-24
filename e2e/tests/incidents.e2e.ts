@@ -215,11 +215,12 @@ test('the operator records an incident and notifies the bakery, who sees it in t
     page.getByRole('status').getByText(`Notice queued for ${BAKERY_NAME}`),
   ).toBeVisible();
 
-  // The scheduler sends within a minute: plain text to the Owner, then shown as sent.
+  // The scheduler sends within a minute (INCIDENT_SWEEP_MS 60 s): wait up to 90 s, then shown as sent.
   const text = await emailWithSubject(
     BAKERY_OWNER,
     since,
     `Security incident notice ${ref}: your business data was affected`,
+    180,
   );
   expect(text).toContain(ref!);
   await expect(page.getByTestId('notice-sent').first()).toHaveText(/\d{4}, \d{1,2}:\d{2} [ap]m/, {
