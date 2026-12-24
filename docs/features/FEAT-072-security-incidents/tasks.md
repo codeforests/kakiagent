@@ -1,7 +1,7 @@
 # Tasks: FEAT-072 — Security incident register and tenant notifications
 
 > Executes: [technical-design.md](technical-design.md) (screens: [ui-design.md](ui-design.md))
-> Status: accepted · Last updated: 2026-12-24
+> Status: rework (R1) · Last updated: 2026-12-24 (verify)
 
 - [x] T1 — Schema and contracts: `0070_security_incidents.sql` (`incidents`, `incident_tenants`, `incident_notices`, `incident_events` + append-only trigger, ref counter and `incident_next_ref()`, grants, NOLOGIN `kaki_incidents` functions `incident_notices_due`, `incident_notice_recipients`, `incident_notice_result`, `ops_incident_due_sweep` owned by `kaki_ops_alerts`; `operator_alerts` kinds and `operator_audit` actions widened; design §4) + Drizzle tables; contracts section "Security incidents" (enums, `OpsIncident*` shapes and bodies, alert kinds, operator audit actions, tenant audit action `incident.notified`; design §3) (AC-9)
       Done when: `scripts/test-env.sh pnpm --filter @kaki/db test:integration` passes with new cases: tenant zones and `app_outbox` can't SELECT the four tables; `app_operator` can't UPDATE/DELETE `incident_events`/`incident_notices` or change `ref`; the trigger refuses UPDATE/DELETE on `incident_events` for the owner; refs run `INC-2026-001`, `-002`, and restart in a new SGT year; `pnpm --filter @kaki/contracts typecheck` passes.
@@ -43,3 +43,4 @@ Build session 2 (UI, 2026-12-24):
 - T8: dashboard `audit.test.ts` (`incident.notified` with the ref upper-cased; plain text without it).
 - T9: `e2e/tests/incidents.e2e.ts` typechecks and lints; not run here (no Docker): the verify stage's GitHub CI runs it.
 - T10: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (227 files, 2,268 tests) all pass; `check-rtm FEAT-072` passes; code-map entries added.
+- [ ] R1 (rework, acceptance-report Verdict): `apps/operator/src/pages/incident.tsx` returns focus with `requestAnimationFrame(() => ref.current?.focus())` right after a state change that mounts the target (assessment save/cancel ~416/435; also ~240 title, ~296 businesses); the frame can run before React commits, so Firefox sometimes focuses nothing (CI run 173, `incidents.e2e.ts:180`). Focus from an effect after the commit instead. Done when: operator unit tests and lint pass, and `incidents.e2e.ts` passes in all three browsers in the verify CI run.

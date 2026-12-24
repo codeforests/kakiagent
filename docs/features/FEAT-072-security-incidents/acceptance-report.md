@@ -7,7 +7,9 @@
 
 ## Verdict summary
 
-**Accepted** (local; GitHub CI result in § CI). All thirteen acceptance criteria are met by tests re-run fresh here (AC-1 to AC-10, AC-13) or by the E2E spec that CI runs (AC-11, AC-12, and AC-13's live half). GOV-10 stays partial by design (D7): the runbook's tabletop test before pilot go-live is Ken's, and live SES delivery and alarm wiring wait for MD. Three AC clauses were named by the build's tests but not asserted; one verifier test now asserts them (§ Corrected tests) and passes against the unchanged production code.
+**Rework (R1).** One acceptance criterion fails in CI: AC-12's focus return. CI run 173 (Firefox, `incidents.e2e.ts:180`): after saving the assessment, focus does not return to **Edit assessment** (`Received: inactive`, 15 s). It passed in run 172's Firefox job, so it is a race, not a selector problem. Cause (`apps/operator/src/pages/incident.tsx` ~line 416 `save.onSuccess` and ~435 `stopEdit`): `setEditing(false)` then `requestAnimationFrame(() => editRef.current?.focus())`; the rAF can run before React commits the re-render that mounts the button, so `editRef.current` is still null and nothing is focused. Fix belongs in production code (focus from an effect after `editing` turns false, e.g. a "return focus" ref checked in `useEffect([editing])`); lines ~240 (title) and ~296 (businesses) use the same rAF pattern and should get the same treatment. Goes back to a build session.
+
+Everything else passed: AC-1 to AC-10 and AC-13 by tests re-run here and in CI; AC-11 and the rest of AC-12 in run 173 Chromium and WebKit (`incidents.e2e.ts` green in both). Three AC clauses the build named but did not assert now have a verifier test (§ Corrected tests); the E2E mail wait was too short for the 60 s sweep (test-only fix, § Corrected tests). GOV-10 stays partial by design (D7).
 
 ## Audit standard
 
@@ -41,6 +43,8 @@ Each criterion in `technical-design.md` §6 was read against the test that claim
 
 - Added `verifier additions (AC-3, AC-5, AC-8)` to `apps/api/test/incidents.int.test.ts`: an unknown tenant answers **404** (the build checked only the error code); a notice to a `possible` tenant answers 409 `not_affected` and writes no row (the build tested only the preview); a valid `breach` close after a sent initial notice returns 200 with outcome, note, `closed_at` and a `closed` event (the build tested only the refusals and a `not_breach` close).
 
+- `e2e/tests/support.ts` `emailWithSubject` takes an optional `tries` (default 60 × 500 ms, unchanged for other callers); `incidents.e2e.ts` passes 180 (90 s), since the scheduler sends on a 60 s sweep (CI run 172: Chromium and WebKit failed waiting ~30 s; Firefox passed).
+
 ## Independent execution
 
 Run here 2026-12-24 (no Docker; Postgres + pgvector through `scripts/test-env.sh`):
@@ -62,7 +66,7 @@ Run here 2026-12-24 (no Docker; Postgres + pgvector through `scripts/test-env.sh
 
 ## RTM
 
-GOV-10 Test ref appended (`acceptance-report.md (partial: runbook tabletop test before pilot go-live, D7; live SES delivery and alarm wiring at MD)`); Design and Plan refs were already present.
+(Appended at local acceptance; kept through R1 since the requirement scope is unchanged.) GOV-10 Test ref appended (`acceptance-report.md (partial: runbook tabletop test before pilot go-live, D7; live SES delivery and alarm wiring at MD)`); Design and Plan refs were already present.
 
 ```
 $ node scripts/check-rtm.mjs FEAT-072 --stage verify
@@ -71,4 +75,5 @@ RTM check passed (FEAT-072).
 
 ## CI
 
-PENDING
+- **Run 172** at `448905b`: all jobs green except E2E Chromium and WebKit, both `incidents.e2e.ts:219` "no email … reached owner@kaki-bakery.test" (the ~30 s mail wait, test fixed in `2379951`). Firefox E2E green (123 + incidents), integration and coverage (incl. the S3 suites), terraform test, build, scanning: green.
+- **Run 173** at `2379951`: Chromium E2E green. Firefox: `incidents.e2e.ts:180` focus not returned to Edit assessment after save (**R1**). WebKit: `retention.e2e.ts:125` (FEAT-059, untouched by this PR; passed in run 172 WebKit) did not show "Retention saved" after `confirmByEmail`; re-run once with the R1 head before calling it this PR's.
