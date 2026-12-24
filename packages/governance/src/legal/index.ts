@@ -1,4 +1,4 @@
-export { registrySnapshot, snapshotDiff, snapshotsEqual } from './diff.js';
+export { normalizeSnapshot, registrySnapshot, snapshotDiff, snapshotsEqual } from './diff.js';
 export {
   renderLegalNotice,
   renderLegalWithdrawal,
@@ -37,3 +37,11 @@ export {
   type DocumentVersions,
   type LegalVersion,
 } from './versions.js';
+export { LEGAL_HISTORY_MAX, opsLegalOverview, opsLegalVersion } from './ops-view.js';
+export {
+  firstNonWinAnsi,
+  LegalPublishError,
+  publishLegalVersion,
+  withdrawLegalVersion,
+  type PublishContext,
+} from './publish.js';

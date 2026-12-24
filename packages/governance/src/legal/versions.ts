@@ -6,6 +6,7 @@ import type {
 } from '@kaki/contracts';
 import { LEGAL_DOCUMENTS } from '@kaki/contracts';
 import { and, asc, eq, schema, type Tx } from '@kaki/db';
+import { normalizeSnapshot } from './diff.js';
 import { sgtDay } from './rules.js';
 
 /** One published version (FEAT-073 §4). Read in any zone: published legal text is public. */
@@ -64,7 +65,10 @@ const COLUMNS = {
 };
 
 const toVersion = (r: Record<keyof typeof COLUMNS, unknown>): LegalVersion =>
-  ({ ...r, snapshot: (r.snapshot as SubProcessorSnapshot | null) ?? null }) as LegalVersion;
+  ({
+    ...r,
+    snapshot: r.snapshot ? normalizeSnapshot(r.snapshot as SubProcessorSnapshot) : null,
+  }) as LegalVersion;
 
 /** Every version, oldest first (a small platform table). */
 export async function allVersions(tx: Tx, document?: LegalDocument): Promise<LegalVersion[]> {

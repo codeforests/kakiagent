@@ -9,6 +9,30 @@ export function registrySnapshot(): SubProcessorSnapshot {
   };
 }
 
+/**
+ * The snapshot with its fields in a fixed order: jsonb stores object keys in its own order, so
+ * a stored snapshot must be rebuilt before it is compared or shown.
+ */
+export function normalizeSnapshot(s: SubProcessorSnapshot): SubProcessorSnapshot {
+  return {
+    subProcessors: s.subProcessors.map(({ name, service, purpose, location, dataAtRest }) => ({
+      name,
+      service,
+      purpose,
+      location,
+      dataAtRest,
+    })),
+    transfers: s.transfers.map(({ data, from, to, purpose, safeguard, retention }) => ({
+      data,
+      from,
+      to,
+      purpose,
+      safeguard,
+      retention,
+    })),
+  };
+}
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -31,7 +55,10 @@ export function snapshotDiff(prev: SubProcessorSnapshot, next: SubProcessorSnaps
     if (fields.length > 0) changed.push({ name: s.name, fields });
   }
   const removed = prev.subProcessors.filter((s) => !after.has(s.name)).map((s) => s.name);
-  const transfersChanged = !same(prev.transfers, next.transfers);
+  const transfersChanged = !same(
+    normalizeSnapshot(prev).transfers,
+    normalizeSnapshot(next).transfers,
+  );
   const newTransfer = next.transfers.some(
     (t) => !prev.transfers.some((p) => p.data === t.data && p.to === t.to),
   );
@@ -49,5 +76,5 @@ export function snapshotDiff(prev: SubProcessorSnapshot, next: SubProcessorSnaps
 
 /** True when nothing differs at all (409 `no_changes`). */
 export function snapshotsEqual(a: SubProcessorSnapshot, b: SubProcessorSnapshot): boolean {
-  return same(a, b);
+  return same(normalizeSnapshot(a), normalizeSnapshot(b));
 }

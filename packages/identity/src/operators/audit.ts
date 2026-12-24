@@ -52,6 +52,13 @@ const reason = (v: unknown) =>
 const method = (v: unknown) => v === 'totp' || v === 'recovery';
 const incidentRef = (v: unknown) => typeof v === 'string' && /^INC-\d{4}-\d{3,}$/.test(v);
 const incident = { incidentId: uuid, ref: incidentRef };
+const legal = {
+  versionId: uuid,
+  document: oneOf(['tos', 'aup', 'dpa', 'subprocessors']),
+  version: (v: unknown) => typeof v === 'string' && /^[a-z0-9][a-z0-9_.:-]{0,63}$/.test(v),
+  material: (v: unknown) => typeof v === 'boolean',
+  notices: (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0,
+};
 const note = (v: unknown) => typeof v === 'string' && v.length >= 1 && v.length <= NOTE_MAX;
 
 /** Allowed detail keys per action: required keys first, then optional ones. */
@@ -117,6 +124,9 @@ const SHAPES: Partial<
   'incident.notice_queued': {
     required: { ...incident, kind: oneOf(['initial', 'update']), noticeId: uuid },
   },
+  // FEAT-073 §3: the version and codes only, never its text.
+  'legal.published': { required: legal },
+  'legal.withdrawn': { required: legal },
   'incident.noted': { required: incident },
 };
 

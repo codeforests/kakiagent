@@ -5127,6 +5127,14 @@ export const OPS_ERRORS = [
   'not_affected',
   'tenant_not_found',
   'no_support_email',
+  // FEAT-073 §3: legal document versions (no_support_email above applies too).
+  'version_exists',
+  'version_scheduled',
+  'no_changes',
+  'effective_too_soon',
+  'effective_in_past',
+  'unsupported_characters',
+  'not_scheduled',
 ] as const;
 export type OpsErrorCode = (typeof OPS_ERRORS)[number];
 
