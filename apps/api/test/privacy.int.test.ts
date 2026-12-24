@@ -76,8 +76,12 @@ describe('privacy settings (FEAT-058)', () => {
     });
     expect(body.documents.subProcessors.length).toBeGreaterThan(0);
     expect(body.documents.transfers.length).toBeGreaterThan(0);
-    expect(body.terms.map((t: { document: string }) => t.document)).toEqual(['tos', 'aup', 'dpa']);
-    expect(body.terms[0].acceptedVersion).toEqual(expect.any(String));
+    expect(body.terms.documents.map((t: { document: string }) => t.document)).toEqual([
+      'tos',
+      'aup',
+      'dpa',
+    ]);
+    expect(body.terms.documents[0].accepted.version).toEqual(expect.any(String));
     expect((await config()).json().privacyNoticeUrl).toBeNull();
   });
 

@@ -122,6 +122,7 @@ import { FactNotFound, ForbiddenError, registerFactRoutes } from './facts.js';
 import { movedReply, registerHandoffRoutes, registerWidgetHandoffRoute } from './handoff.js';
 import { handoffOptions } from '@kaki/channels/handoff';
 import { visitorTrackingMode } from '@kaki/channels/tracking';
+import { registerLegalRoutes } from './legal.js';
 import { registerPrivacyRoutes, retentionErrorReply } from './privacy.js';
 import { registerRuleRoutes, rulesErrorReply } from './rules.js';
 import { registerOperatorRoutes } from './operator.js';
@@ -810,6 +811,7 @@ export async function buildApp(deps: Deps) {
   registerCoverageRoutes(app, deps, sessionFrom);
   registerWidgetRoutes(app, deps, sessionFrom);
   registerPrivacyRoutes(app, deps, sessionFrom);
+  registerLegalRoutes(app, deps, sessionFrom);
   registerChannelRoutes(app, deps, sessionFrom);
   registerEmailChannelRoutes(app, deps, sessionFrom);
   registerTelegramChannelRoutes(app, deps, sessionFrom);

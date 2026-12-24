@@ -558,7 +558,7 @@ export function DocumentsSection({
       </h2>
       <p className="privacy-lede">
         KakiAgent processes your visitors' data for you. These are the services we use and where
-        data is processed. Updated {formatDay(documents.updatedOn)}.
+        data is processed. Updated {formatDay(documents.effectiveOn)}.
       </p>
       <p className="privacy-statement">
         {CHECK}
@@ -640,19 +640,20 @@ export function TermsSection({ data }: { data: PrivacySettingsResponse }) {
         Terms you accepted
       </h2>
       <ul className="privacy-terms">
-        {data.terms.map((t) => {
-          const newer = t.acceptedVersion !== t.currentVersion;
+        {data.terms.documents.map((t) => {
+          // FEAT-073 backend: mapped from TermsStatus; the UI session (T8) replaces this section.
+          const newer = t.toAccept !== null;
           return (
             <li key={t.document}>
               <span>
                 {t.title}
-                {t.acceptedVersion && t.acceptedAt
-                  ? ` · version ${t.acceptedVersion} · accepted ${formatDay(t.acceptedAt)}`
+                {t.accepted
+                  ? ` · version ${t.accepted.version} · accepted ${formatDay(t.accepted.acceptedAt)}`
                   : ' · not accepted yet'}
               </span>
               {newer && (
                 <>
-                  <span className="chip chip--warning">New version {t.currentVersion}</span>
+                  <span className="chip chip--warning">New version {t.toAccept?.version}</span>
                   <p className="privacy-saved">
                     You'll be asked to accept it the next time you sign in.
                   </p>

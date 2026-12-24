@@ -9,12 +9,15 @@ import {
   type PrivacyDocuments,
   type RetentionErrorCode,
 } from '@kaki/contracts';
-import { desc, eq, schema, withTenant, type Tx } from '@kaki/db';
+import { eq, schema, withTenant, type Tx } from '@kaki/db';
 import {
   dataFlowPdf,
   DEFAULT_PURPOSE,
-  DOCUMENTS_UPDATED_ON,
   dpaPdf,
+  effectiveOn,
+  legalVersions,
+  snapshotDiff,
+  termsStatus,
   getPrivacySettings,
   NOTICE_CSS,
   noticeSections,
@@ -28,14 +31,12 @@ import {
   saveRetention,
   savePrivacyNotice,
   savePurposeStatement,
-  SUB_PROCESSORS,
-  TRANSFERS,
   visitorPrivacy,
   type PrivacySettings,
   type WordingRef,
   wouldShorten,
 } from '@kaki/governance';
-import { can, CURRENT_TERMS, requireReauth, TERMS_DOCUMENTS } from '@kaki/identity';
+import { can, requireReauth, type Role } from '@kaki/identity';
 import { getBusinessProfile, resolveWidgetKey, sgDay } from '@kaki/tenancy';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -52,17 +53,33 @@ export const NOTICE_HEADERS = {
   'x-content-type-options': 'nosniff',
 };
 
-const DOCUMENTS: PrivacyDocuments = {
-  updatedOn: DOCUMENTS_UPDATED_ON,
-  dpaVersion: CURRENT_TERMS.dpa.version,
-  subProcessors: SUB_PROCESSORS.map((s) => ({ ...s })),
-  transfers: TRANSFERS.map((t) => ({ ...t })),
-};
+/**
+ * The sub-processor list and DPA in effect at `now`, with a scheduled list's change (FEAT-073
+ * §3, D8). Published legal text is public, so any zone reads it.
+ */
+export async function privacyDocuments(tx: Tx, now: Date) {
+  const v = await legalVersions(tx, now);
+  const sp = v.subprocessors;
+  const snapshot = sp.current.snapshot!;
+  const documents: PrivacyDocuments = {
+    version: sp.current.version,
+    effectiveOn: effectiveOn(sp.current),
+    dpaVersion: v.dpa.current.version,
+    subProcessors: snapshot.subProcessors,
+    transfers: snapshot.transfers,
+    upcoming: sp.scheduled?.snapshot
+      ? {
+          version: sp.scheduled.version,
+          effectiveOn: effectiveOn(sp.scheduled),
+          diff: snapshotDiff(snapshot, sp.scheduled.snapshot),
+          subProcessors: sp.scheduled.snapshot.subProcessors,
+          transfers: sp.scheduled.snapshot.transfers,
+        }
+      : null,
+  };
+  return { documents, list: sp.current, dpa: v.dpa.current };
+}
 
-const PDFS = {
-  'data-flow.pdf': () => dataFlowPdf(),
-  'dpa.pdf': () => dpaPdf({ dpaVersion: CURRENT_TERMS.dpa.version }),
-} as const;
 const DocParams = z.object({ doc: z.enum(['data-flow.pdf', 'dpa.pdf']) });
 
 const RETENTION_STATUS: Record<RetentionErrorCode, number> = {
@@ -93,25 +110,6 @@ export function noticeCss(): string {
 
 const refOf = (w: WordingRef) => ({ seq: w.seq, savedAt: w.createdAt.toISOString() });
 
-async function latestTerms(tx: Tx, tenantId: string) {
-  const { termsAcceptances: t } = schema;
-  const rows = await tx
-    .select({ document: t.document, version: t.version, acceptedAt: t.acceptedAt })
-    .from(t)
-    .where(eq(t.tenantId, tenantId))
-    .orderBy(desc(t.acceptedAt));
-  return TERMS_DOCUMENTS.map((document) => {
-    const latest = rows.find((r) => r.document === document);
-    return {
-      document,
-      title: CURRENT_TERMS[document].title,
-      currentVersion: CURRENT_TERMS[document].version,
-      acceptedVersion: latest?.version ?? null,
-      acceptedAt: latest?.acceptedAt.toISOString() ?? null,
-    };
-  });
-}
-
 /**
  * The privacy routes (GOV-14, GOV-07, GOV-11, LED-02; FEAT-058 §3, §5.2): the dashboard's
  * Privacy and data settings (Owner and Admin), its PDFs, and the public hosted notice.
@@ -122,8 +120,10 @@ export function registerPrivacyRoutes(
   sessionFrom: (req: FastifyRequest) => Promise<TenantSession>,
 ) {
   const { dashboardDb, visitorDb, config } = deps;
+  const clock = deps.now ?? (() => new Date());
   const css = noticeCss();
-  const pdfCache = new Map<keyof typeof PDFS, Promise<Uint8Array>>();
+  // Keyed by document and the version ids it is drawn from (D8), so a new version draws anew.
+  const pdfCache = new Map<string, Promise<Uint8Array>>();
 
   async function manager(req: FastifyRequest) {
     const s = await sessionFrom(req);
@@ -131,8 +131,9 @@ export function registerPrivacyRoutes(
     return s;
   }
 
-  async function response(tx: Tx, tenantId: string, settings: PrivacySettings) {
-    const profile = await getBusinessProfile(tx, tenantId, sgDay(new Date()));
+  async function response(tx: Tx, tenantId: string, role: Role, settings: PrivacySettings) {
+    const now = clock();
+    const profile = await getBusinessProfile(tx, tenantId, sgDay(now));
     const [tenant] = await tx
       .select({ widgetKey: schema.tenants.widgetKey })
       .from(schema.tenants)
@@ -170,15 +171,15 @@ export function registerPrivacyRoutes(
         },
       },
       readiness: await privacyReadiness(tx, tenantId),
-      documents: DOCUMENTS,
-      terms: await latestTerms(tx, tenantId),
+      documents: (await privacyDocuments(tx, now)).documents,
+      terms: await termsStatus(tx, tenantId, now, can(role, 'terms.accept')),
     });
   }
 
   app.get('/api/v1/settings/privacy', async (req) => {
     const s = await manager(req);
     return withTenant(dashboardDb, s.tenantId, async (tx) =>
-      response(tx, s.tenantId, await getPrivacySettings(tx, s.tenantId)),
+      response(tx, s.tenantId, s.role, await getPrivacySettings(tx, s.tenantId)),
     );
   });
 
@@ -192,7 +193,7 @@ export function registerPrivacyRoutes(
         version,
         notice,
       });
-      return response(tx, s.tenantId, saved);
+      return response(tx, s.tenantId, s.role, saved);
     });
   });
 
@@ -206,7 +207,7 @@ export function registerPrivacyRoutes(
         version,
         purpose,
       });
-      return response(tx, s.tenantId, saved);
+      return response(tx, s.tenantId, s.role, saved);
     });
   });
 
@@ -215,15 +216,24 @@ export function registerPrivacyRoutes(
     const parsed = DocParams.safeParse(req.params);
     if (!parsed.success) return reply.code(404).send({ error: 'not_found', message: 'Not found' });
     const { doc } = parsed.data;
-    // The registry is static, so each PDF is made once per process.
-    let pdf = pdfCache.get(doc);
-    if (!pdf) pdfCache.set(doc, (pdf = PDFS[doc]()));
+    const { list, dpa } = await dashboardDb.db.transaction((tx) => privacyDocuments(tx, clock()));
+    const src = { snapshot: list.snapshot!, updatedOn: effectiveOn(list) };
+    const key = `${doc}:${list.id}:${dpa.id}`;
+    let pdf = pdfCache.get(key);
+    if (!pdf)
+      pdfCache.set(
+        key,
+        (pdf =
+          doc === 'dpa.pdf'
+            ? dpaPdf({ ...src, dpaVersion: dpa.version, dpaBody: dpa.body })
+            : dataFlowPdf(src)),
+      );
     const bytes = await pdf;
     return reply
       .header('content-type', 'application/pdf')
       .header(
         'content-disposition',
-        `attachment; filename="kakiagent-${doc.replace('.pdf', '')}-${DOCUMENTS_UPDATED_ON}.pdf"`,
+        `attachment; filename="kakiagent-${doc.replace('.pdf', '')}-${src.updatedOn}.pdf"`,
       )
       .header('cache-control', 'private, no-store')
       .send(Buffer.from(bytes));
@@ -289,11 +299,15 @@ export function registerPrivacyRoutes(
     const { key } = req.params as { key: string };
     const install = await resolveWidgetKey(visitorDb, key);
     if (!install || install.status !== 'active') return notAvailable(reply);
-    const [v, retention] = await withTenant(
+    const [v, retention, docs] = await withTenant(
       visitorDb,
       install.tenantId,
       async (tx) =>
-        [await visitorPrivacy(tx), await retentionPeriods(tx, install.tenantId)] as const,
+        [
+          await visitorPrivacy(tx),
+          await retentionPeriods(tx, install.tenantId),
+          await privacyDocuments(tx, clock()),
+        ] as const,
     );
     if (!v || v.notice?.mode !== 'template' || !v.noticeSavedAt) return notAvailable(reply);
     const html = renderNoticeHtml(
@@ -304,6 +318,7 @@ export function registerPrivacyRoutes(
         purpose: v.purpose?.purpose.en ?? DEFAULT_PURPOSE.en,
         savedAt: v.noticeSavedAt,
         retention,
+        snapshot: docs.list.snapshot!,
       }),
       css,
     );
