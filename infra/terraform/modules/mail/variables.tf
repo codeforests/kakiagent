@@ -41,3 +41,8 @@ variable "inbound_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "incident_runbook_url" {
+  description = "The incident runbook, appended to every alarm description (GOV-10; FEAT-072 §5.5)."
+  type        = string
+}

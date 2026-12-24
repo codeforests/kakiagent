@@ -42,7 +42,7 @@ resource "aws_sesv2_email_identity_mail_from_attributes" "this" {
 
 resource "aws_cloudwatch_metric_alarm" "bounce_rate" {
   alarm_name          = "${var.name}-ses-bounce-rate"
-  alarm_description   = "SES bounce rate above ${var.bounce_rate_threshold * 100}% (NFR-18)."
+  alarm_description   = "SES bounce rate above ${var.bounce_rate_threshold * 100}% (NFR-18). Runbook: ${var.incident_runbook_url}"
   namespace           = "AWS/SES"
   metric_name         = "Reputation.BounceRate"
   statistic           = "Maximum"
