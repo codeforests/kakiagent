@@ -100,3 +100,52 @@ describe('operator audit detail shapes (FEAT-070 §5.3)', () => {
       expect(() => assertOperatorAudit(e as never), JSON.stringify(e)).toThrow(OperatorAuditError);
   });
 });
+
+describe('incident operator audit shapes (FEAT-072 §3)', () => {
+  const incidentId = '1a1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
+  const base = { incidentId, ref: 'INC-2026-001' };
+  it('accepts ids and codes', () => {
+    for (const e of [
+      { actor: 'operator', operatorId: op, action: 'incident.recorded', detail: base },
+      {
+        actor: 'operator',
+        operatorId: op,
+        action: 'incident.status_changed',
+        detail: { ...base, status: 'closed', outcome: 'breach' },
+      },
+      {
+        actor: 'operator',
+        operatorId: op,
+        action: 'incident.tenant_assessed',
+        tenantId: tenant,
+        detail: { ...base, state: 'affected' },
+      },
+      {
+        actor: 'operator',
+        operatorId: op,
+        action: 'incident.notice_queued',
+        tenantId: tenant,
+        detail: { ...base, kind: 'initial', noticeId: incidentId },
+      },
+    ] as const)
+      expect(() => assertOperatorAudit(e), e.action).not.toThrow();
+  });
+  it('rejects text, a missing tenant and a bad ref', () => {
+    for (const e of [
+      {
+        actor: 'operator',
+        operatorId: op,
+        action: 'incident.recorded',
+        detail: { ...base, title: 'Leak' },
+      },
+      { actor: 'operator', operatorId: op, action: 'incident.tenant_added', detail: base },
+      {
+        actor: 'operator',
+        operatorId: op,
+        action: 'incident.noted',
+        detail: { incidentId, ref: 'S8812345A' },
+      },
+    ])
+      expect(() => assertOperatorAudit(e as never), JSON.stringify(e)).toThrow(OperatorAuditError);
+  });
+});

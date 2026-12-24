@@ -36,6 +36,10 @@ const TENANT_ACTIONS: readonly OpsAuditAction[] = [
   'support.session_ended',
   'support.viewed',
   'alert.acknowledged',
+  // FEAT-072: the incident actions about one tenant.
+  'incident.tenant_added',
+  'incident.tenant_assessed',
+  'incident.notice_queued',
 ];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (v: unknown) => typeof v === 'string' && UUID_RE.test(v);
@@ -46,6 +50,8 @@ const plan = (v: unknown) =>
 const reason = (v: unknown) =>
   typeof v === 'string' && (schema.SUSPEND_REASONS as readonly string[]).includes(v);
 const method = (v: unknown) => v === 'totp' || v === 'recovery';
+const incidentRef = (v: unknown) => typeof v === 'string' && /^INC-\d{4}-\d{3,}$/.test(v);
+const incident = { incidentId: uuid, ref: incidentRef };
 const note = (v: unknown) => typeof v === 'string' && v.length >= 1 && v.length <= NOTE_MAX;
 
 /** Allowed detail keys per action: required keys first, then optional ones. */
@@ -87,9 +93,31 @@ const SHAPES: Partial<
   'alert.acknowledged': {
     required: {
       alertId: uuid,
-      kind: oneOf(['spend_spike', 'conversation_limit', 'message_limit', 'automation_suspect']),
+      kind: oneOf([
+        'spend_spike',
+        'conversation_limit',
+        'message_limit',
+        'automation_suspect',
+        'incident_notice_due',
+        'incident_notice_failed',
+      ]),
     },
   },
+  // FEAT-072 §3: the incident and codes only, never the operator's text.
+  'incident.recorded': { required: incident },
+  'incident.updated': { required: incident },
+  'incident.status_changed': {
+    required: { ...incident, status: oneOf(['assessing', 'confirmed', 'closed']) },
+    optional: { outcome: oneOf(['breach', 'not_breach']) },
+  },
+  'incident.tenant_added': { required: incident },
+  'incident.tenant_assessed': {
+    required: { ...incident, state: oneOf(['affected', 'not_affected']) },
+  },
+  'incident.notice_queued': {
+    required: { ...incident, kind: oneOf(['initial', 'update']), noticeId: uuid },
+  },
+  'incident.noted': { required: incident },
 };
 
 /** Throws `OperatorAuditError` unless the entry has §5.3's shape. */

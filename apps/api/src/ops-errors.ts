@@ -38,4 +38,24 @@ export const OPS_ERRORS: Record<OpsErrorCode, { status: number; message: string 
   area_not_granted: { status: 403, message: 'This area was not included in the grant.' },
   // FEAT-010 §3, D12.
   tenant_deleting: { status: 409, message: 'The tenant is scheduled for deletion.' },
+  // FEAT-072 §3: the security incident register.
+  stale: {
+    status: 409,
+    message: 'Someone else changed this incident. Reload to see their changes.',
+  },
+  incident_closed: { status: 409, message: 'This incident is closed.' },
+  tenants_pending: {
+    status: 409,
+    message: 'Every affected tenant needs a sent notice, and no tenant can still be possible.',
+  },
+  tenants_affected: { status: 409, message: 'An affected tenant means this was a breach.' },
+  notice_sent: { status: 409, message: 'This tenant already has a notice.' },
+  notice_pending: { status: 409, message: 'A notice to this tenant is still being sent.' },
+  no_initial: { status: 409, message: 'Send the initial notice first.' },
+  not_affected: { status: 409, message: 'Mark the tenant as affected first.' },
+  tenant_not_found: { status: 404, message: 'One of these tenants does not exist.' },
+  no_support_email: {
+    status: 409,
+    message: 'Set SUPPORT_EMAIL first: every notice names a contact.',
+  },
 };
