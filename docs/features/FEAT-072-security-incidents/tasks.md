@@ -28,3 +28,11 @@
 - [ ] T10 — Verify: full `pnpm lint`, `pnpm typecheck`, `pnpm test`; `node scripts/check-rtm.mjs FEAT-072`; `code-map.md` entries (Schema 0070, Domain tenancy `admin/incidents.ts` and governance `incidents/`, Workers `incident-notices.ts`, API `operator-incidents.ts`, Operator Incidents pages); status `developer-done`
 
 ## Verification evidence
+
+Build session 1 (backend, 2026-12-24):
+- T1: `0070_security_incidents.sql` applies; db `rls.int` 297/297 (3 new cases: tenant zones can't read the four tables, app_operator can't rewrite events/notices/ref, owner can't UPDATE/DELETE events, `incident_next_ref` per SGT year, outbox-only `incident_notices_due`); contracts `incidents.test.ts` mirrors the 0070 checks.
+- T2: api `incidents.int` (record + ref + masking, assess/stale/forward-only/closed, tenants possible→affected with confirmed_at kept, closing rules, overdue/nextDueAt, audit ids and codes only).
+- T3: governance `incidents/notice.test.ts` 3/3; api `incidents.int` preview (own figures only, missing facts, recipient count), queue (403 without step-up, frozen body, `notice_pending`, `no_initial`, `notice_sent`, `no_support_email`): 8/8.
+- T4: governance `incident-send.int` 4/4 (recipients Owner+Admins only, chain `incident.notified`, backoff 1/5 min, fail at 24 h + one alert, zero recipients retries, due alert at 12 h not 11 h 59, once, not after a send); `abuse/email.test.ts` 3/3; scheduler `incident-notices.test.ts` 2/2.
+- T5: `terraform validate` + `terraform test` 4/4 (bounce alarm description ends with the runbook URL); `docs/operations/incident-runbook.md`.
+- Also run: db integration 310/310, api `operator.int` 13/13, tenancy `admin.int` 7/7, `pnpm format:check`, lint on the touched packages.

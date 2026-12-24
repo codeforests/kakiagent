@@ -1077,10 +1077,12 @@ describe('identity zone', () => {
       // FEAT-062: export_team() reads this tenant's members' names and emails through the
       // NOLOGIN owner of that function; no other login role reads users directly.
       // FEAT-070: ops_tenant() shows the Owners' names and emails to operators (D6).
+      // FEAT-072: incident_notice_recipients() reads the Owner and Admin emails for a notice at
+      // send time (outbox zone); only the count is stored.
       {
         table: 'users',
         forced: true,
-        roles: ['app_identity', 'kaki_export_team', 'kaki_ops_read'],
+        roles: ['app_identity', 'kaki_export_team', 'kaki_incidents', 'kaki_ops_read'],
       },
     ]);
   });
