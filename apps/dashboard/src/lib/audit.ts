@@ -205,6 +205,7 @@ export const EVENT_TEXT: Record<string, string> = {
   'kb_source.created': 'Source added',
   'kb_source.deleted': 'Source deleted',
   'kb_source.import_confirmed': 'Import confirmed',
+  'incident.notified': 'Security incident notice sent to the Owner and Admins',
   'kb_source.parsed': 'Source read',
   'kb_source.promoted': 'Source facts added',
   'kb_source.retried': 'Source retried',
@@ -283,6 +284,11 @@ const PAYLOAD_TEXT: Record<string, (p: Record<string, unknown>) => string | null
       ? `Chose what stays on after the plan change (${sources} sources, ${channels} channels kept)`
       : null;
   },
+  // FEAT-072: the ref is stored lower-cased (codes only in the chain); shown as on the notice.
+  'incident.notified': (p) =>
+    typeof p.ref === 'string' && /^inc-\d{4}-\d{3,}$/.test(p.ref)
+      ? `Security incident notice sent to the Owner and Admins (${p.ref.toUpperCase()})`
+      : null,
   'plan.downgrade_applied': (p) => {
     const sources = numberOf(p.pausedSources);
     const channels = numberOf(p.pausedChannels);
