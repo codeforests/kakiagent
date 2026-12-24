@@ -175,7 +175,7 @@ test('the owner sees where data goes and downloads both PDFs', async ({ page }) 
     expect(bytes.length).toBeGreaterThan(500);
     expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
   }
-  await expect(page.getByRole('region', { name: 'Terms you accepted' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Terms', exact: true })).toBeVisible();
 });
 
 test('an Agent sees that only Owners and Admins can change privacy settings', async ({ page }) => {
