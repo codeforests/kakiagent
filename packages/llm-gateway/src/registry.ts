@@ -78,7 +78,11 @@ const FREE: PriceTable = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
  * the small model; complex replies and extraction on the large one. A free tier is
  * priced at zero unless prices are configured, so the cost governor stays idle.
  */
-export function openAiCompatRegistry(models: TierModels, prices: TierPrices = {}): ModelRegistry {
+export function openAiCompatRegistry(
+  models: TierModels,
+  prices: TierPrices = {},
+  embed?: { modelId: string; price: number },
+): ModelRegistry {
   const large = models.large ?? models.small;
   const judge = models.judge ?? large;
   const price = (tier: keyof TierModels): PriceTable => {
@@ -100,7 +104,13 @@ export function openAiCompatRegistry(models: TierModels, prices: TierPrices = {}
     mine: at(models.small, 'small'),
     summarise: at(models.small, 'small'),
     judge: at(judge, 'judge'),
-    // No embedder on this route yet: the local one stands in, as with anthropic-dev.
-    embed: { provider: 'fake', modelId: 'fake-embed', price: PRICES.embed },
+    // The endpoint's own embedder when configured (ADR-026); else the local one stands in.
+    embed: embed
+      ? {
+          provider: 'openai-compat',
+          modelId: embed.modelId,
+          price: { input: embed.price, cacheWrite: 0, cacheRead: 0, output: 0 },
+        }
+      : { provider: 'fake', modelId: 'fake-embed', price: PRICES.embed },
   };
 }

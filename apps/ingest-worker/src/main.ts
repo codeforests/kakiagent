@@ -55,6 +55,8 @@ const config = loadConfig(
       EXPORT_DATABASE_URL: z.string().startsWith('postgres'),
       /** Pages fetched at once per source, and pages extracted at once (ADR-018 d4). */
       CRAWL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+      /** Close Chromium after this long unused (ADR-026 droplet: 60000); 0 keeps it open. */
+      CHROMIUM_IDLE_CLOSE_MS: z.coerce.number().int().min(0).default(0),
       EXTRACT_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
       /** One below the queue's maxReceiveCount (6), so a source never stays processing. */
       INGEST_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
@@ -113,6 +115,7 @@ const llm = gatewayFromEnv(config, {
 });
 const browser = chromiumFetchers({
   executablePath: config.CHROMIUM_EXECUTABLE_PATH,
+  idleCloseMs: config.CHROMIUM_IDLE_CLOSE_MS,
   allowPrivate: dev && config.CRAWL_ALLOW_PRIVATE_HOSTS,
   hostMap: dev ? parseHostMap(config.CRAWL_HOST_MAP) : new Map(),
 });

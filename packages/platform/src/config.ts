@@ -48,8 +48,9 @@ const tierPrice = z.object({
 
 /**
  * The model provider (ADR-007 decision 5). `fake` until real-model access (M1.5);
- * `anthropic-dev` and `openai-compat` carry TEST DATA ONLY (architecture Q1) until a
- * provider route passes the AGT-14 gate and C2/GOV-07/GOV-11 for production.
+ * `anthropic-dev` carries TEST DATA ONLY (architecture Q1). `openai-compat` with OpenAI
+ * runs the single-droplet MVP (ADR-026), with the AGT-14 and C2/GOV-07/GOV-11 gates
+ * deferred until before the prod trigger.
  * `openai-compat` is any Chat Completions endpoint (NVIDIA API catalog, DeepSeek,
  * OpenRouter, a vLLM server …), named by its base URL and one model per tier.
  */
@@ -77,6 +78,13 @@ const llm = z.object({
       judge: tierPrice.optional(),
     }),
   ),
+  /**
+   * `openai-compat`: the endpoint's embedding model, e.g. `text-embedding-3-small` (ADR-026).
+   * Unset: the local fake embedder, which is not semantic.
+   */
+  LLM_EMBED_MODEL: optionalString,
+  /** USD per million input tokens for LLM_EMBED_MODEL; zero when unset. */
+  LLM_EMBED_PRICE: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().min(0).optional()),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
   LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
 });

@@ -54,6 +54,10 @@ export interface OpenAiCompatConfig {
   extraBody?: Record<string, unknown> | undefined;
   timeoutMs?: number | undefined;
   maxRetries?: number | undefined;
+  /** The endpoint's embedding model (ADR-026); unset keeps the fake embedder. */
+  embedModel?: string | undefined;
+  /** USD per million input tokens for `embedModel`. */
+  embedPrice?: number | undefined;
 }
 
 /** Builds the gateway from role config. `fake` is the default until real-model access (M1.5). */
@@ -84,7 +88,11 @@ export function gatewayFromConfig(cfg: {
       );
     }
     return createGateway(
-      openAiCompatRegistry({ ...c.models, small }, c.prices),
+      openAiCompatRegistry(
+        { ...c.models, small },
+        c.prices,
+        c.embedModel ? { modelId: c.embedModel, price: c.embedPrice ?? 0 } : undefined,
+      ),
       [
         createOpenAiCompatProvider({
           baseUrl: c.baseUrl,
@@ -123,6 +131,8 @@ export function gatewayFromEnv(
       extraBody: env.LLM_EXTRA_BODY,
       timeoutMs: env.LLM_TIMEOUT_MS,
       maxRetries: env.LLM_MAX_RETRIES,
+      embedModel: env.LLM_EMBED_MODEL,
+      embedPrice: env.LLM_EMBED_PRICE,
     },
     ...extras,
   });

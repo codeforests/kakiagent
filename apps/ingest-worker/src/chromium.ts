@@ -7,7 +7,7 @@ import {
   type Resolver,
 } from '@kaki/kb';
 import type { LiveTheme } from '@kaki/channels/theme';
-import { chromium, errors, type Browser, type Route } from 'playwright-core';
+import { chromium, errors, type Browser, type BrowserContext, type Route } from 'playwright-core';
 import { z } from 'zod';
 
 export interface ChromiumOptions {
@@ -22,6 +22,11 @@ export interface ChromiumOptions {
   hostMap?: ReadonlyMap<string, string>;
   /** The page load cap (design §5.2: 15 s), network idle included. */
   pageTimeoutMs?: number;
+  /**
+   * Close the browser once no crawl or probe has used it for this long (ADR-026: the
+   * single-droplet MVP gives Chromium's memory back between crawls). 0 keeps it open.
+   */
+  idleCloseMs?: number;
 }
 
 /** What one page's text, title and links read as in the browser. */
@@ -40,6 +45,8 @@ export interface ChromiumFetchers {
   /** Opens a site's page and runs the widget's theme detection there (FEAT-032 §5.4). */
   probeTheme(url: string, script: string): Promise<ThemeProbeResult>;
   healthy(): boolean;
+  /** Whether a browser is launched (or launching); false after an idle close. */
+  running(): boolean;
   close(): Promise<void>;
 }
 
@@ -70,6 +77,27 @@ export function chromiumFetchers(opts: ChromiumOptions = {}): ChromiumFetchers {
   const hostMap = process.env.KAKI_BUILD !== 'production' ? (opts.hostMap ?? new Map()) : new Map();
   let browser: Promise<Browser> | null = null;
   let connected = false;
+  let active = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const idleCloseMs = opts.idleCloseMs ?? 0;
+
+  /** Marks the browser in use; `release` starts the idle timer once nothing uses it. */
+  const acquire = () => {
+    active++;
+    clearTimeout(idleTimer);
+  };
+  const release = () => {
+    active = Math.max(0, active - 1);
+    if (active > 0 || idleCloseMs <= 0 || !browser) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (active > 0 || !browser) return;
+      const b = browser;
+      browser = null;
+      void b.then((x) => x.close()).catch(() => undefined);
+    }, idleCloseMs);
+    idleTimer.unref?.();
+  };
 
   const launch = () => {
     browser ??= chromium
@@ -101,14 +129,21 @@ export function chromiumFetchers(opts: ChromiumOptions = {}): ChromiumFetchers {
   };
 
   const open: PageFetcherFactory = async ({ hosts }) => {
-    const context = await (
-      await launch()
-    ).newContext({
-      userAgent: BOT_USER_AGENT,
-      javaScriptEnabled: true,
-      serviceWorkers: 'block',
-      acceptDownloads: false,
-    });
+    acquire();
+    let context: BrowserContext;
+    try {
+      context = await (
+        await launch()
+      ).newContext({
+        userAgent: BOT_USER_AGENT,
+        javaScriptEnabled: true,
+        serviceWorkers: 'block',
+        acceptDownloads: false,
+      });
+    } catch (err) {
+      release();
+      throw err;
+    }
     const guarded = new Map<string, Promise<boolean>>();
     const isAllowed = (host: string) => {
       let p = guarded.get(host);
@@ -247,7 +282,11 @@ export function chromiumFetchers(opts: ChromiumOptions = {}): ChromiumFetchers {
     const fetcher: PageFetcher = {
       robots,
       page,
-      close: () => context.close().catch(() => undefined),
+      close: () =>
+        context
+          .close()
+          .catch(() => undefined)
+          .finally(release),
     };
     return fetcher;
   };
@@ -259,15 +298,22 @@ export function chromiumFetchers(opts: ChromiumOptions = {}): ChromiumFetchers {
    * the page (not a script tag, so the page's CSP can't block it) and its result checked.
    */
   async function probeTheme(url: string, script: string): Promise<ThemeProbeResult> {
-    const context = await (
-      await launch()
-    ).newContext({
-      userAgent: BOT_USER_AGENT,
-      javaScriptEnabled: true,
-      serviceWorkers: 'block',
-      acceptDownloads: false,
-      colorScheme: 'light',
-    });
+    acquire();
+    let context: BrowserContext;
+    try {
+      context = await (
+        await launch()
+      ).newContext({
+        userAgent: BOT_USER_AGENT,
+        javaScriptEnabled: true,
+        serviceWorkers: 'block',
+        acceptDownloads: false,
+        colorScheme: 'light',
+      });
+    } catch (err) {
+      release();
+      throw err;
+    }
     const guarded = new Map<string, Promise<boolean>>();
     const isAllowed = (host: string) => {
       let p = guarded.get(host);
@@ -354,6 +400,7 @@ export function chromiumFetchers(opts: ChromiumOptions = {}): ChromiumFetchers {
       return { ok: false, failure: 'unreachable' };
     } finally {
       await context.close().catch(() => undefined);
+      release();
     }
   }
 
@@ -361,7 +408,9 @@ export function chromiumFetchers(opts: ChromiumOptions = {}): ChromiumFetchers {
     open,
     probeTheme,
     healthy: () => browser === null || connected,
+    running: () => browser !== null,
     async close() {
+      clearTimeout(idleTimer);
       const b = await browser?.catch(() => null);
       browser = null;
       await b?.close();
