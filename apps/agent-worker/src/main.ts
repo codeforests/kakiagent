@@ -62,6 +62,8 @@ const config = loadConfig(
       /** SES replaces our Message-ID with `<id>@<this>` (FEAT-036 §8; checked at MD). */
       SES_MESSAGE_ID_DOMAIN: z.string().min(3).default('ap-southeast-1.amazonses.com'),
       HEALTH_PORT: envSchemas.port.default(3002),
+      /** The health server's address, e.g. 127.0.0.1 on the droplet (ADR-028); all when unset. */
+      HEALTH_HOST: z.string().optional(),
       VISITOR_DATABASE_URL: z.string().startsWith('postgres'),
       /** Opens channel credentials (FEAT-037 §5.2); the same key as the api's. */
       CHANNEL_SECRET_KEY: z
@@ -193,7 +195,11 @@ const dsrObjects = s3DsrObjectStore({
   endpoint: config.AWS_ENDPOINT_URL,
 });
 
-const health = startHealthServer(config.HEALTH_PORT, { database: () => ping(visitorDb) });
+const health = startHealthServer(
+  config.HEALTH_PORT,
+  { database: () => ping(visitorDb) },
+  config.HEALTH_HOST,
+);
 const abort = new AbortController();
 
 /**

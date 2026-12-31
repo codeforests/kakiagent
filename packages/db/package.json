@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src scripts",
     "generate": "drizzle-kit generate",
+    "build": "node ../../scripts/bundle-db.mjs",
     "setup": "tsx scripts/setup.ts",
+    "tenant:create": "tsx scripts/tenant-create.ts",
     "test": "vitest run --project unit --passWithNoTests",
     "test:integration": "vitest run --project integration",
     "test:coverage": "vitest run --coverage"

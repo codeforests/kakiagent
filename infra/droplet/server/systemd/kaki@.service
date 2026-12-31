@@ -1,0 +1,41 @@
+# One KakiAgent runtime role (ADR-001, ADR-028): kaki@api, kaki@realtime, kaki@agent-worker,
+# kaki@ingest-worker, kaki@scheduler-worker. Per-role memory is in kaki@<role>.service.d.
+[Unit]
+Description=KakiAgent %i
+After=network-online.target postgresql@16-main.service kaki-valkey.service
+Wants=network-online.target
+PartOf=kaki.target
+
+[Service]
+Type=simple
+User=kaki
+Group=kaki
+Slice=kaki.slice
+WorkingDirectory=/opt/kaki/current/apps/%i
+EnvironmentFile=/etc/kaki/kaki.env
+EnvironmentFile=/etc/kaki/%i.env
+# Chromium and npm caches want a writable home.
+Environment=HOME=/opt/kaki/shared
+ExecStart=/opt/kaki/node/bin/node --enable-source-maps $NODE_HEAP dist/main.js
+Restart=always
+RestartSec=5
+# A crash loop backs off instead of hammering the box.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Nice=5
+# Hardening: the roles only need their release, /tmp and the network.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/kaki/shared
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

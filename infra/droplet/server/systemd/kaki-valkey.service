@@ -1,0 +1,22 @@
+# Valkey for KakiAgent's realtime pub/sub and rate limits (ADR-028): 127.0.0.1:6380 only,
+# separate from any Redis or Valkey another app runs on 6379.
+[Unit]
+Description=KakiAgent Valkey
+After=network.target
+
+[Service]
+Type=simple
+User=kaki
+Group=kaki
+Slice=kaki.slice
+ExecStart=__VALKEY_BIN__ /etc/kaki/valkey.conf
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kaki/shared/valkey
+PrivateTmp=yes
+MemoryMax=96M
+
+[Install]
+WantedBy=multi-user.target

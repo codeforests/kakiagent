@@ -173,6 +173,9 @@ jobs:
       # Plans the launch and full profiles on mocked providers (ADR-023, ADR-024).
       - run: terraform test
         working-directory: infra/terraform/envs/prod
+      # The single-droplet MVP's AWS side (ADR-028).
+      - run: terraform init -backend=false -input=false && terraform validate && terraform test
+        working-directory: infra/terraform/envs/droplet
       - run: tflint --init
         env:
           GITHUB_TOKEN: ${{ github.token }}

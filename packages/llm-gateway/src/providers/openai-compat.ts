@@ -1,9 +1,12 @@
-import type {
-  GenerateRequest,
-  ModelProvider,
-  ProviderResult,
-  ProviderStreamChunk,
-  ToolCall,
+import {
+  EMBEDDING_DIMENSIONS,
+  type EmbedRequest,
+  type GenerateRequest,
+  type ModelProvider,
+  type ProviderEmbedResult,
+  type ProviderResult,
+  type ProviderStreamChunk,
+  type ToolCall,
 } from '../types.js';
 
 /** How structured output is asked for. The schema is also always written into the prompt. */
@@ -14,6 +17,11 @@ export interface OpenAiCompatOptions {
   baseUrl: string;
   apiKey: string;
   jsonMode?: JsonMode | undefined;
+  /**
+   * The output cap's field name. OpenAI's reasoning models (GPT-5 family, ADR-028) refuse
+   * `max_tokens` and take `max_completion_tokens`; most other endpoints take `max_tokens`.
+   */
+  maxTokensField?: 'max_tokens' | 'max_completion_tokens' | undefined;
   /** Provider-specific fields merged into every request body; ours win on a clash. */
   extraBody?: Record<string, unknown> | undefined;
   timeoutMs?: number | undefined;
@@ -27,20 +35,27 @@ export interface OpenAiCompatOptions {
 }
 
 /**
- * Any OpenAI Chat Completions endpoint, for development with TEST DATA ONLY
- * (architecture Q1): the NVIDIA API catalog, DeepSeek, OpenRouter, a local vLLM. A route
- * carries tenant data only after it passes AGT-14 and C2/GOV-07/GOV-11 (ADR-007 d5).
+ * Any OpenAI Chat Completions endpoint: OpenAI, DeepSeek, OpenRouter, the NVIDIA API
+ * catalog, a local vLLM. The single-droplet MVP runs tenant data on it (ADR-028: OpenAI,
+ * the owner's decision of 2026-12-31, with the AGT-14 and C2/GOV-07/GOV-11 gates of
+ * ADR-007 d5 deferred until before the prod trigger).
  * Caching is the provider's own automatic prefix caching: the request keeps ADR-007's
  * byte-stable order (system → history → tail and visitor message last), so the prefix
- * repeats. No embedding endpoint: the registry keeps `embed` on the fake embedder.
+ * repeats. Embeddings use the endpoint's `/embeddings` when LLM_EMBED_MODEL is set
+ * (OpenAI's text-embedding-3-small, shortened to 1,024 dimensions); otherwise the registry
+ * keeps `embed` on the fake embedder.
  */
 export function createOpenAiCompatProvider(opts: OpenAiCompatOptions): ModelProvider {
   const doFetch = opts.fetch ?? fetch;
   const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  const url = `${opts.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const base = opts.baseUrl.replace(/\/+$/, '');
   const maxRetries = opts.maxRetries ?? 2;
 
-  async function post(body: Record<string, unknown>): Promise<Response> {
+  async function post(
+    body: Record<string, unknown>,
+    path: '/chat/completions' | '/embeddings' = '/chat/completions',
+  ): Promise<Response> {
+    const url = `${base}${path}`;
     for (let attempt = 0; ; attempt++) {
       let res: Response | undefined;
       let error: unknown;
@@ -133,6 +148,55 @@ export function createOpenAiCompatProvider(opts: OpenAiCompatOptions): ModelProv
         },
       };
     },
+    async embed(req, providerModelId): Promise<ProviderEmbedResult> {
+      const res = await post(embeddingsParams(req, providerModelId), '/embeddings');
+      return toEmbedResult((await res.json()) as EmbeddingsResponse, req, providerModelId);
+    },
+  };
+}
+
+/** The `/embeddings` body: OpenAI-style, shortened to our 1,024 dimensions (schema.ts). */
+export function embeddingsParams(
+  req: EmbedRequest,
+  providerModelId: string,
+): Record<string, unknown> {
+  return {
+    model: providerModelId,
+    input: req.texts,
+    dimensions: EMBEDDING_DIMENSIONS,
+    encoding_format: 'float',
+  };
+}
+
+interface EmbeddingsResponse {
+  data?: { index: number; embedding: number[] }[];
+  usage?: { prompt_tokens?: number; total_tokens?: number };
+}
+
+function toEmbedResult(
+  body: EmbeddingsResponse,
+  req: EmbedRequest,
+  providerModelId: string,
+): ProviderEmbedResult {
+  const data = [...(body.data ?? [])].sort((a, b) => a.index - b.index);
+  if (data.length !== req.texts.length)
+    throw new Error(
+      `llm-gateway: openai-compat embeddings returned ${data.length} vectors for ${req.texts.length} texts`,
+    );
+  const vectors = data.map(({ embedding }) => {
+    if (embedding.length !== EMBEDDING_DIMENSIONS)
+      throw new Error(
+        `llm-gateway: openai-compat embedding has ${embedding.length} dimensions, not ${EMBEDDING_DIMENSIONS}`,
+      );
+    // Unit length, as every embedder returns (types.ts); shortened OpenAI vectors already are.
+    const norm = Math.hypot(...embedding) || 1;
+    return embedding.map((x) => x / norm);
+  });
+  return {
+    vectors,
+    provider: 'openai-compat',
+    providerModelId,
+    usage: { inputTokens: body.usage?.prompt_tokens ?? body.usage?.total_tokens ?? 0 },
   };
 }
 
@@ -140,7 +204,7 @@ export function createOpenAiCompatProvider(opts: OpenAiCompatOptions): ModelProv
 export function openAiCompatParams(
   req: GenerateRequest,
   providerModelId: string,
-  opts: Pick<OpenAiCompatOptions, 'jsonMode' | 'extraBody'> = {},
+  opts: Pick<OpenAiCompatOptions, 'jsonMode' | 'extraBody' | 'maxTokensField'> = {},
 ): Record<string, unknown> {
   const jsonMode = opts.jsonMode ?? 'json_object';
   const system = req.outputSchema
@@ -161,7 +225,7 @@ export function openAiCompatParams(
   return {
     ...opts.extraBody,
     model: providerModelId,
-    max_tokens: req.maxTokens,
+    [opts.maxTokensField ?? 'max_tokens']: req.maxTokens,
     messages,
     ...(req.tools?.length
       ? {

@@ -1,0 +1,46 @@
+# Deploys a branch to the single-droplet MVP (ADR-028) with infra/droplet/deploy.sh: builds
+# the release here, uploads it with rsync and switches over with a health check and
+# automatic rollback. Run by hand from the Actions tab (Run workflow, pick the branch).
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   DROPLET_HOST         root@<droplet IP or name>
+#   DROPLET_SSH_KEY      a private key whose public half is in the droplet's
+#                        /root/.ssh/authorized_keys (a key only for deploys)
+#   DROPLET_KNOWN_HOSTS  the output of `ssh-keyscan <droplet IP>`
+name: Deploy to droplet
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-droplet
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  deploy:
+    name: Build, upload and switch
+    runs-on: ubuntu-latest
+    environment: droplet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: SSH key
+        env:
+          SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host *\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n' > ~/.ssh/config
+      - name: Deploy
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+        run: infra/droplet/deploy.sh "$DROPLET_HOST"

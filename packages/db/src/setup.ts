@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -497,6 +498,73 @@ async function seedLeads(client: pg.ClientBase, tenantId: string): Promise<void>
         l.status === 'new' ? null : new Date(Date.now() - (l.hoursAgo - 1) * 3_600_000),
       ],
     );
+  }
+}
+
+export interface NewTenant {
+  name: string;
+  /** Lowercase letters, digits and dashes; unique. */
+  slug: string;
+  ownerEmail: string;
+  /** Sites the widget may run on, e.g. `https://brainbubblz.com`; editable later in Channels. */
+  allowedOrigins: string[];
+}
+
+/**
+ * Creates a real tenant with its Owner (ADR-028: the MVP has no self-serve sign-up yet).
+ * The tenant starts offline with onboarding at the first step, like any new business; the
+ * Owner signs in by magic link and finishes onboarding in the dashboard. Idempotent on the
+ * slug: running it again returns the existing tenant. Runs as the migration owner.
+ */
+export async function createTenant(
+  client: pg.ClientBase,
+  t: NewTenant,
+): Promise<{ tenantId: string; widgetKey: string; created: boolean }> {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/.test(t.slug))
+    throw new Error(`invalid slug "${t.slug}": use lowercase letters, digits and dashes`);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t.ownerEmail))
+    throw new Error(`invalid owner email "${t.ownerEmail}"`);
+  for (const o of t.allowedOrigins)
+    if (!/^https:\/\/[^/\s]+$/.test(o))
+      throw new Error(`invalid origin "${o}": use https://host with no path`);
+  await client.query('begin');
+  try {
+    const existing = await client.query<{ id: string; widget_key: string }>(
+      'select id, widget_key from tenants where slug = $1',
+      [t.slug],
+    );
+    if (existing.rows[0]) {
+      await client.query('commit');
+      return {
+        tenantId: existing.rows[0].id,
+        widgetKey: existing.rows[0].widget_key,
+        created: false,
+      };
+    }
+    const widgetKey = `wk_${randomBytes(18).toString('base64url')}`;
+    const tenant = await client.query<{ id: string }>(
+      `insert into tenants (slug, name, widget_key, allowed_origins) values ($1, $2, $3, $4)
+       returning id`,
+      [t.slug, t.name, widgetKey, t.allowedOrigins],
+    );
+    const tenantId = tenant.rows[0]!.id;
+    await client.query('insert into widget_settings (tenant_id) values ($1)', [tenantId]);
+    await client.query('insert into onboarding_progress (tenant_id) values ($1)', [tenantId]);
+    await client.query('insert into business_profiles (tenant_id) values ($1)', [tenantId]);
+    const user = await client.query<{ id: string }>(
+      `insert into users (email) values ($1)
+       on conflict (email) do update set email = excluded.email returning id`,
+      [t.ownerEmail.toLowerCase()],
+    );
+    await client.query(
+      `insert into memberships (tenant_id, user_id, role) values ($1, $2, 'owner')`,
+      [tenantId, user.rows[0]!.id],
+    );
+    await client.query('commit');
+    return { tenantId, widgetKey, created: true };
+  } catch (err) {
+    await client.query('rollback');
+    throw err;
   }
 }
 

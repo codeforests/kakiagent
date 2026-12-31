@@ -259,3 +259,31 @@ describe('ingest worker end to end on the fixture site (AC-2, AC-4, AC-11)', () 
     15 * 60_000,
   );
 });
+
+describe('Chromium idle close (ADR-028)', () => {
+  it('closes the browser once nothing has used it for idleCloseMs, and relaunches on demand', async () => {
+    site.variant = 'bakery';
+    const idle = chromiumFetchers({
+      executablePath,
+      resolve,
+      hostMap: parseHostMap(`${FIXTURE_DOMAIN}=${site.origin}`),
+      idleCloseMs: 200,
+    });
+    try {
+      const f = await idle.open({ hosts: HOSTS });
+      expect(idle.running()).toBe(true);
+      await new Promise((r) => setTimeout(r, 400));
+      // Still in use: an open crawl keeps the browser.
+      expect(idle.running()).toBe(true);
+      await f.close?.();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(idle.running()).toBe(false);
+      const again = await idle.open({ hosts: HOSTS });
+      const page = await again.page(`${ROOT}/js-only`);
+      expect(page.ok).toBe(true);
+      await again.close?.();
+    } finally {
+      await idle.close();
+    }
+  });
+});

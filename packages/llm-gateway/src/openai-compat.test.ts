@@ -4,10 +4,12 @@ import {
   gatewayFromConfig,
   gatewayFromEnv,
   openAiCompatRegistry,
+  type EmbedRequest,
   type GenerateRequest,
 } from './index.js';
 import {
   createOpenAiCompatProvider,
+  embeddingsParams,
   openAiCompatParams,
   stripThink,
 } from './providers/openai-compat.js';
@@ -301,9 +303,105 @@ describe('openai-compat configuration', () => {
         LLM_API_KEY: 'k',
         LLM_MODEL_SMALL: 'deepseek-ai/deepseek-v4.1-flash',
         LLM_JSON_MODE: 'json_object',
+        LLM_MAX_TOKENS_FIELD: 'max_tokens',
         LLM_TIMEOUT_MS: 60_000,
         LLM_MAX_RETRIES: 2,
       }),
     ).not.toThrow();
+  });
+});
+
+describe('openai-compat output cap field (ADR-028)', () => {
+  it('sends max_tokens by default and max_completion_tokens when configured', () => {
+    expect(openAiCompatParams(req, 'm')).toMatchObject({ max_tokens: 600 });
+    const gpt5 = openAiCompatParams(req, 'gpt-5-nano', { maxTokensField: 'max_completion_tokens' });
+    expect(gpt5).toMatchObject({ max_completion_tokens: 600 });
+    expect(gpt5).not.toHaveProperty('max_tokens');
+  });
+});
+
+describe('openai-compat embeddings (ADR-028)', () => {
+  const vec = (lead: number) => [lead, ...new Array<number>(1023).fill(0)];
+  const embedReq: EmbedRequest = {
+    texts: ['opening hours', 'cake price'],
+    purpose: 'document',
+    meta: { tenantId: 't' },
+  };
+
+  it('asks for 1,024-dimension float vectors from the configured model', () => {
+    expect(embeddingsParams(embedReq, 'text-embedding-3-small')).toEqual({
+      model: 'text-embedding-3-small',
+      input: ['opening hours', 'cake price'],
+      dimensions: 1024,
+      encoding_format: 'float',
+    });
+  });
+
+  it('routes embed to /embeddings, keeps input order, normalises and prices the tokens', async () => {
+    const f = stubFetch([
+      completion({
+        // Out of order on purpose: the provider sorts by index.
+        data: [
+          { index: 1, embedding: vec(2) },
+          { index: 0, embedding: vec(0.5) },
+        ],
+        usage: { prompt_tokens: 6, total_tokens: 6 },
+      }),
+    ]);
+    const provider = createOpenAiCompatProvider({
+      baseUrl: 'https://api.openai.example/v1',
+      apiKey: 'k',
+      fetch: f.fn,
+    });
+    const gw2 = createGateway(
+      openAiCompatRegistry(
+        { small: 'gpt-small' },
+        {},
+        { modelId: 'text-embedding-3-small', price: 0.02 },
+      ),
+      [provider],
+    );
+    const res = await gw2.embed(embedReq);
+    expect(f.urls).toEqual(['https://api.openai.example/v1/embeddings']);
+    expect(f.bodies[0]).toMatchObject({ model: 'text-embedding-3-small', dimensions: 1024 });
+    expect(res.vectors.map((v) => v[0])).toEqual([1, 1]);
+    expect(res.vectors[0]).toHaveLength(1024);
+    expect(res.provider).toBe('openai-compat');
+    expect(res.usage.inputTokens).toBe(6);
+    expect(res.costUsd).toBeCloseTo((6 * 0.02) / 1e6, 15);
+  });
+
+  it('refuses vectors of the wrong size or count', async () => {
+    const provider = (body: unknown) =>
+      createOpenAiCompatProvider({
+        baseUrl: 'https://api.openai.example/v1',
+        apiKey: 'k',
+        fetch: stubFetch([completion(body)]).fn,
+      });
+    await expect(
+      provider({
+        data: [
+          { index: 0, embedding: [1, 0] },
+          { index: 1, embedding: [0, 1] },
+        ],
+      }).embed!(embedReq, 'm'),
+    ).rejects.toThrow(/2 dimensions, not 1024/);
+    await expect(
+      provider({ data: [{ index: 0, embedding: vec(1) }] }).embed!(embedReq, 'm'),
+    ).rejects.toThrow(/1 vectors for 2 texts/);
+  });
+
+  it('puts embed on the endpoint only when a model is configured', () => {
+    expect(openAiCompatRegistry({ small: 's' }).embed.provider).toBe('fake');
+    const r = openAiCompatRegistry(
+      { small: 's' },
+      {},
+      { modelId: 'text-embedding-3-small', price: 0.02 },
+    );
+    expect(r.embed).toEqual({
+      provider: 'openai-compat',
+      modelId: 'text-embedding-3-small',
+      price: { input: 0.02, cacheWrite: 0, cacheRead: 0, output: 0 },
+    });
   });
 });

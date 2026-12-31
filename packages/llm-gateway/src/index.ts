@@ -51,9 +51,14 @@ export interface OpenAiCompatConfig {
   models?: Partial<TierModels> | undefined;
   prices?: TierPrices | undefined;
   jsonMode?: JsonMode | undefined;
+  maxTokensField?: 'max_tokens' | 'max_completion_tokens' | undefined;
   extraBody?: Record<string, unknown> | undefined;
   timeoutMs?: number | undefined;
   maxRetries?: number | undefined;
+  /** The endpoint's embedding model (ADR-028); unset keeps the fake embedder. */
+  embedModel?: string | undefined;
+  /** USD per million input tokens for `embedModel`. */
+  embedPrice?: number | undefined;
 }
 
 /** Builds the gateway from role config. `fake` is the default until real-model access (M1.5). */
@@ -84,12 +89,17 @@ export function gatewayFromConfig(cfg: {
       );
     }
     return createGateway(
-      openAiCompatRegistry({ ...c.models, small }, c.prices),
+      openAiCompatRegistry(
+        { ...c.models, small },
+        c.prices,
+        c.embedModel ? { modelId: c.embedModel, price: c.embedPrice ?? 0 } : undefined,
+      ),
       [
         createOpenAiCompatProvider({
           baseUrl: c.baseUrl,
           apiKey: c.apiKey,
           jsonMode: c.jsonMode,
+          maxTokensField: c.maxTokensField,
           extraBody: c.extraBody,
           timeoutMs: c.timeoutMs,
           maxRetries: c.maxRetries,
@@ -120,9 +130,12 @@ export function gatewayFromEnv(
       },
       prices: env.LLM_PRICES,
       jsonMode: env.LLM_JSON_MODE,
+      maxTokensField: env.LLM_MAX_TOKENS_FIELD,
       extraBody: env.LLM_EXTRA_BODY,
       timeoutMs: env.LLM_TIMEOUT_MS,
       maxRetries: env.LLM_MAX_RETRIES,
+      embedModel: env.LLM_EMBED_MODEL,
+      embedPrice: env.LLM_EMBED_PRICE,
     },
     ...extras,
   });

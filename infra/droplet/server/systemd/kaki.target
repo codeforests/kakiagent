@@ -1,0 +1,7 @@
+# Groups the five roles: systemctl restart kaki.target restarts them all.
+[Unit]
+Description=KakiAgent roles
+Wants=kaki@api.service kaki@realtime.service kaki@agent-worker.service kaki@ingest-worker.service kaki@scheduler-worker.service
+
+[Install]
+WantedBy=multi-user.target

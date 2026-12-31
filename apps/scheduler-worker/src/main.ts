@@ -60,6 +60,8 @@ const config = loadConfig(
     .extend(envSchemas.channelSendQueue.shape)
     .extend({
       HEALTH_PORT: envSchemas.port.default(3004),
+      /** The health server's address, e.g. 127.0.0.1 on the droplet (ADR-028); all when unset. */
+      HEALTH_HOST: z.string().optional(),
       OUTBOX_DATABASE_URL: z.string().startsWith('postgres'),
       OUTBOX_SWEEP_MS: z.coerce.number().int().positive().default(5000),
       /** The S3 Object Lock bucket for audit chain heads (ADR-014 decision 5). */
@@ -169,7 +171,11 @@ const identityDb = createZoneDb('identity', config.IDENTITY_DATABASE_URL, 2);
 const visitorDb = createZoneDb('visitor', config.VISITOR_DATABASE_URL, 2);
 const channelSealer = localSealer(Buffer.from(config.CHANNEL_SECRET_KEY, 'base64url'));
 const telegramApiOptions = { base: config.TELEGRAM_API_BASE };
-const health = startHealthServer(config.HEALTH_PORT, { database: () => ping(outboxDb) });
+const health = startHealthServer(
+  config.HEALTH_PORT,
+  { database: () => ping(outboxDb) },
+  config.HEALTH_HOST,
+);
 const abort = new AbortController();
 
 // The outbox dispatcher (ADR-012). Durable timers (`timers` table, SKIP LOCKED poll)

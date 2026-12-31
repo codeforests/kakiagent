@@ -50,11 +50,15 @@ const config = loadConfig(
     .extend(envSchemas.llm.shape)
     .extend({
       HEALTH_PORT: envSchemas.port.default(3003),
+      /** The health server's address, e.g. 127.0.0.1 on the droplet (ADR-028); all when unset. */
+      HEALTH_HOST: z.string().optional(),
       INGEST_DATABASE_URL: z.string().startsWith('postgres'),
       /** The tenant data export's read-only zone (FEAT-062 D2). */
       EXPORT_DATABASE_URL: z.string().startsWith('postgres'),
       /** Pages fetched at once per source, and pages extracted at once (ADR-018 d4). */
       CRAWL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+      /** Close Chromium after this long unused (ADR-028 droplet: 60000); 0 keeps it open. */
+      CHROMIUM_IDLE_CLOSE_MS: z.coerce.number().int().min(0).default(0),
       EXTRACT_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
       /** One below the queue's maxReceiveCount (6), so a source never stays processing. */
       INGEST_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
@@ -113,6 +117,7 @@ const llm = gatewayFromEnv(config, {
 });
 const browser = chromiumFetchers({
   executablePath: config.CHROMIUM_EXECUTABLE_PATH,
+  idleCloseMs: config.CHROMIUM_IDLE_CLOSE_MS,
   allowPrivate: dev && config.CRAWL_ALLOW_PRIVATE_HOSTS,
   hostMap: dev ? parseHostMap(config.CRAWL_HOST_MAP) : new Map(),
 });
@@ -175,13 +180,17 @@ void ocrReady.then((ok) => {
   if (!ok) logger.error('tesseract is missing, or lacks eng or chi_sim');
 });
 
-const health = startHealthServer(config.HEALTH_PORT, {
-  database: () => ping(zdb),
-  browser: async () => browser.healthy(),
-  // GuardDuty scans in S3 on its own; there is nothing to reach.
-  scanner: async () => (clamav ? clamav.healthy() : true),
-  ocr: () => ocrReady,
-});
+const health = startHealthServer(
+  config.HEALTH_PORT,
+  {
+    database: () => ping(zdb),
+    browser: async () => browser.healthy(),
+    // GuardDuty scans in S3 on its own; there is nothing to reach.
+    scanner: async () => (clamav ? clamav.healthy() : true),
+    ocr: () => ocrReady,
+  },
+  config.HEALTH_HOST,
+);
 const abort = new AbortController();
 
 // The widget's detection script, fetched once per worker; a failed fetch is retried by
