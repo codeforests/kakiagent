@@ -1,0 +1,10 @@
+[Unit]
+Description=KakiAgent nightly database backup, 03:30 Singapore time
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Singapore
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

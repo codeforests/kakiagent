@@ -303,6 +303,7 @@ describe('openai-compat configuration', () => {
         LLM_API_KEY: 'k',
         LLM_MODEL_SMALL: 'deepseek-ai/deepseek-v4.1-flash',
         LLM_JSON_MODE: 'json_object',
+        LLM_MAX_TOKENS_FIELD: 'max_tokens',
         LLM_TIMEOUT_MS: 60_000,
         LLM_MAX_RETRIES: 2,
       }),
@@ -310,7 +311,16 @@ describe('openai-compat configuration', () => {
   });
 });
 
-describe('openai-compat embeddings (ADR-026)', () => {
+describe('openai-compat output cap field (ADR-028)', () => {
+  it('sends max_tokens by default and max_completion_tokens when configured', () => {
+    expect(openAiCompatParams(req, 'm')).toMatchObject({ max_tokens: 600 });
+    const gpt5 = openAiCompatParams(req, 'gpt-5-nano', { maxTokensField: 'max_completion_tokens' });
+    expect(gpt5).toMatchObject({ max_completion_tokens: 600 });
+    expect(gpt5).not.toHaveProperty('max_tokens');
+  });
+});
+
+describe('openai-compat embeddings (ADR-028)', () => {
   const vec = (lead: number) => [lead, ...new Array<number>(1023).fill(0)];
   const embedReq: EmbedRequest = {
     texts: ['opening hours', 'cake price'],

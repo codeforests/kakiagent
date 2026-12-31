@@ -1,0 +1,14 @@
+# Everything KakiAgent runs on the shared droplet (ADR-028): its five roles, Postgres and
+# Valkey. Under memory pressure the kernel reclaims (swaps) this slice first, above
+# MemoryHigh, so the droplet's other apps keep their memory. MemoryMax is the hard stop.
+[Unit]
+Description=KakiAgent (all roles, Postgres, Valkey)
+Before=slices.target
+
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=1000M
+MemoryMax=1400M
+MemorySwapMax=1536M
+CPUWeight=50
+IOWeight=50

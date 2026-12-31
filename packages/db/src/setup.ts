@@ -511,7 +511,7 @@ export interface NewTenant {
 }
 
 /**
- * Creates a real tenant with its Owner (ADR-026: the MVP has no self-serve sign-up yet).
+ * Creates a real tenant with its Owner (ADR-028: the MVP has no self-serve sign-up yet).
  * The tenant starts offline with onboarding at the first step, like any new business; the
  * Owner signs in by magic link and finishes onboarding in the dashboard. Idempotent on the
  * slug: running it again returns the existing tenant. Runs as the migration owner.

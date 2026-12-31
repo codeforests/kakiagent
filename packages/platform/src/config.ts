@@ -49,7 +49,7 @@ const tierPrice = z.object({
 /**
  * The model provider (ADR-007 decision 5). `fake` until real-model access (M1.5);
  * `anthropic-dev` carries TEST DATA ONLY (architecture Q1). `openai-compat` with OpenAI
- * runs the single-droplet MVP (ADR-026), with the AGT-14 and C2/GOV-07/GOV-11 gates
+ * runs the single-droplet MVP (ADR-028), with the AGT-14 and C2/GOV-07/GOV-11 gates
  * deferred until before the prod trigger.
  * `openai-compat` is any Chat Completions endpoint (NVIDIA API catalog, DeepSeek,
  * OpenRouter, a vLLM server …), named by its base URL and one model per tier.
@@ -68,6 +68,8 @@ const llm = z.object({
   LLM_MODEL_JUDGE: optionalString,
   /** How structured output is requested; the schema is always also in the prompt. */
   LLM_JSON_MODE: z.enum(['json_schema', 'json_object', 'none']).default('json_object'),
+  /** The output cap's field: OpenAI's GPT-5 family needs `max_completion_tokens` (ADR-028). */
+  LLM_MAX_TOKENS_FIELD: z.enum(['max_tokens', 'max_completion_tokens']).default('max_tokens'),
   /** Provider-specific request fields, e.g. `{"chat_template_kwargs":{"thinking":false}}`. */
   LLM_EXTRA_BODY: optionalJson(z.record(z.string(), z.unknown())),
   /** `{"small":{"input":0.15,"cacheRead":0.003,"output":0.6},"large":{…}}`; zero when unset. */
@@ -79,12 +81,15 @@ const llm = z.object({
     }),
   ),
   /**
-   * `openai-compat`: the endpoint's embedding model, e.g. `text-embedding-3-small` (ADR-026).
+   * `openai-compat`: the endpoint's embedding model, e.g. `text-embedding-3-small` (ADR-028).
    * Unset: the local fake embedder, which is not semantic.
    */
   LLM_EMBED_MODEL: optionalString,
   /** USD per million input tokens for LLM_EMBED_MODEL; zero when unset. */
-  LLM_EMBED_PRICE: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().min(0).optional()),
+  LLM_EMBED_PRICE: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().min(0).optional(),
+  ),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
   LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
 });

@@ -104,7 +104,7 @@ export function openAiCompatRegistry(
     mine: at(models.small, 'small'),
     summarise: at(models.small, 'small'),
     judge: at(judge, 'judge'),
-    // The endpoint's own embedder when configured (ADR-026); else the local one stands in.
+    // The endpoint's own embedder when configured (ADR-028); else the local one stands in.
     embed: embed
       ? {
           provider: 'openai-compat',

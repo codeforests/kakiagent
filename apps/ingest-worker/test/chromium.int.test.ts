@@ -260,7 +260,7 @@ describe('ingest worker end to end on the fixture site (AC-2, AC-4, AC-11)', () 
   );
 });
 
-describe('Chromium idle close (ADR-026)', () => {
+describe('Chromium idle close (ADR-028)', () => {
   it('closes the browser once nothing has used it for idleCloseMs, and relaunches on demand', async () => {
     site.variant = 'bakery';
     const idle = chromiumFetchers({

@@ -23,7 +23,7 @@ export interface ChromiumOptions {
   /** The page load cap (design §5.2: 15 s), network idle included. */
   pageTimeoutMs?: number;
   /**
-   * Close the browser once no crawl or probe has used it for this long (ADR-026: the
+   * Close the browser once no crawl or probe has used it for this long (ADR-028: the
    * single-droplet MVP gives Chromium's memory back between crawls). 0 keeps it open.
    */
   idleCloseMs?: number;

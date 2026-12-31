@@ -17,6 +17,11 @@ export interface OpenAiCompatOptions {
   baseUrl: string;
   apiKey: string;
   jsonMode?: JsonMode | undefined;
+  /**
+   * The output cap's field name. OpenAI's reasoning models (GPT-5 family, ADR-028) refuse
+   * `max_tokens` and take `max_completion_tokens`; most other endpoints take `max_tokens`.
+   */
+  maxTokensField?: 'max_tokens' | 'max_completion_tokens' | undefined;
   /** Provider-specific fields merged into every request body; ours win on a clash. */
   extraBody?: Record<string, unknown> | undefined;
   timeoutMs?: number | undefined;
@@ -31,7 +36,7 @@ export interface OpenAiCompatOptions {
 
 /**
  * Any OpenAI Chat Completions endpoint: OpenAI, DeepSeek, OpenRouter, the NVIDIA API
- * catalog, a local vLLM. The single-droplet MVP runs tenant data on it (ADR-026: OpenAI,
+ * catalog, a local vLLM. The single-droplet MVP runs tenant data on it (ADR-028: OpenAI,
  * the owner's decision of 2026-12-31, with the AGT-14 and C2/GOV-07/GOV-11 gates of
  * ADR-007 d5 deferred until before the prod trigger).
  * Caching is the provider's own automatic prefix caching: the request keeps ADR-007's
@@ -199,7 +204,7 @@ function toEmbedResult(
 export function openAiCompatParams(
   req: GenerateRequest,
   providerModelId: string,
-  opts: Pick<OpenAiCompatOptions, 'jsonMode' | 'extraBody'> = {},
+  opts: Pick<OpenAiCompatOptions, 'jsonMode' | 'extraBody' | 'maxTokensField'> = {},
 ): Record<string, unknown> {
   const jsonMode = opts.jsonMode ?? 'json_object';
   const system = req.outputSchema
@@ -220,7 +225,7 @@ export function openAiCompatParams(
   return {
     ...opts.extraBody,
     model: providerModelId,
-    max_tokens: req.maxTokens,
+    [opts.maxTokensField ?? 'max_tokens']: req.maxTokens,
     messages,
     ...(req.tools?.length
       ? {

@@ -2,7 +2,7 @@
  * `pnpm tenant:create --name "BrainBubblz" --slug brainbubblz --owner owner@example.com
  *   --origin https://brainbubblz.com [--origin https://www.brainbubblz.com]`
  *
- * Creates a real tenant and its Owner (ADR-026: no self-serve sign-up in the MVP). The
+ * Creates a real tenant and its Owner (ADR-028: no self-serve sign-up in the MVP). The
  * Owner then signs in at the dashboard by magic link and finishes onboarding. Reads
  * DATABASE_OWNER_URL from the environment (packages/db/.env locally, /etc/kaki/kaki.env on
  * the droplet). Running it again with the same slug prints the existing tenant.

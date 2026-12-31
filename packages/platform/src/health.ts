@@ -6,7 +6,12 @@ export type HealthCheck = () => Promise<boolean>;
  * `/healthz` (liveness) and `/readyz` (dependencies reachable) for roles that have no
  * HTTP server of their own: the workers (ADR-021).
  */
-export function startHealthServer(port: number, checks: Record<string, HealthCheck>): Server {
+export function startHealthServer(
+  port: number,
+  checks: Record<string, HealthCheck>,
+  /** e.g. `127.0.0.1` on a shared host (ADR-028); every interface when unset. */
+  host?: string,
+): Server {
   const server = createServer((req, res) => {
     if (req.url === '/healthz') {
       res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":"ok"}');
@@ -22,7 +27,8 @@ export function startHealthServer(port: number, checks: Record<string, HealthChe
     }
     res.writeHead(404).end();
   });
-  server.listen(port);
+  if (host) server.listen(port, host);
+  else server.listen(port);
   return server;
 }
 

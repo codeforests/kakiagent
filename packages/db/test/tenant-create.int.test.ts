@@ -1,4 +1,4 @@
-/** `createTenant` (ADR-026): a real tenant with its Owner, offline, at the first onboarding step. */
+/** `createTenant` (ADR-028): a real tenant with its Owner, offline, at the first onboarding step. */
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTenant } from '../src/setup.js';
@@ -24,7 +24,7 @@ const BRAIN = {
   allowedOrigins: ['https://brainbubblz.test'],
 };
 
-describe('createTenant (ADR-026)', () => {
+describe('createTenant (ADR-028)', () => {
   it('creates the tenant, its Owner and the default rows, offline and not onboarded', async () => {
     const r = await createTenant(owner, BRAIN);
     expect(r.created).toBe(true);
